@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { TOWER, VAULT } from './tower.js';
 import { PROFILE } from './launch.js';
+import { buildRig } from './rig.js';
+import { buildLab } from './lab.js';
 
 const { lerp } = THREE.MathUtils;
 const H = VAULT.ceiling - VAULT.floor;
@@ -15,13 +17,14 @@ const PAINTS = [
   { suit: 0, name: 'Nordlicht', colors: { armor: 0x2a3350, trim: 0x9fe0c8, glow: 0x6dffb8, visor: 0x6dffb8 } },
   { suit: 1, name: 'Glut', colors: { armor: 0x2b2626, trim: 0x8a5a3c, glow: 0xffa24d, visor: 0xffa24d } },
   { suit: 2, name: 'Nachtflug', colors: { armor: 0x1d1f27, trim: 0x54468f, glow: 0xb58cff, visor: 0xb58cff } },
-  { suit: 3, name: 'Firn', colors: { armor: 0xd5d8ea, trim: 0x5fb5ad, glow: 0x6fe6ff, visor: 0x6fe6ff } },
+  { suit: 0, name: 'Brandung', colors: { armor: 0x2f6f9a, trim: 0xe6dfd0, glow: 0x6fe6ff, visor: 0x6fe6ff } },
   { suit: 4, name: 'Dämmerung', colors: { armor: 0x54468f, trim: 0xd5d8ea, glow: 0xff9be6, visor: 0xff9be6 } },
   { suit: 1, name: 'Moos', colors: { armor: 0x3f5b3a, trim: 0xb9a684, glow: 0xd2ff4a, visor: 0xd2ff4a } },
   { suit: 2, name: 'Lagune', colors: { armor: 0x3f8a78, trim: 0xe6dfd0, glow: 0xf2f6ff, visor: 0xf2f6ff } },
 ];
 // Belegung [Reihe, Fach]: unten die Werksanzüge, darüber die Lackierungen
-const FACTORY = [[0, 0], [0, -1], [0, 1], [0, -2], [0, 2]];
+// Nano-Anzüge (null) stehen nicht im Regal, ihre Kerne liegen im Labor, siehe lab.js
+const FACTORY = [[0, 0], [0, -1], [0, 1], null, [0, 2]];
 const SPECIAL = [[3, 0], [3, -1], [3, 2], [2, -1], [2, 1], [1, 0], [1, -2]];
 
 function drawing(width, height, paint) {
@@ -108,6 +111,28 @@ const DISPLAYS = {
       ctx.fillStyle = i % 4 ? '#2f6f9a' : '#6dffb8';
       ctx.fillRect(w - 70, 6 + i * h / 16, 10 + (i * 29 % 46), 6);
     }
+  },
+  // Kristallgitter, das aus einem Kern wächst
+  nano(ctx, w, h) {
+    const size = 15;
+    for (let row = -9; row <= 9; row++) {
+      for (let k = -13; k <= 13; k++) {
+        const x = w / 2 + (k + (row % 2 ? 0.5 : 0)) * size * 1.73;
+        const y = h / 2 + row * size * 1.5;
+        const d = Math.hypot(x - w / 2, y - h / 2) / (w * 0.42);
+        const v = Math.abs(Math.sin(row * 41.3 + k * 17.9) * 4375.5) % 1;
+        if (d + v * 0.45 > 1) continue;
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) ctx.lineTo(x + Math.sin(i * Math.PI / 3) * size * 0.88, y + Math.cos(i * Math.PI / 3) * size * 0.88);
+        ctx.closePath();
+        ctx.fillStyle = `rgb(111 230 255 / ${0.55 * (1 - d) + v * 0.12})`;
+        ctx.fill();
+        ctx.strokeStyle = `rgb(143 220 255 / ${1 - d * 0.75})`;
+        ctx.stroke();
+      }
+    }
+    ctx.fillStyle = '#eaffff';
+    ctx.beginPath(); ctx.arc(w / 2, h / 2, 17, 0, 7); ctx.fill();
   },
   gauges(ctx, w, h) {
     for (let i = 0; i < 6; i++) {
@@ -234,7 +259,7 @@ export function buildHall(world) {
   const pane = new THREE.MeshBasicMaterial({ color: 0x9fc4ff, transparent: true, opacity: 0.07, depthWrite: false });
   const stands = [];
   const jobs = new Map();
-  FACTORY.forEach(([row, k], suit) => jobs.set(`${row}/${k}`, { suit, name: null, paint: null }));
+  FACTORY.forEach((place, suit) => { if (place) jobs.set(place.join('/'), { suit, name: null, paint: null }); });
   SPECIAL.forEach(([row, k], i) => jobs.set(`${row}/${k}`, { suit: PAINTS[i].suit, name: PAINTS[i].name, paint: PAINTS[i].colors }));
   for (let row = 0; row < 4; row++) {
     const y = 0.35 + row * LEVEL;
@@ -432,6 +457,18 @@ export function buildHall(world) {
     block(a[0], a[2], 0.9, 0.9, -0.5, 1.6);
   }
 
+  // ---------- Anlegeplatz mit Terminal und Nano-Labor ----------
+  const kit = { root, box, can, beam, add, block, toWorld, drawing, monitor, screen: screens.code, materials: { black, metal, frame, wall, orange, ice, lamp, blue } };
+  const rig = buildRig(kit);
+  const lab = buildLab(kit);
+  // Werkstatt: Leuchtring vor der rechten Werkbank
+  const BENCH = [15.6, 3];
+  can(black, 1.2, 0.05, BENCH[0], 0.055, BENCH[1]);
+  add(new THREE.RingGeometry(1.05, 1.18, 6).rotateX(-Math.PI / 2), ice, BENCH[0], 0.09, BENCH[1]);
+  const spawnAt = (x, z, yaw) => { const [wx, wz] = toWorld(x, z); return { x: wx, y: VAULT.floor + 0.1, z: wz, yaw }; };
+  const spawns = { runway: spawnAt(0, -15, TOWER.yaw), terminal: spawnAt(0, 8, TOWER.yaw + Math.PI) };
+  const bench = { ...spawnAt(...BENCH, TOWER.yaw + Math.PI / 2) };
+
   // ---------- Startbahn: vom Podest durch das Tor in den Tunnel ----------
   const lane = -9 - VAULT.front;
   const laneMiddle = (-9 + VAULT.front) / 2;
@@ -492,9 +529,10 @@ export function buildHall(world) {
   });
   // Laufende Anzeigen und Hologramme
   const update = time => {
+    lab.update(time);
     screens.code.map.offset.y = -Math.floor(time * 3) / 16;
     screens.wave.map.offset.x = time * 0.12;
     holograms.forEach((mesh, i) => { mesh.rotation.y = time * (0.5 + i * 0.2); });
   };
-  return { group: root, stands, bulbs, update };
+  return { group: root, stands, cores: lab.cores, rig, bench, spawns, bulbs, update };
 }

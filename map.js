@@ -1,10 +1,9 @@
 // map.js – Minimap am Bildrand und große, zoombare Karte
 import { BOUNDS, BROADWAY, DISTRICTS, LIBERTY, PLACES, WATERS, brooklynShore, drawPark, jerseyShore, traceIsland } from './city.js';
-import { VILLA } from './villa.js';
 import { TOWER } from './tower.js';
 
 const FONT = '"Segoe UI", system-ui, sans-serif';
-const HOMES = [{ name: 'Der Horst', x: VILLA.x, z: VILLA.z }, { name: 'Die Spindel', x: TOWER.x, z: TOWER.z }];
+const HOMES = [{ name: 'Die Spindel', x: TOWER.x, z: TOWER.z }];
 const MINI_RANGE = 190; // Meter von der Mitte bis zum seitlichen Rand
 
 export class CityMap {
@@ -59,10 +58,6 @@ export class CityMap {
     ctx.beginPath();
     ctx.arc(LIBERTY.x, LIBERTY.z, LIBERTY.radius, 0, Math.PI * 2);
     ctx.fillStyle = '#4c7a5c';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(VILLA.x, VILLA.z, 35, 0, Math.PI * 2);
-    ctx.fillStyle = '#6b6478';
     ctx.fill();
     // Straßen sind die helle Fläche zwischen den Blöcken
     traceIsland(ctx);

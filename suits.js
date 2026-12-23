@@ -36,7 +36,7 @@ export const SUITS = [
   {
     id: 'polar',
     name: 'Polar',
-    note: 'Nanokristalle, überall an- und ablegbar mit N',
+    note: 'wächst aus dem Elektromagneten, mit N überall an- und ablegbar',
     nano: true, // wächst aus dem Magnetkern statt aus Einzelteilen
     armor: 0x1d2b5c, trim: 0xc3cbd6, glow: 0x6fe6ff,
     bulk: 0.94,

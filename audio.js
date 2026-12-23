@@ -125,6 +125,11 @@ export class Sound {
         this.sweep('sine', 220, 880, 0.45, 0.25, 0.15);
         this.sweep('sine', 330, 1320, 0.45, 0.15, 0.2);
         break;
+      case 'servo':
+        this.sweep('sawtooth', 150, 330, 0.34, 0.05);
+        this.sweep('sine', 520, 880, 0.34, 0.06);
+        this.hiss('bandpass', 900, 2200, 0.3, 0.08);
+        break;
       case 'nano':
         this.sweep('sine', 90, 760, 2.4, 0.3);
         for (let i = 0; i < 26; i++) this.sweep('triangle', 1400 + Math.random() * 2600, 900, 0.06, 0.07, i * 0.09);

@@ -1,16 +1,18 @@
 // main.js – Renderer, Eingabe, Kamera, HUD und Spielschleife
 import * as THREE from 'three';
 import { World } from './world.js';
-import { Player } from './player.js';
+import { Player, TUNING } from './player.js';
 import { Effects } from './effects.js';
 import { Sound } from './audio.js';
 import { HelmetHud } from './hud.js';
 import { SuitHud } from './suithud.js';
 import { SpeedLines } from './rush.js';
 import { SUITS } from './suits.js';
-import { AbilityDeck } from './abilities.js';
+import { ABILITIES, AbilityDeck } from './abilities.js';
 import { defaultMods, saveMods } from './mods.js';
 import { Station } from './station.js';
+import { Terminal } from './terminal.js';
+import { Dresser } from './rig.js';
 import { Lift, TOWER } from './tower.js';
 import { Launch } from './launch.js';
 import { CityMap } from './map.js';
@@ -51,26 +53,28 @@ let environment;
   pmrem.dispose();
 }
 
-// Anzüge auf die Sockel der Garage stellen
-const stands = world.villa.stands;
-const allStands = [...stands, ...world.hall.stands];
+// Anzüge ins Regal stellen, Nano-Kerne auf ihre Sockel legen
+const { stands, cores, rig, bench, spawns } = world.hall;
+stands.sort((a, b) => !!a.paint - !!b.paint || a.suit - b.suit); // Werksanzüge zuerst, so steht es auch im Terminal
+const allStands = [...stands, ...cores];
 function buildFigure(stand) {
   if (stand.figure) {
     stand.parent.remove(stand.figure);
-    stand.figure.traverse(o => o.material?.dispose());
+    if (!stand.core) stand.figure.traverse(o => o.material?.dispose());
   }
-  stand.figure = player.makeMannequin(stand.suit, stand.paint);
+  stand.figure = stand.core ? player.makeCore(stand.suit, stand.paint) : player.makeMannequin(stand.suit, stand.paint);
   stand.figure.position.copy(stand.local);
   stand.light.material.color.setHex(stand.paint?.glow ?? player.mods[stand.suit].glow);
+  stand.dust?.material.color.copy(stand.light.material.color);
   stand.parent.add(stand.figure);
 }
 allStands.forEach(buildFigure);
-const isWorn = stand => stand.suit === player.suitIndex && stand.paint === (player.paint ?? null);
+const isWorn = stand => (player.suited || !!player.suitUp || !!player.suit.nano) && stand.suit === player.suitIndex && stand.paint === (player.paint ?? null);
 function updateStands() {
   for (const stand of allStands) stand.figure.visible = !isWorn(stand);
 }
-updateStands();
 player.undress();
+updateStands();
 
 const deck = new AbilityDeck(scene, { player, world, effects, sound, say: text => toast(text) });
 
@@ -175,7 +179,6 @@ function start() {
   started = true;
   sound.start();
   restart();
-  player.startSuitUp(stands[player.suitIndex].position);
   $('startButton').blur();
   $('start').hidden = true;
   $('hud').hidden = false;
@@ -188,7 +191,9 @@ async function lockPointer() {
 }
 
 function restart() {
-  if (!player.suited) player.finishSuitUp();
+  dresser.skip();
+  if (player.suitUp || (!player.suited && player.suit.nano)) player.finishSuitUp();
+  world.spawn = player.suited ? spawns.runway : spawns.terminal;
   launch.reset();
   lift.reset();
   player.reset();
@@ -202,8 +207,9 @@ function restart() {
   look.pitch = -0.05;
   if (room.id) { // im Raum nebeneinander starten statt ineinander
     const side = Math.ceil(room.id / 2) * (room.id % 2 ? 1.7 : -1.7);
-    player.position.x += Math.cos(player.heading) * side;
-    player.position.z -= Math.sin(player.heading) * side;
+    const back = Math.abs(side) > 3 ? 1.6 : 0; // zweite Reihe, dort stehen sonst die Magazine der Arme
+    player.position.x += Math.cos(player.heading) * side + Math.sin(player.heading) * back;
+    player.position.z -= Math.sin(player.heading) * side - Math.cos(player.heading) * back;
   }
 }
 
@@ -216,30 +222,125 @@ function toggleHelmet() {
   lock.drone = null;
 }
 
-// Sockel, vor dem die Figur gerade steht, sonst null
-function reachableSuit() {
-  if (player.flying || !player.suited || player.carried) return null;
-  const distance = stand => (isWorn(stand) ? Infinity : stand.position.distanceTo(player.position));
-  const nearest = allStands.reduce((a, b) => (distance(a) <= distance(b) ? a : b));
-  return distance(nearest) < 3 ? nearest : null;
-}
-
 const standName = stand => SUITS[stand.suit].name + (stand.name ? ` „${stand.name}“` : '');
 
-function changeSuit() {
-  const stand = reachableSuit();
-  if (!stand) return;
-  player.paint = stand.paint;
-  player.setSuit(stand.suit);
-  player.startSuitUp(stand.position);
-  updateStands();
-  room.sendLook(lookOf(player));
-  toast(`${standName(stand)}: ${SUITS[stand.suit].note}`);
+// ---------- Anlegen: am Terminal mit Roboterarmen, im Nano-Labor direkt aus dem Kern ----------
+
+const dresser = new Dresser(rig, player, scene, sound, {
+  apply(stand) {
+    player.paint = stand.paint;
+    player.setSuit(stand.suit);
+    player.showPieces(false);
+    for (const other of allStands) other.figure.visible = other !== stand;
+    room.sendLook(lookOf(player));
+    toast(standName(stand));
+  },
+  done() {
+    updateStands();
+    look.yaw = player.heading;
+    look.pitch = -0.05;
+  },
+});
+
+function dress(stand) {
+  if (player.helmetView) toggleHelmet();
+  keys.clear();
+  firing = false;
+  dresser.start(stand, camera);
 }
+
+const onFoot = () => started && !player.flying && !player.carried && !player.suitUp;
+const isNear = (spot, reach) => Math.hypot(spot.x - player.position.x, spot.z - player.position.z) < reach && Math.abs(spot.y - player.position.y) < 1.5;
+const atTerminal = () => onFoot() && isNear(rig.spot, 2.3);
+
+// Kern, vor dem die Figur gerade steht, sonst null
+function reachableCore() {
+  if (!onFoot()) return null;
+  return cores.find(core => !isWorn(core) && isNear(core.spot, 1.2)) ?? null;
+}
+
+const bars = tuning => {
+  const { flySpeed, boostSpeed, accel, launchSpeed, boostDrain } = tuning;
+  return [
+    { label: 'Flug', value: flySpeed / 45, text: `${Math.round(flySpeed * 3.6)} km/h` },
+    { label: 'Schub', value: boostSpeed / 100, text: `${Math.round(boostSpeed * 3.6)} km/h` },
+    { label: 'Wendigkeit', value: accel / 3.6, text: accel.toFixed(1) },
+    { label: 'Startwucht', value: launchSpeed / 34, text: String(launchSpeed) },
+    { label: 'Ausdauer', value: 100 / boostDrain / 7, text: `${(100 / boostDrain).toFixed(1)} s` },
+  ];
+};
+
+const leaveTerminal = () => {
+  rig.present(null);
+  $('hud').hidden = false;
+  lockPointer();
+};
+const terminal = new Terminal($('terminal'), {
+  onSelect(i) {
+    const stand = stands[i];
+    rig.present(stand.figure, stand.light.material.color.getHex());
+    sound.play('lock');
+  },
+  onWear(i) { leaveTerminal(); dress(stands[i]); },
+  onStrip() { leaveTerminal(); dress(null); },
+  onClose() {
+    leaveTerminal();
+    look.yaw = player.heading;
+    look.pitch = -0.05;
+  },
+});
+
+function openTerminal() {
+  document.exitPointerLock?.();
+  keys.clear();
+  firing = false;
+  if (player.helmetView) toggleHelmet();
+  player.position.copy(rig.spot);
+  player.velocity.set(0, 0, 0);
+  player.heading = TOWER.yaw + Math.PI;
+  rig.spin.angle = 0.35;
+  $('hud').hidden = true;
+  terminal.show(stands.map(stand => {
+    const suit = { ...SUITS[stand.suit], ...player.mods[stand.suit], ...stand.paint };
+    const tuning = { ...TUNING, ...SUITS[stand.suit].tuning };
+    return {
+      title: suit.name, name: stand.name, note: suit.note, colors: suit, stats: bars(tuning),
+      abilities: suit.abilities.map(id => ABILITIES[id].name),
+      tags: [
+        ['Puls', tuning.shotSize > 1.5 ? 'schwer, trifft breit' : tuning.shotSize < 1 ? 'klein, sehr schnell' : 'ausgewogen'],
+        ['Magnetkern', `${(100 / tuning.recharge).toFixed(1)} s bis voll`],
+        ['Triebwerk', tuning.hyperSpeed ? `Überschall, ${Math.round(tuning.hyperSpeed * 3.6)} km/h` : 'ohne Überschall'],
+      ],
+    };
+  }), stands.findIndex(isWorn), player.suited);
+}
+
+// Hand, Kern und Sohle der gedrehten Vorschau auf dem Bildschirm
+const TAG_SPOTS = [[-0.42, 0.95, 0], [0, 1.66, -0.25], [0.14, 0.12, 0]];
+function placeTags() {
+  terminal.aim(TAG_SPOTS.map(spot => {
+    probe.set(...spot);
+    rig.table.localToWorld(probe).project(camera);
+    return { x: (probe.x * 0.5 + 0.5) * innerWidth, y: (0.5 - probe.y * 0.5) * innerHeight };
+  }));
+}
+
+function placeTerminalCamera() {
+  const way = pivot.set(Math.sin(TOWER.yaw), 0, Math.cos(TOWER.yaw)); // zur Regalwand
+  camera.position.copy(rig.spot).addScaledVector(way, 0.95);
+  camera.position.y += 1.85;
+  probe.copy(rig.spot).addScaledVector(way, 4.1);
+  probe.y += 1.3;
+  camera.lookAt(probe);
+  blendPosition.copy(camera.position);
+  blendTurn.copy(camera.quaternion);
+  blend = 1;
+}
+
 
 // ---------- Werkstatt ----------
 
-const stationSpot = world.villa.station;
+const stationSpot = new THREE.Vector3(bench.x, bench.y, bench.z);
 let insideBefore = false;
 
 const station = new Station($('station'), {
@@ -285,7 +386,7 @@ function updateScanner() {
   for (const ring of scanner.children) ring.material.color.setHex(player.suit.glow);
 }
 
-const atStation = () => !player.flying && player.suited && stationSpot.distanceTo(player.position) < 2.4;
+const atStation = () => onFoot() && player.suited && isNear(stationSpot, 1.9);
 
 function openStation() {
   document.exitPointerLock?.();
@@ -295,16 +396,9 @@ function openStation() {
   if (insideBefore) toggleHelmet();
   player.position.copy(stationSpot);
   player.velocity.set(0, 0, 0);
-  player.heading = world.spawn.yaw - Math.PI / 2; // Blick in die Halle
+  player.heading = bench.yaw; // Blick in die Halle, hinter der Figur leuchtet die Werkbank
   $('hud').hidden = true;
-  const { flySpeed, boostSpeed, accel, launchSpeed, boostDrain } = player.tuning;
-  station.show(player.suit.name, { ...player.mods[player.suitIndex], ...player.paint }, [
-    { label: 'Flug', value: flySpeed / 45, text: `${Math.round(flySpeed * 3.6)} km/h` },
-    { label: 'Schub', value: boostSpeed / 100, text: `${Math.round(boostSpeed * 3.6)} km/h` },
-    { label: 'Wendigkeit', value: accel / 3.6, text: accel.toFixed(1) },
-    { label: 'Startwucht', value: launchSpeed / 34, text: String(launchSpeed) },
-    { label: 'Ausdauer', value: 100 / boostDrain / 7, text: `${(100 / boostDrain).toFixed(1)} s` },
-  ]);
+  station.show(player.suit.name, { ...player.mods[player.suitIndex], ...player.paint }, bars(player.tuning));
   fitView();
 }
 
@@ -336,6 +430,15 @@ addEventListener('keydown', e => {
     if ((e.code === 'Escape' || (e.code === 'KeyE' && !typing)) && !e.repeat) station.close();
     return;
   }
+  if (terminal.open) {
+    if ((e.code === 'Escape' || e.code === 'KeyE') && !e.repeat) terminal.leave(terminal.onClose);
+    return;
+  }
+  if (dresser.active && !['KeyR', 'KeyM'].includes(e.code)) {
+    if (GAME_KEYS.has(e.code)) e.preventDefault();
+    if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) dresser.skip();
+    return;
+  }
   if (map.open) { // allein steht das Spiel still, solange die große Karte offen ist
     if ((e.code === 'KeyK' || e.code === 'Escape') && !e.repeat) map.close();
     return;
@@ -350,9 +453,13 @@ addEventListener('keydown', e => {
   if (launch.ready && !e.repeat && (e.code === 'Space' || e.code === 'KeyE')) { keys.clear(); launch.start(); return; }
   if (player.suitUp && !e.repeat && (e.code === 'Space' || e.code === 'Enter')) { player.skipSuitUp(); return; }
   if (!e.repeat && !player.suitUp) {
-    if (!player.suited && (e.code === 'KeyN' || e.code === 'Space')) { player.startSuitUp(stands[player.suitIndex].position); return; }
+    if (!player.suited && (e.code === 'KeyN' || e.code === 'Space')) {
+      if (player.suit.nano) player.startNano(false);
+      else toast('Wähle zuerst am Terminal einen Anzug');
+      return;
+    }
     if (player.suited && e.code === 'KeyN') {
-      if (!player.suit.nano) toast('Nur Polar lässt sich überall ablegen');
+      if (!player.suit.nano) toast('Nur Nano-Anzüge lassen sich überall ablegen');
       else if (player.flying) toast('Zum Ablegen erst landen');
       else {
         if (player.helmetView) toggleHelmet();
@@ -370,9 +477,11 @@ addEventListener('keydown', e => {
     if (refusal) toast(refusal);
   }
   if (e.code === 'KeyE' && !e.repeat) {
+    if (atTerminal()) { openTerminal(); return; }
     if (atStation()) { openStation(); return; }
+    const core = reachableCore();
+    if (core) { dress(core); return; }
     if (lift.ready) { keys.clear(); lift.start(); return; }
-    changeSuit();
   }
   const slot = ['Digit1', 'Digit2'].indexOf(e.code);
   if (slot >= 0 && !e.repeat && deck.use(slot, direction)) punch = Math.max(punch, 5);
@@ -387,13 +496,17 @@ addEventListener('blur', () => { keys.clear(); firing = false; });
 $('startButton').addEventListener('click', start);
 $('minimap-frame').addEventListener('click', e => { e.currentTarget.blur(); openMap(); });
 canvas.addEventListener('mousedown', e => {
-  if (!started || station.open || e.button !== 0) return;
+  if (!started || station.open || terminal.open || e.button !== 0) return;
   if (document.pointerLockElement !== canvas) lockPointer();
   firing = true;
 });
 addEventListener('mouseup', () => { firing = false; });
 addEventListener('mousemove', e => {
   if (!started || map.open || (document.pointerLockElement !== canvas && !(e.buttons & 1))) return;
+  if (terminal.open) {
+    if (e.target === canvas) rig.spin.angle += e.movementX * 0.01;
+    return;
+  }
   if (station.open) { // Ziehen dreht den Anzug in der Vorschau
     if (e.target === canvas) player.heading += e.movementX * 0.01;
     return;
@@ -460,12 +573,12 @@ function placeHeroCamera() {
   blend = 1;
 }
 
-// Feste Kamera in der Halle, blickt auf den Leuchtring vor der Werkbank
+// Feste Kamera vor dem Leuchtring, dahinter die Werkbank
 function placeStationCamera() {
   pivot.copy(player.position);
   pivot.y += 1.05;
-  const yaw = world.spawn.yaw - 0.25;
-  camera.position.set(pivot.x + Math.cos(yaw) * 3.3, pivot.y + 0.3, pivot.z - Math.sin(yaw) * 3.3);
+  const yaw = bench.yaw - 0.25;
+  camera.position.set(pivot.x - Math.sin(yaw) * 3.3, pivot.y + 0.3, pivot.z - Math.cos(yaw) * 3.3);
   camera.lookAt(pivot);
   blendPosition.copy(camera.position);
   blendTurn.copy(camera.quaternion);
@@ -508,13 +621,19 @@ function updateCamera(dt) {
   camera.position.copy(pivot).addScaledVector(direction, -freeDistance(cameraDistance));
   camera.position.y = Math.max(camera.position.y, world.floorAt(camera.position.x, camera.position.z, camera.position.y) + 0.5);
   camera.lookAt(pivot.addScaledVector(direction, 60));
-  if (started && player.suitUp) placeSuitUpCamera();
+  if (terminal.open) placeTerminalCamera();
+  else if (dresser.active) {
+    dresser.placeCamera(camera, pivot);
+    blendPosition.copy(camera.position);
+    blendTurn.copy(camera.quaternion);
+    blend = 1;
+  } else if (started && player.suitUp) placeSuitUpCamera();
   else if (station.open) placeStationCamera();
   else if (started && player.helmetView) placeHelmetCamera();
   else if (lift.active) placeLiftCamera();
   else if (launch.active) placeLaunchCamera();
   else if (player.heroTime > 0.9 && !calm.matches) placeHeroCamera();
-  if (blend > 0 && !player.suitUp && !station.open && (!(lift.active || launch.active) || player.helmetView)) {
+  if (blend > 0 && !player.suitUp && !station.open && !terminal.open && !dresser.active && (!(lift.active || launch.active) || player.helmetView)) {
     blend = Math.max(0, blend - dt / 0.8);
     const k = blend * blend * (3 - 2 * blend);
     camera.position.lerp(blendPosition, k);
@@ -636,8 +755,9 @@ function updateHud() {
   if (performance.now() > toastUntil) $('toast').classList.remove('show');
   const way = lift.ready;
   const pad = launch.ready;
-  const near = atStation() || way || pad ? null : reachableSuit();
-  $('prompt').hidden = !near && !way && !pad && !atStation();
+  const near = reachableCore();
+  $('prompt').hidden = !near && !way && !pad && !atStation() && !atTerminal();
+  if (atTerminal()) $('promptText').textContent = player.suited ? 'Anzug-Terminal öffnen' : 'Anzug am Terminal auswählen';
   if (pad) $('promptText').textContent = 'Startstrecke zünden';
   if (way) $('promptText').textContent = way === 'down' ? 'Andocken und zur Anzughalle fahren' : 'Zum Landedeck hochfahren';
   if (atStation()) $('promptText').textContent = 'Werkstatt öffnen';
@@ -649,11 +769,11 @@ function updateHud() {
     box.classList.toggle('ready', ready === 1);
     box.classList.toggle('active', active);
   }
-  if (near) $('promptText').textContent = `${standName(near)} anlegen (${SUITS[near.suit].note})`;
-  $('skip').hidden = !player.suitUp && !(lift.active && lift.stage === 2);
+  if (near) $('promptText').textContent = `Kern nehmen: ${standName(near)}`;
+  $('skip').hidden = !player.suitUp && !dresser.active && !(lift.active && lift.stage === 2);
   $('marker').style.visibility = world.underground ? 'hidden' : '';
-  $('hud').classList.toggle('dressing', !!player.suitUp);
-  $('hud').classList.toggle('bare', !player.suited); // ohne Anzug keine Anzugdaten
+  $('hud').classList.toggle('dressing', !!player.suitUp || dresser.active);
+  $('hud').classList.toggle('bare', !player.suited && !dresser.active); // ohne Anzug keine Anzugdaten
   drawSuitHud();
 
   // Markierung für den nächsten Ring, am Bildrand festgehalten
@@ -775,7 +895,10 @@ function handleEvents() {
 function step(real) {
   const dt = real * deck.timeScale; // Zeitlupe
   if (station.open) look.yaw = player.heading;
+  if (terminal.open && !calm.matches) rig.spin.angle += real * 0.35;
+  if (world.underground) rig.update(real, performance.now() / 1000, dresser.atRig && player.suitUp?.groups ? player.suitUp : null, dresser.active && dresser.atRig);
   if (started) {
+    dresser.update(dt);
     lift.update(dt);
     const exit = launch.update(dt);
     if (launch.active) {
@@ -821,12 +944,13 @@ function step(real) {
   updateCamera(dt);
   updateScanner();
   camera.updateMatrixWorld();
+  if (terminal.open) placeTags();
   if (started) {
-    if (player.suited && !player.suitUp && !lift.active && !launch.active && !station.open && !world.underground && player.heroTime <= 0.9) updateLock(dt);
+    if (player.suited && !player.suitUp && !dresser.active && !lift.active && !launch.active && !station.open && !world.underground && player.heroTime <= 0.9) updateLock(dt);
     else lock.drone = null;
     const speed = player.flying && !calm.matches ? player.speed : 0;
     rush.update(dt, THREE.MathUtils.smoothstep(speed, 42, 105) * 0.55 + THREE.MathUtils.smoothstep(speed, 105, 340) * 0.45);
-    if (!lift.active && !launch.active && (firing || keys.has('KeyF'))) {
+    if (!lift.active && !launch.active && !dresser.active && (firing || keys.has('KeyF'))) {
       aimPoint.copy(camera.position).addScaledVector(direction, 130);
       if (lock.drone && lock.amount === 1) {
         // Erfasstes Ziel: auf den Punkt zielen, an dem die Drohne beim Einschlag ist
@@ -874,4 +998,4 @@ renderer.setAnimationLoop(() => {
 });
 
 // Zugriff für die Browser-Konsole, z. B. game.player.energy = 100
-window.game = { room, crew, map, lift, launch, player, deck, station, effects, sound, world, look, camera, keys, step, render: () => renderer.render(scene, camera) };
+window.game = { terminal, dresser, rig, stands, cores, room, crew, map, lift, launch, player, deck, station, effects, sound, world, look, camera, keys, step, render: () => renderer.render(scene, camera) };

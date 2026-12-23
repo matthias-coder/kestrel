@@ -1,6 +1,5 @@
 // world.js – Gelände, Himmel, Kollision, Ringkurs und Drohnen; die Stadt selbst steht in city.js
 import * as THREE from 'three';
-import { VILLA, buildVilla } from './villa.js';
 import { TOWER, VAULT, buildTower } from './tower.js';
 import { buildHall } from './hall.js';
 import { buildTunnel } from './launch.js';
@@ -27,11 +26,7 @@ function seededRandom(seed) {
 }
 
 // Geländehöhe an einer Stelle; Wasserspiegel liegt bei 0
-export function heightAt(x, z) {
-  const v = Math.hypot(x - VILLA.x, z - VILLA.z);
-  const h = cityHeight(x, z);
-  return v > VILLA.foot ? h : THREE.MathUtils.lerp(VILLA.base, h, THREE.MathUtils.smoothstep(v, VILLA.plateau, VILLA.foot)); // Fels der Villa
-}
+export const heightAt = cityHeight;
 
 export class World {
   constructor(scene) {
@@ -49,14 +44,13 @@ export class World {
     this.buildSky();
     this.buildTerrain();
     this.buildRings();
-    this.villa = buildVilla(this);
     this.tower = buildTower(this);
     this.hall = buildHall(this);
     this.tunnel = buildTunnel(this);
     this.city = buildCity(this, [{ x: TOWER.x, z: TOWER.z, radius: 20 }]);
     this.landscape.push(this.city.group);
     this.buildIndex();
-    this.spawn = this.villa.spawn;
+    this.spawn = this.hall.spawns.runway; // main.js wählt je nach Lage den Platz am Terminal
     this.buildDrones();
     this.resetCourse();
   }
@@ -249,7 +243,6 @@ export class World {
     fog.near = on ? 18 : 260;
     fog.far = on ? 150 : 1250;
     for (const mesh of this.landscape) mesh.visible = !on;
-    this.villa.group.visible = !on;
     this.hall.group.visible = on;
     for (const bulb of this.hall.bulbs) bulb.intensity = on ? bulb.userData.power : 0;
   }

@@ -98,8 +98,10 @@ const wobble = (t, seed) =>
 
 // Zonen in der Reihenfolge, in der sich der Anzug schließt
 const ZONE = { shin: 0, thigh: 1, hip: 2, chest: 3, arm: 4, forearm: 5, helmet: 6, visor: 7 };
-const ZONE_GAP = 0.36;
-const PIECE_FLIGHT = 0.6;
+const PIECE_FLIGHT = 0.78;
+// Reihenfolge am Anlegeplatz: Zone, Beginn in Sekunden, Armpaar. Die unteren und oberen Arme arbeiten versetzt
+const STEPS = [['shin', 0.9, 'low'], ['chest', 1.45, 'high'], ['thigh', 2.0, 'low'], ['arm', 2.65, 'high'], ['hip', 3.1, 'low'], ['forearm', 3.85, 'high'], ['helmet', 5.05, 'high'], ['visor', 5.7, 'high']];
+const SUIT_TIME = 6.8;
 
 // Kratzer und Körnung für Glanz und Relief der Platten
 function wearTexture() {
@@ -727,21 +729,45 @@ export class Player {
     this.showPieces(false);
   }
 
-  // Panzerteile fliegen vom Sockel (Weltposition origin) heran
-  startSuitUp(origin) {
+  // Roboterarme setzen den Anzug in Baugruppen an. trays: Magazine in Weltkoordinaten, je Arm eines
+  startSuitUp(trays) {
     this.undress();
     this.velocity.set(0, 0, 0);
-    if (this.suit.nano) { this.startNano(false); return; }
+    this.suitUp = { time: 0, clock: 0, end: SUIT_TIME, groups: this.planGroups(trays) };
+  }
+
+  // Dasselbe rückwärts und schneller
+  stripSuit(trays) {
+    this.velocity.set(0, 0, 0);
+    this.suited = false;
+    this.maskOpen = false;
+    this.suitUp = { time: 0, clock: SUIT_TIME, end: SUIT_TIME / 2.6, reverse: true, groups: this.planGroups(trays) };
+    this.suitUp.groups.forEach(g => { g.k = 1; });
+  }
+
+  // Teile einer Zone und Seite bewegen sich als eine Schale
+  planGroups(trays) {
     this.group.updateMatrixWorld(true);
-    const point = new THREE.Vector3();
-    for (const piece of this.pieces) {
-      piece.delay = piece.zone * ZONE_GAP + Math.random() * 0.34;
-      piece.done = false;
-      point.copy(origin).add(new THREE.Vector3((Math.random() - 0.5) * 2.5, 0.6 + Math.random() * 2.2, (Math.random() - 0.5) * 2.5));
-      piece.mesh.parent.worldToLocal(piece.from.copy(point));
-      piece.spin = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6));
+    const groups = [];
+    for (const [name, start, level] of STEPS) {
+      const halves = { '-1': [], 1: [] };
+      this.pieces.filter(p => p.zone === ZONE[name] && this.fits(p)).forEach((piece, i) => {
+        const at = piece.mesh.parent.localToWorld(piece.home.clone());
+        const x = this.group.worldToLocal(at.clone()).x;
+        const side = name === 'helmet' ? -1 : name === 'visor' ? 1 : Math.abs(x) < 0.02 ? (i % 2 ? 1 : -1) : Math.sign(x);
+        halves[side].push({ piece, at });
+      });
+      for (const side of [-1, 1]) {
+        const list = halves[side];
+        if (!list.length) continue;
+        const middle = list.reduce((sum, { at }) => sum.add(at), new THREE.Vector3()).divideScalar(list.length);
+        const shift = trays[level + side].clone().sub(middle);
+        for (const { piece, at } of list) piece.mesh.parent.worldToLocal(piece.from.copy(at).add(shift));
+        const anchor = list.reduce((a, b) => (a.at.distanceTo(middle) <= b.at.distanceTo(middle) ? a : b)).piece.mesh;
+        groups.push({ arm: level + side, side, start, k: 0, anchor, pieces: list.map(l => l.piece) });
+      }
     }
-    this.suitUp = { time: 0, end: (ZONE.visor + 1) * ZONE_GAP + PIECE_FLIGHT + 0.35 };
+    return groups;
   }
 
   // reverse = Anzug zieht sich in den Kern zurück
@@ -787,26 +813,24 @@ export class Player {
   updateSuitUp(dt) {
     const time = this.suitUp.time += dt;
     if (this.suitUp.nano) { this.updateNano(); return; }
-    let landed = 0;
-    for (const piece of this.pieces) {
-      if (piece.done || !this.fits(piece)) continue;
-      const k = clamp((time - piece.delay) / PIECE_FLIGHT, 0, 1);
-      if (k === 0) continue;
-      piece.mesh.visible = true;
-      // Anfliegen, kurz davor abbremsen, dann einrasten
-      const p = k < 0.8 ? smoothstep(k, 0, 0.8) * 0.96 : lerp(0.96, 1, ((k - 0.8) / 0.2) ** 3);
-      piece.mesh.position.lerpVectors(piece.from, piece.home, p);
-      piece.mesh.position.y += Math.sin(p * Math.PI) * 0.4;
-      piece.mesh.quaternion.slerpQuaternions(piece.spin, piece.turn, Math.min(1, p * 1.04));
-      if (k === 1) {
-        piece.done = true;
-        piece.mesh.position.copy(piece.home);
-        piece.mesh.quaternion.copy(piece.turn);
-        if (landed++ === 0) this.events.push({ type: 'clamp', strength: 1, position: piece.mesh.getWorldPosition(new THREE.Vector3()), velocity: this.velocity });
+    const { groups, reverse, end } = this.suitUp;
+    const clock = this.suitUp.clock = reverse ? SUIT_TIME * (1 - time / end) : time;
+    for (const group of groups) {
+      const k = clamp((clock - group.start) / PIECE_FLIGHT, 0, 1);
+      if (k === group.k && (k === 0 || k === 1)) continue;
+      const before = group.k;
+      group.k = k;
+      // Zügig heran, kurz davor abbremsen, dann einrasten
+      const p = k < 0.8 ? smoothstep(k, 0, 0.8) * 0.95 : lerp(0.95, 1, ((k - 0.8) / 0.2) ** 3);
+      for (const { mesh, from, home } of group.pieces) {
+        mesh.visible = k > 0;
+        mesh.position.lerpVectors(from, home, p);
       }
+      if (before === 0 && !reverse) this.emit('servo');
+      if ((k === 1 && !reverse) || (before === 1 && reverse)) this.events.push({ type: 'clamp', strength: 1, position: group.anchor.getWorldPosition(new THREE.Vector3()), velocity: this.velocity });
     }
-
-    if (time >= this.suitUp.end) this.finishSuitUp();
+    if (reverse) for (const { sleeve, rod } of this.struts) sleeve.visible = rod.visible = false;
+    if (time >= end) this.skipSuitUp();
   }
 
   finishSuitUp() {
@@ -818,7 +842,20 @@ export class Player {
     this.emit('visor');
   }
 
-  // Standbild eines Anzugs für den Sockel in der Garage
+  // Nur der Magnetkern eines Nano-Anzugs, für den Sockel im Labor
+  makeCore(index, paint = null) {
+    const { glow } = { ...this.mods[index], ...paint };
+    const copy = this.core.clone(true);
+    copy.visible = true;
+    copy.traverse(o => {
+      if (o.material !== this.coreGlow && o.material !== this.coreDeep) return;
+      o.material = new THREE.MeshBasicMaterial({ color: new THREE.Color(glow).multiplyScalar(o.material === this.coreDeep ? 0.5 : 0.95) });
+    });
+    copy.scale.setScalar(2);
+    return copy;
+  }
+
+  // Standbild eines Anzugs für das Regal in der Halle
   makeMannequin(index, paint = null) {
     const worn = this.suitIndex;
     const wornPaint = this.paint;
@@ -1241,6 +1278,9 @@ export class Player {
     });
     this.animateStruts();
     this.head.visible = !(this.helmetView && this.suited);
+    // Einen Kern trägt nur, wer einen Anzug anhat; der Nano-Kern bleibt auch danach auf der Brust
+    const chest = this.suitUp?.groups?.find(g => g.arm === 'high-1' && g.start < 2);
+    this.core.visible = this.suited || !!this.suit.nano || (!!chest && chest.k === 1);
     // Maske: beim Anlegen offen, im Schub immer zu
     if (this.boosting) this.maskOpen = false;
     const open = pull(this.mask, this.suited && !this.maskOpen ? 0 : 1, 17, 0.75, dt);
