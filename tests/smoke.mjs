@@ -47,7 +47,7 @@ const step = async (name, fn) => report(name, await fn().catch(error => error.me
 // Nach jedem Laden: Spiel starten und Werkzeuge für die Prüfungen bereitlegen
 async function open() {
   await page.goto(`http://127.0.0.1:${server.address().port}/beta/`);
-  await page.waitForFunction(() => window.game);
+  await page.waitForFunction(() => window.game).catch(error => { console.log('Seite startet nicht:', problems.join(' | ')); throw error; });
   if (!SHOTS) await page.addStyleTag({ content: 'body > canvas, #hud canvas { display: none !important; }' }); // Zusammensetzen ohne Grafikkarte ist langsam
   await page.evaluate(() => document.querySelector('#startButton').click());
   await page.evaluate(() => {
@@ -66,7 +66,12 @@ async function open() {
       player.flying = true;
       player.energy = 100;
       player.exhausted = false;
-      for (const drone of world.drones) { drone.respawn = 0; drone.group.visible = true; }
+      player.vigor.reset();
+      player.roll = player.cooldown = 0;
+      game.missions.bolts.forEach(b => { b.life = 0; });
+      game.squad.setLevel(1); // friedliche Stadt, wer Gegner braucht, setzt das Level selbst
+      game.squad.reset();
+      world.fallen.length = 0;
     };
     window.ahead = player => player.velocity.clone().set(0, 0, -1);
     window.bind = (...ids) => { game.player.suit.abilities = [ids[0] ?? null, ids[1] ?? null, ids[2] ?? null]; };
@@ -208,7 +213,7 @@ await check('Passive, auch nach Anzugwechsel', () => {
   fresh();
   const read = () => ['boostDrain', 'hyperDrain', 'recharge'].map(key => game.player.tuning[key]);
   const before = read();
-  fresh('dash2', 'thrust', 'core', 'charge');
+  fresh('dash2', 'thrust', 'core', 'corefix', 'charge');
   game.player.setSuit(1);
   game.player.setSuit(0);
   const factors = read().map((value, i) => Math.round(value / before[i] * 100) / 100);
@@ -242,6 +247,250 @@ await check('Zurücksetzen beendet laufende Wirkungen', () => {
   game.progress.reset();
   game.applyProgress();
   return same([during, game.deck.active.magnet, game.world.ringReach, game.player.suit.abilities], [[true, 3.5], 0, 1, ['dash', 'swarm', null]]);
+});
+
+// ---------- Integrität und Gegner ----------
+
+await page.evaluate(() => {
+  // Schuss direkt vor der Brust, danach ein kurzer Schritt
+  window.shootMe = (times = 1) => {
+    const { missions, player } = game;
+    for (let i = 0; i < times; i++) {
+      const from = player.position.clone();
+      from.y += 1.1;
+      from.x += 1.5;
+      missions.bolt(from, 30);
+      missions.updateBolts(0.05);
+    }
+  };
+  // Eine Drohne dieser Art, dist Meter vor der Figur, freie Luft dazwischen
+  window.foeAt = (kind, dist, index = 1) => {
+    const { world, squad, player } = game;
+    if (player.position.y > world.ceiling) player.position.y = world.ceiling - 25;
+    squad.setLevel(30);
+    const drone = world.drones[index];
+    squad.dress(drone, kind);
+    drone.home.set(player.position.x, player.position.y, player.position.z - dist - 14);
+    drone.phase = Math.PI / 2 - world.time * 0.35;
+    for (const other of world.drones) if (other !== drone) squad.dress(other, 'scout');
+    squad.update(0, { peace: true });
+    return drone;
+  };
+});
+
+await check('Treffer kosten Integrität statt Energie', () => {
+  fresh();
+  shootMe();
+  return same([game.player.vigor.value, game.player.energy], [88, 100]);
+});
+
+await check('Rolle und Halle schützen', () => {
+  fresh();
+  game.player.roll = 1;
+  shootMe();
+  game.player.roll = 0;
+  game.world.setUnderground(true);
+  shootMe();
+  game.world.setUnderground(false);
+  return same(game.player.vigor.value, 100);
+});
+
+await check('Ausfall: nichts geht, der Anzug sinkt und startet neu', () => {
+  fresh('core');
+  bind('dash', 'swarm', 'core');
+  const { player, deck } = game;
+  player.position.y = game.world.ceiling - 20;
+  player.hyper = true;
+  shootMe(9);
+  player.update(0, { forward: 1, right: 0, up: 1, boost: true }, { yaw: 0, pitch: 0 });
+  const blocked = [player.vigor.down > 0, player.hyper, player.shoot(player.position.clone()), deck.use(0, ahead(player)), deck.use(2, ahead(player)), player.toggleHyper()];
+  player.startRoll(1);
+  blocked.push(player.roll);
+  const before = player.position.y;
+  const look = { yaw: 0, pitch: 0 };
+  for (let i = 0; i < 60; i++) player.update(0.05, { forward: 1, right: 0, up: 1, boost: true }, look);
+  const sunk = before - player.position.y;
+  const boosted = player.boosting;
+  for (let i = 0; i < 25; i++) player.update(0.05, { forward: 1, right: 0, up: 0, boost: true }, look);
+  return same([blocked, sunk > 10 && sunk < 40, boosted, player.boosting, Math.round(player.vigor.value), player.flying], [[true, false, null, false, false, 'Der Anzug startet gerade neu', 0], true, false, true, 50, true]) ;
+});
+
+await check('Ausfall am Boden: laufen geht, abheben nicht', () => {
+  fresh();
+  const { player, world } = game;
+  world.resetCourse();
+  player.position.set(world.spawn.x, 0, world.spawn.z);
+  player.reset();
+  shootMe(9);
+  player.vigor.hit(100);
+  const start = player.position.clone();
+  for (let i = 0; i < 20; i++) player.update(0.05, { forward: 0, right: 0, up: 1, boost: true }, { yaw: 0, pitch: 0 });
+  return same([player.flying, player.position.y - start.y < 1], [false, true]);
+});
+
+await check('Ausfall über Wasser und Neustart mit R', () => {
+  fresh();
+  const { player, world } = game;
+  let x = 0;
+  while (!world.isWater(x, 0) && x > -2000) x -= 20;
+  player.position.set(x - 60, 6, 0);
+  player.vigor.hit(100);
+  for (let i = 0; i < 90; i++) player.update(0.05, { forward: 0, right: 0, up: 0, boost: false }, { yaw: 0, pitch: 0 });
+  const wet = [player.position.y >= 0, player.vigor.down, Math.round(player.vigor.value)];
+  player.vigor.guard = 0;
+  player.vigor.hit(100);
+  press('KeyR');
+  return same([wet, player.vigor.value, player.vigor.down], [[true, 0, 50], 100, 0]);
+});
+
+await check('Notreparatur heilt 40', () => {
+  const heal = (...skills) => {
+    fresh('core', ...skills);
+    bind('core');
+    game.player.vigor.hit(60);
+    game.deck.use(0, ahead(game.player));
+    return game.player.vigor.value;
+  };
+  return same([heal(), heal('corefix')], [40, 80]);
+});
+
+await check('Schaden je Art: Stoßwelle, Suchpuls, Puls', () => {
+  fresh('nova');
+  bind('nova', 'swarm');
+  const breaker = foeAt('breaker', 30);
+  const hunter = foeAt('hunter', 30);
+  const left = [];
+  game.squad.dress(breaker, 'breaker');
+  game.deck.use(0, ahead(game.player));
+  left.push(breaker.hp);
+  game.world.hurt(breaker, 2);
+  left.push(breaker.hp);
+  game.deck.cooldowns = {};
+  game.player.energy = 100;
+  game.deck.use(0, ahead(game.player));
+  left.push(breaker.respawn > 0);
+  return same(left, [4, 2, true]);
+});
+
+await check('Erfahrung je Art, Leben nach der Rückkehr voll', () => {
+  const gained = kind => {
+    beginner();
+    const drone = foeAt(kind, 60);
+    const before = game.progress.xp;
+    game.world.hurt(drone, 8);
+    game.step(0);
+    const xp = game.progress.xp - before;
+    game.squad.update(13, { peace: true });
+    return [xp, drone.hp, drone.group.visible];
+  };
+  return same(['scout', 'hunter', 'breaker'].map(gained), [[10, 1, true], [25, 3, true], [60, 8, true]]);
+});
+
+await check('Stadt bis Level 4 friedlich, danach gemischt', () => {
+  const kinds = level => { game.squad.setLevel(level); return game.world.drones.filter(d => d.kind !== 'scout').length; };
+  fresh();
+  const counts = [4, 5, 12].map(kinds);
+  beginner();
+  game.gainXp(700); // Level 5
+  counts.push(game.world.drones.filter(d => d.kind === 'hunter').length);
+  return same(counts, [0, 3, 6, 3]);
+});
+
+await check('Jäger greift ab 90 m an, schießt und kehrt über 160 m um', () => {
+  fresh();
+  const { squad, missions, player } = game;
+  const hunter = foeAt('hunter', 110);
+  const run = (seconds, state = {}) => { for (let t = 0; t < seconds; t += 0.05) squad.update(0.05, state); };
+  const modes = [];
+  run(0.1); modes.push(hunter.mode);
+  hunter.home.z += 40;
+  run(3); modes.push(hunter.mode);
+  const shots = missions.bolts.filter(b => b.life > 0).length;
+  const distance = hunter.group.position.distanceTo(player.position);
+  player.position.z += 300;
+  run(0.1); modes.push(hunter.mode);
+  run(20); modes.push(hunter.mode);
+  return same([modes, shots, distance > 18 && distance < 60], [['patrol', 'attack', 'return', 'patrol'], 1, true]);
+});
+
+await check('Jäger trifft, wer stillsteht', () => {
+  fresh();
+  foeAt('hunter', 50);
+  for (let t = 0; t < 5; t += 0.05) { game.squad.update(0.05, {}); game.missions.updateBolts(0.05); }
+  return game.player.vigor.value < 100 || game.player.vigor.value;
+});
+
+await check('Brecher schießt Dreierfächer', () => {
+  fresh();
+  foeAt('breaker', 50);
+  for (let t = 0; t < 3; t += 0.05) game.squad.update(0.05, {});
+  return same(game.missions.bolts.filter(b => b.life > 0).length, 3);
+});
+
+await check('Höchstens drei greifen an', () => {
+  fresh();
+  const { squad, world, player } = game;
+  world.drones.forEach((d, i) => { squad.dress(d, 'hunter'); d.home.copy(player.position); d.home.x += 30 + i; });
+  squad.update(0, { peace: true });
+  for (let i = 0; i < 40; i++) squad.update(0.05, {});
+  return same(world.drones.filter(d => d.mode === 'attack').length, 3);
+});
+
+await check('Friedenszeit schickt heim, Schonzeit hält das Feuer', () => {
+  fresh();
+  const hunter = foeAt('hunter', 50);
+  const { squad, missions } = game;
+  for (let i = 0; i < 100; i++) squad.update(0.05, { hold: true });
+  const seen = [hunter.mode, missions.bolts.some(b => b.life > 0)];
+  squad.update(0.05, { peace: true });
+  return same([...seen, hunter.mode], ['attack', false, 'return']);
+});
+
+await check('Ohne Anzug und im Menü des Raums greift niemand an', () => {
+  fresh();
+  const hunter = foeAt('hunter', 50);
+  game.step(0.05);
+  const calm = () => (hunter.mode === 'attack' ? 'attack' : 'ruhig');
+  const seen = [calm()];
+  press('KeyT');
+  game.step(0.05);
+  seen.push(calm());
+  press('KeyT');
+  game.step(0.05);
+  seen.push(calm());
+  game.player.suited = false;
+  game.step(0);
+  seen.push(calm());
+  game.player.suited = true;
+  return same(seen, ['attack', 'ruhig', 'attack', 'ruhig']);
+});
+
+await check('Häuser halten Schüsse auf, Drohnen fliegen nicht hindurch', () => {
+  fresh();
+  const { squad, world, player, missions } = game;
+  // Straße neben einem hohen Haus suchen: Figur auf der einen, Jäger auf der anderen Seite
+  let spot = null;
+  for (let x = -600; x < 600 && !spot; x += 4) for (let z = -200; z < 200 && !spot; z += 4) {
+    if (world.floorAt(x, z) > 45 && world.floorAt(x, z) < 200 && world.floorAt(x, z - 40) < 6 && world.floorAt(x, z + 40) < 6) spot = [x, z];
+  }
+  if (!spot) return 'kein Haus gefunden';
+  player.position.set(spot[0], 8, spot[1] + 40);
+  const hunter = foeAt('hunter', 80);
+  const blind = squad.clear(hunter.group.position, player.position);
+  let inside = 0;
+  for (let t = 0; t < 15; t += 0.05) { squad.update(0.05, {}); if (world.blocked(hunter.group.position)) inside++; }
+  return same([blind, inside, hunter.mode], [false, 0, 'attack']);
+});
+
+await check('Lebensbalken nur bei Angeschlagenen', () => {
+  fresh();
+  const hunter = foeAt('hunter', 100);
+  const seen = [hunter.bar.visible];
+  game.world.hurt(hunter, 1);
+  game.squad.update(0, { peace: true });
+  seen.push(hunter.bar.visible);
+  game.squad.reset();
+  return same([...seen, hunter.bar.visible], [false, true, false]);
 });
 
 // ---------- Erfahrung, dritte Taste, Anzeige ----------
@@ -510,12 +759,12 @@ await check('Anzug-Terminal rechnet gekaufte Passive mit', () => {
 
 await check('Punkte werden nur angepriesen, wenn es etwas zu kaufen gibt', () => {
   const hint = (...skills) => { fresh(...skills); game.step(0); return text('#treeHint'); };
-  const all = ['swarm8', 'nova', 'nova90', 'pulse', 'dash2', 'slow', 'slowfree', 'thrust', 'core', 'magnet', 'magnetfuel', 'charge'];
+  const all = ['swarm8', 'nova', 'nova90', 'pulse', 'dash2', 'slow', 'slowfree', 'thrust', 'core', 'corefix', 'magnet', 'magnetfuel', 'charge'];
   const seen = [hint(), hint(...all)];
   press('KeyT');
   seen.push(text('#skilltree header p'));
   press('KeyT');
-  return same(seen, ['Skilltree (29)', 'Skilltree', '17 Punkte übrig für spätere Skills']);
+  return same(seen, ['Skilltree (29)', 'Skilltree', '16 Punkte übrig für spätere Skills']);
 });
 
 await check('Alle zehn Einsatzarten laufen', () => {

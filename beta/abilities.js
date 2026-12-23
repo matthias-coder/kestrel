@@ -1,5 +1,7 @@
 // abilities.js – wählbare Fähigkeiten, je drei pro Anzug auf den Tasten 1 bis 3
 import * as THREE from 'three';
+import { REBOOT } from './player.js';
+import { DAMAGE } from './combat.js';
 import { ABILITIES } from './skills.js';
 
 export { ABILITIES };
@@ -11,6 +13,7 @@ const SWARM_RANGE = 240;
 const SWARM_COUNT = 5;
 const SWARM_BIG = 8;
 const DASH_SPEED = 150;
+const CORE_REPAIR = 40; // Integrität, mit dem Skill Notreparatur
 
 export class AbilityDeck {
   constructor(scene, { player, world, effects, sound, say, progress }) {
@@ -31,7 +34,6 @@ export class AbilityDeck {
     this.active = { slow: 0, core: 0, magnet: 0 };
     this.world.ringReach = 1;
     for (const m of this.missiles) { m.life = 0; m.mesh.visible = false; }
-    this.kills = 0;
   }
 
   // Nach dem Zurücksetzen der Punkte: was nicht mehr freigeschaltet ist, hört sofort auf
@@ -64,6 +66,7 @@ export class AbilityDeck {
     const { player } = this;
     const id = player.suit.abilities[slot];
     if (!player.suited) return false;
+    if (player.vigor.down) { this.say(REBOOT); return false; }
     if (!id) { this.say(`Taste ${slot + 1} ist leer`); return false; }
     const { name, cost, cooldown } = ABILITIES[id];
     if (this.wait(id) > 0) return false;
@@ -111,21 +114,21 @@ export class AbilityDeck {
     this.sound.play('launch');
     if (!this.world.underground) this.world.city.traffic.blast(center, radius * 0.6, 15, 2);
     for (const drone of this.world.targets) {
-      if (drone.respawn <= 0 && drone.group.position.distanceTo(center) < radius) this.destroy(drone);
+      if (drone.respawn <= 0 && drone.group.position.distanceTo(center) < radius) this.world.hurt(drone, DAMAGE.nova);
     }
     return true;
   }
 
   slow() { this.active.slow = 3; this.sound.play('slow'); return true; }
-  core() { this.active.core = 5; this.sound.play('visor'); return true; }
+  core() {
+    this.active.core = 5;
+    if (this.progress.has('corefix')) this.player.vigor.heal(CORE_REPAIR);
+    this.sound.play('visor');
+    return true;
+  }
   magnet() { this.active.magnet = 8; this.sound.play('visor'); return true; }
 
-  destroy(drone) {
-    this.world.destroyDrone(drone);
-    if (!drone.strike) this.kills++;
-  }
-
-  // real = echte Zeit, dt = eventuell verlangsamte Spielzeit. Liefert neue Abschüsse.
+  // real = echte Zeit, dt = eventuell verlangsamte Spielzeit
   update(real, dt) {
     for (const id in this.cooldowns) this.cooldowns[id] = Math.max(0, this.cooldowns[id] - real);
     for (const id in this.active) this.active[id] = Math.max(0, this.active[id] - real);
@@ -150,13 +153,10 @@ export class AbilityDeck {
       m.mesh.lookAt(this.steer.copy(m.mesh.position).add(m.velocity));
       this.effects.spark(m.mesh.position);
       if (m.target.respawn <= 0 && m.mesh.position.distanceTo(goal) < Math.max(3.5, m.target.radius ?? 0)) {
-        this.destroy(m.target);
+        this.world.hurt(m.target, DAMAGE.missile);
         m.life = 0;
       }
       if (m.life <= 0) m.mesh.visible = false;
     }
-    const { kills } = this;
-    this.kills = 0;
-    return kills;
   }
 }

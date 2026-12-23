@@ -1,4 +1,5 @@
 // map.js – Minimap am Bildrand und große, zoombare Karte
+import { DRONES } from './combat.js';
 import { BOUNDS, BROADWAY, DISTRICTS, LIBERTY, PLACES, WATERS, brooklynShore, drawPark, jerseyShore, traceIsland } from './city.js';
 import { TOWER } from './tower.js';
 
@@ -102,7 +103,7 @@ export class CityMap {
       ctx.fillStyle = color;
       ctx.fill();
     };
-    for (const d of world.drones) if (d.respawn <= 0) dot(d.group.position.x, d.group.position.z, size * 0.55, '#ff7ad9');
+    for (const d of world.drones) if (d.respawn <= 0) dot(d.group.position.x, d.group.position.z, size * 0.55, DRONES[d.kind].color);
     for (const h of HOMES) {
       const p = at(h.x, h.z);
       ctx.save();

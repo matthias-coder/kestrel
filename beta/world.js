@@ -13,7 +13,6 @@ const CELL = 40;
 const NOTHING = { boxes: [], towers: [], crowns: [] };
 const NO_CARS = [];
 const DRONE_COUNT = 10;
-const DRONE_HIT_RADIUS = 3.5;
 const DRONE_RESPAWN = 12;
 const WATER_HOVER = 1.6; // so hoch schwebt die Figur mindestens über Wasser
 
@@ -59,7 +58,8 @@ export class World {
     this.crowns = []; // Laub: hält nur Pulse auf
     this.boxes = []; // gedrehte Quader mit Kollision
     this.rings = [];
-    this.drones = [];
+    this.drones = []; // Aussehen und Verhalten siehe squad.js
+    this.fallen = []; // Arten der gerade zerstörten Drohnen, main.js zählt sie
     this.foes = []; // treffbare Ziele des laufenden Einsatzes, siehe missions.js
     this.sparks = [];
 
@@ -191,13 +191,8 @@ export class World {
   }
 
   buildDrones() {
-    const shell = new THREE.OctahedronGeometry(1.7);
-    const halo = new THREE.TorusGeometry(2.6, 0.14, 6, 28).rotateX(Math.PI / 2);
-    const shellMat = new THREE.MeshStandardMaterial({ color: 0x3a2f4d, flatShading: true, emissive: 0x8a2f78, emissiveIntensity: 0.7 });
-    const haloMat = new THREE.MeshBasicMaterial({ color: 0xff7ad9 });
     for (let i = 0; i < DRONE_COUNT; i++) {
       const group = new THREE.Group();
-      group.add(new THREE.Mesh(shell, shellMat), new THREE.Mesh(halo, haloMat));
       const angle = (i / DRONE_COUNT) * Math.PI * 2 + 0.3;
       const radius = 95 + this.random() * 210;
       const drone = {
@@ -214,7 +209,6 @@ export class World {
       this.scene.add(group);
       this.drones.push(drone);
     }
-    this.moveDrones();
 
     this.sparkGeometry = new THREE.TetrahedronGeometry(0.45);
     this.sparkMaterial = new THREE.MeshBasicMaterial({ color: 0xffb3ec });
@@ -405,8 +399,8 @@ export class World {
       }
     }
     for (const drone of this.drones) {
-      if (drone.respawn <= 0 && drone.group.position.distanceTo(point) < DRONE_HIT_RADIUS + reach) {
-        this.destroyDrone(drone);
+      if (drone.respawn <= 0 && drone.group.position.distanceTo(point) < drone.radius + reach) {
+        this.hurt(drone, damage);
         return 'drone';
       }
     }
@@ -500,21 +494,14 @@ export class World {
 
   // ---------- Drohnen ----------
 
-  moveDrones() {
-    for (const d of this.drones) {
-      const a = this.time * 0.35 + d.phase;
-      const x = d.home.x + Math.cos(a) * 14;
-      const z = d.home.z + Math.sin(a) * 14;
-      d.group.position.set(x, d.home.y + Math.sin(a * 2) * 3, z);
-      d.group.rotation.y = a * 3;
-    }
-  }
-
   // Alles, was Zielerfassung und Fähigkeiten treffen können
   get targets() { return this.foes.length ? [...this.foes, ...this.drones] : this.drones; }
 
-  destroyDrone(drone) {
-    if (drone.strike) { drone.strike(2); return; }
+  // Schaden an Drohne oder Einsatzgegner. Rückgabe: true, wenn eine Drohne zerstört ist
+  hurt(drone, damage) {
+    if (drone.strike) { drone.strike(damage); return false; }
+    if (drone.respawn > 0 || (drone.hp -= damage) > 0) return false;
+    this.fallen.push(drone.kind);
     drone.respawn = DRONE_RESPAWN;
     drone.group.visible = false;
     for (let i = 0; i < 14; i++) {
@@ -524,6 +511,7 @@ export class World {
       const velocity = new THREE.Vector3().randomDirection().multiplyScalar(10 + Math.random() * 14);
       this.sparks.push({ mesh, velocity, life: 0.9 });
     }
+    return true;
   }
 
   // ---------- Pro Bild ----------
@@ -536,11 +524,6 @@ export class World {
     else this.city.update(this.time, dt, focus, standing);
     if (this.lapRunning) this.lapTime += dt;
     this.targetRing.scale.setScalar(1 + Math.sin(this.time * 4) * 0.04);
-
-    this.moveDrones();
-    for (const d of this.drones) {
-      if (d.respawn > 0 && (d.respawn -= dt) <= 0) d.group.visible = true;
-    }
 
     this.sparks = this.sparks.filter(s => {
       s.life -= dt;

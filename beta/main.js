@@ -4,6 +4,8 @@ import { World } from './world.js';
 import { Player, shownSpeed } from './player.js';
 import { Effects } from './effects.js';
 import { Sound } from './audio.js';
+import { DRONES, droneKinds } from './combat.js';
+import { Squad } from './squad.js';
 import { HelmetHud } from './hud.js';
 import { SuitHud } from './suithud.js';
 import { SpeedLines } from './rush.js';
@@ -94,6 +96,10 @@ function gainXp(amount) {
   sound.play('cheer');
   const { level, points } = progress;
   levelNote = `Level ${level}: ${points} ${points === 1 ? 'Skillpunkt' : 'Skillpunkte'}`;
+  const known = new Set(droneKinds(level - levels));
+  const fresh = [...new Set(droneKinds(level))].filter(kind => !known.has(kind));
+  if (fresh.length) levelNote += `. Neue Gegner: ${fresh.map(kind => DRONES[kind].name).join(' und ')}`;
+  squad.setLevel(level);
 }
 let levelNote = null; // wartet, bis der laufende Hinweis gelesen ist
 
@@ -131,7 +137,15 @@ const map = new CityMap($('minimap'), $('map'), { world, player, onClose: () => 
 
 // ---------- Einsätze in der Stadt ----------
 
-const missions = new Missions(scene, { world, player, effects, sound, say: text => toast(text), shake: amount => { shake = Math.max(shake, amount); }, onWin: offer => gainXp(XP.mission[offer.level]) });
+const missions = new Missions(scene, { world, player, effects, sound, say: text => toast(text), shake: amount => { shake = Math.max(shake, amount); }, onWin: offer => gainXp(XP.mission[offer.level]), safe: sheltered });
+const squad = new Squad(world, { player, bolt: (...shot) => missions.bolt(...shot) });
+squad.setLevel(progress.level);
+
+// Hier trifft kein Schuss: Halle, Turm, Aufzug, Startstrecke, An- und Ablegen, ohne Anzug
+function sheltered() {
+  return world.underground || !player.suited || player.carried || !!player.suitUp || lift.active || launch.active || dresser.active || sentry.busy;
+}
+const menuOpen = () => map.open || board.open || skilltree.open || station.open || terminal.open;
 map.quest = () => missions.active;
 const board = new Board($('board'), missions, {
   drawSpot: (canvas, offer) => map.drawSpot(canvas, offer),
@@ -339,6 +353,8 @@ function restart() {
   deck.reset();
   effects.reset();
   missions.reset();
+  squad.reset();
+  world.fallen.length = 0;
   shake = punch = 0;
   cameraLag.set(0, 0, 0);
   world.resetCourse();
@@ -1142,6 +1158,9 @@ function handleEvents() {
       if (!world.underground) world.city.traffic.blast(position, 14, 6 + strength * 7, 1.5);
       shake = 1;
       punch = 6;
+    } else if (type === 'reboot') {
+      sound.play('visor');
+      toast('Anzug läuft wieder');
     } else if (type === 'frost') {
       effects.frost(position, player.nano.nanoTint.value);
     } else if (type === 'nano') {
@@ -1197,7 +1216,9 @@ function step(real) {
       look.pitch = 0.05;
       lift.reset(); // Fahrkorb wartet wieder oben auf dem Deck
     }
-    const hits = player.update(own, readInput(), look) + deck.update(real, dt);
+    player.update(own, readInput(), look);
+    deck.update(real, dt);
+    const fallen = world.fallen.splice(0);
     missions.update(dt);
     sentry.collide();
     if (sentry.out && !sentry.busy && player.suited) { // Absturz ohne Anzug: er kommt von selbst
@@ -1206,9 +1227,11 @@ function step(real) {
       room.sendLook(lookOf(player));
       toast(`${player.suit.name} fängt dich auf`);
     }
-    if (hits) sound.play('hit');
-    kills += hits;
-    if (hits) gainXp(hits * XP.drone);
+    if (fallen.length) {
+      sound.play('hit');
+      kills += fallen.length;
+      gainXp(fallen.reduce((sum, kind) => sum + DRONES[kind].xp, 0));
+    }
     const event = world.checkRing(player.position);
     if (event) { sound.play('ring'); gainXp(XP[event.type]); }
     if (event && progress.has('magnetfuel')) player.energy = Math.min(100, player.energy + RING_ENERGY);
@@ -1224,6 +1247,7 @@ function step(real) {
     look.yaw = player.heading + Math.PI + 0.45 + Math.sin(performance.now() / 4000) * 0.25;
     player.update(dt, { forward: 0, right: 0, up: 0, boost: false }, look);
   }
+  squad.update(dt, { peace: !started || sheltered() || menuOpen(), hold: player.vigor.safe });
   world.update(dt, player.position, started && !player.flying && !player.carried);
   const { x, y, z } = player.position;
   world.setUnderground(world.inVault(x, y, z) || (lift.active && y < TOWER.deck - 5) || (launch.active && !launch.high));
@@ -1292,4 +1316,4 @@ renderer.setAnimationLoop(() => {
 });
 
 // Zugriff für die Browser-Konsole, z. B. game.player.energy = 100
-window.game = { skilltree, progress, applyProgress, gainXp, missions, board, sentry, terminal, dresser, rig, stands, cores, room, crew, map, lift, launch, player, deck, station, effects, sound, world, look, camera, keys, step, render: () => renderer.render(scene, camera) };
+window.game = { squad, skilltree, progress, applyProgress, gainXp, missions, board, sentry, terminal, dresser, rig, stands, cores, room, crew, map, lift, launch, player, deck, station, effects, sound, world, look, camera, keys, step, render: () => renderer.render(scene, camera) };

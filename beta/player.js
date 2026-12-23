@@ -1,5 +1,6 @@
 // player.js – Figur "Kestrel": Rüstung, Flugphysik, federnde Posen und Pulsschüsse
 import * as THREE from 'three';
+import { Armor } from './combat.js';
 import { SUITS } from './suits.js';
 import { FINISHES, FLIGHTS, GROWTH, loadMods } from './mods.js';
 import { BOUNDS } from './city.js';
@@ -218,6 +219,9 @@ function pulseMaterial() {
   });
 }
 
+export const REBOOT = 'Der Anzug startet gerade neu';
+const SINK = -0.4; // so stark sinkt er im Ausfall, 1 = volles Steigtempo
+
 export class Player {
   constructor(scene, world) {
     this.world = world;
@@ -233,6 +237,7 @@ export class Player {
     this.suitUp = null;
     this.helmetView = false;
     this.tuning = { ...TUNING };
+    this.vigor = new Armor();
     this.passives = { shotDamage: 1, drain: 1, recharge: 1 }; // aus dem Skilltree, Mitspieler behalten diese Werte
     this.mods = loadMods(); // Gestaltung aus der Werkstatt, je Anzug
     this.buildModel();
@@ -245,6 +250,7 @@ export class Player {
   reset() {
     const { spawn } = this.world;
     this.group.position.set(spawn.x, this.world.floorAt(spawn.x, spawn.z, spawn.y + 0.5), spawn.z);
+    this.vigor.reset();
     this.velocity.set(0, 0, 0);
     this.lastVelocity.set(0, 0, 0);
     this.acceleration.set(0, 0, 0);
@@ -1029,7 +1035,7 @@ export class Player {
 
   shoot(aimPoint) {
     const shot = this.shots.find(s => s.life <= 0);
-    if (!this.suited || this.cooldown > 0 || this.energy < this.tuning.shotCost || !shot) return null;
+    if (!this.suited || this.vigor.down || this.cooldown > 0 || this.energy < this.tuning.shotCost || !shot) return null;
     this.cooldown = this.tuning.shotCooldown;
     this.aimTime = 0.35;
     this.energy -= this.tuning.shotCost;
@@ -1048,7 +1054,7 @@ export class Player {
   }
 
   startRoll(direction) {
-    if (!this.flying || this.roll > 0 || !this.suited) return;
+    if (!this.flying || this.roll > 0 || !this.suited || this.vigor.down) return;
     this.roll = this.tuning.rollTime;
     this.rollDirection = direction;
     this.velocity.x += Math.cos(this.heading) * direction * this.tuning.rollKick;
@@ -1060,6 +1066,7 @@ export class Player {
   toggleHyper() {
     if (this.hyper) { this.stopHyper(); return null; }
     if (!this.suited || this.suitUp) return null;
+    if (this.vigor.down) return REBOOT;
     if (!this.tuning.hyperSpeed) return `${this.suit.name} ist zu schwer für Überschall`;
     if (!this.flying) return 'Für Überschall erst abheben';
     if (this.exhausted || this.energy < 25) return 'Zu wenig Energie für Überschall';
@@ -1087,13 +1094,18 @@ export class Player {
   }
 
   // input: { forward, right, up (je -1..1), boost }, look: { yaw, pitch }
-  // Rückgabe: Anzahl der in diesem Bild getroffenen Drohnen
   update(dt, input, look) {
     this.time += dt;
     // Beim Anlegen bleibt der Pilot stehen
     if (this.suitUp) input = { forward: 0, right: 0, up: 0, boost: false };
     else if (!this.suited) input = { ...input, up: 0, boost: false }; // ohne Anzug nur zu Fuß
     if (this.suitUp) this.updateSuitUp(dt);
+    if (this.vigor.update(dt)) this.emit('reboot');
+    if (this.vigor.down) { // Ausfall: gebremst sinken, am Boden bleibt nur Laufen
+      this.stopHyper();
+      this.charge = 0;
+      input = this.flying ? { forward: 0, right: 0, up: SINK, boost: false } : { ...input, up: 0, boost: false };
+    }
     if (this.hyper) {
       if (!this.flying || input.forward < 0 || this.exhausted) this.stopHyper();
       else input = { ...input, forward: 1, boost: true };
@@ -1120,7 +1132,7 @@ export class Player {
       }
     } else this.updateMovement(dt, input, look);
     this.animate(dt, input, look);
-    return this.updateShots(dt);
+    this.updateShots(dt);
   }
 
   updateMovement(dt, input, look) {
@@ -1550,7 +1562,6 @@ export class Player {
 
   updateShots(dt) {
     this.pulse.uniforms.time.value = this.time;
-    let kills = 0;
     for (const shot of this.shots) {
       if (shot.life <= 0) continue;
       shot.life -= dt;
@@ -1561,12 +1572,10 @@ export class Player {
         at.addScaledVector(shot.velocity, dt / steps);
         const hit = this.world.hitTest(at, this.tuning.shotReach, shot.velocity, this.tuning.shotSize, this.passives.shotDamage);
         if (!hit) continue;
-        if (hit === 'drone') kills++;
         shot.life = 0;
         this.impact(shot, hit);
       }
       if (shot.life <= 0) shot.mesh.visible = false;
     }
-    return kills;
   }
 }

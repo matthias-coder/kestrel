@@ -187,7 +187,7 @@ export const TYPES = {
   crooks: {
     name: 'Verbrecher besiegen', color: '#ff6a5c', level: 2, armed: true,
     icon: 'M1 8c5-3 17-3 22 0 0 6-3 9-7 9-2 0-3-3-4-3s-2 3-4 3c-4 0-7-3-7-9zM5 10l5 1.500c-1 2.500-4.500 1.500-5-1.500zM19 10l-5 1.500c1 2.500 4.500 1.500 5-1.500z',
-    steps: ['Zum Tatort fliegen', 'Alle mit Pulsen betäuben', 'Schüssen ausweichen, sie kosten Energie'],
+    steps: ['Zum Tatort fliegen', 'Alle mit Pulsen betäuben', 'Schüssen ausweichen, sie kosten Integrität'],
     plan(places) {
       const from = places.street({ r: 3 });
       const [title, text] = pick([
@@ -208,7 +208,7 @@ export const TYPES = {
         const angle = i / plan.count * 6.28;
         body.group.position.copy(plan.from).add(vec(Math.cos(angle) * 1.6, 0, Math.sin(angle) * 1.6));
         m.root.add(body.group);
-        const crook = kit.foe({ hp: 4, radius: 1.15, range: 75, lift: 1.05, at: body.group.position, beaten() {
+        const crook = kit.foe({ hp: 6, radius: 1.15, range: 75, lift: 1.05, at: body.group.position, beaten() {
           body.sit();
           crook.cuff = shackle();
           body.group.add(crook.cuff);
@@ -629,7 +629,7 @@ export const TYPES = {
       const drone = giantDrone();
       const p = drone.group.position.copy(m.plan.from);
       m.root.add(drone.group);
-      const HP = 60;
+      const HP = 80;
       let angle = 0;
       let hurt = 0;
       let reload = 2;
@@ -673,8 +673,8 @@ export const TYPES = {
 const RETURN = 40; // Sekunden, bis eine Art Einsatz wieder angeboten wird
 
 export class Missions {
-  constructor(scene, { world, player, effects, sound, say, shake, onWin }) {
-    Object.assign(this, { scene, world, player, effects, sound, say, shake, onWin });
+  constructor(scene, { world, player, effects, sound, say, shake, onWin, safe }) {
+    Object.assign(this, { scene, world, player, effects, sound, say, shake, onWin, safe });
     this.places = new Places(world);
     this.active = null;
     this.leaving = [];   // erledigte Einsätze winken noch kurz
@@ -695,7 +695,7 @@ export class Missions {
 
     const ball = new THREE.SphereGeometry(0.22, 10, 8);
     const hot = new THREE.MeshBasicMaterial({ color: 0xffa040 });
-    this.bolts = Array.from({ length: 16 }, () => {
+    this.bolts = Array.from({ length: 32 }, () => {
       const mesh = new THREE.Mesh(ball, hot);
       mesh.visible = false;
       this.root.add(mesh);
@@ -843,12 +843,13 @@ export class Missions {
     this.effects.particles.add(at, vec(rand(-0.6, 0.6), rand(2, 4.5), rand(-0.6, 0.6)), { color: SMOKE, size: rand(0.7, 1.3), grow: 1.8, life: rand(1, 2), alpha: 0.45, drag: 0.8 });
   }
 
-  bolt(from, speed = 30, side = 0) {
+  // lead: 0 zielt auf die jetzige Stelle, 1 dorthin, wo die Figur beim Einschlag wäre
+  bolt(from, speed = 30, side = 0, lead = 0) {
     const b = this.bolts.find(o => o.life <= 0);
     if (!b) return;
-    const { position } = this.player;
+    const { position, velocity } = this.player;
     b.mesh.position.copy(from);
-    b.velocity.set(position.x, position.y + 1.1, position.z).sub(from).setLength(speed).applyAxisAngle(THREE.Object3D.DEFAULT_UP, side);
+    b.velocity.set(position.x, position.y + 1.1, position.z).addScaledVector(velocity, position.distanceTo(from) / speed * lead).sub(from).setLength(speed).applyAxisAngle(THREE.Object3D.DEFAULT_UP, side);
     b.life = 5;
     b.mesh.visible = true;
     this.sound.play('shot');
@@ -856,6 +857,7 @@ export class Missions {
 
   updateBolts(dt) {
     const { player } = this;
+    const safe = this.safe();
     const body = vec(player.position.x, player.position.y + 1.1, player.position.z);
     for (const b of this.bolts) {
       if (b.life <= 0) continue;
@@ -863,8 +865,11 @@ export class Missions {
       const steps = Math.ceil(b.velocity.length() * dt / 0.6) || 1;
       for (let i = 0; i < steps && b.life > 0; i++) {
         b.mesh.position.addScaledVector(b.velocity, dt / steps);
-        if (b.mesh.position.distanceTo(body) < 1.1 && !player.roll) {
-          player.energy = Math.max(0, player.energy - 10);
+        if (b.mesh.position.distanceTo(body) < 1.1 && !player.roll && !safe && !player.vigor.safe) {
+          if (player.vigor.hit() === 'down') {
+            this.sound.play('crash');
+            this.say('Anzug ausgefallen, Neustart läuft');
+          }
           this.sound.play('impact', 1);
           this.effects.clamp(b.mesh.position);
           this.shake(0.55);
