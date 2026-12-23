@@ -39,7 +39,7 @@ const MESSAGES = {
 const explain = error => new Error(MESSAGES[error.type] ?? 'Die Vermittlung ist gerade nicht erreichbar. Versuch es gleich noch einmal.');
 
 export class Room {
-  // on: { join(id, name, look), leave(id, name), state(id, list), event(id, list), look(id, look), close(text) }
+  // on: { join(id, name, look), leave(id, name), state(id, list), event(id, list), look(id, look), card(id, data), close(text) }
   constructor(on) {
     this.on = on;
     this.reset();
@@ -146,7 +146,7 @@ export class Room {
       if (!guest || guest.link !== link) return;
       guest.seen = performance.now();
       if (data.k === 'look') guest.look = data.look;
-      if (!['s', 'e', 'look'].includes(data.k)) return;
+      if (!['s', 'e', 'look', 'card', 'grant'].includes(data.k)) return;
       if (this.receive(id, data)) this.relay({ ...data, id }, id);
     });
     const gone = () => { if (id !== null && this.guests.get(id)?.link === link) this.drop(id); };
@@ -205,6 +205,7 @@ export class Room {
     else if (data.k === 's' && numbers(data.s, STATE_LENGTH)) this.on.state(id, data.s);
     else if (data.k === 'e' && isEvent(data.e)) this.on.event(id, data.e);
     else if (data.k === 'look' && data.look && typeof data.look === 'object') this.on.look(id, data.look);
+    else if (data.k === 'card' || data.k === 'grant') this.on.card(id, data); // prüft ausweis.js
     else return false;
     return true;
   }

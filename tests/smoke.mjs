@@ -1580,6 +1580,51 @@ await check('Früheres gelbgrünes Werkslicht wird beim Laden ersetzt', async ()
   return same([first.glow, first.visor, second.glow], [0x4fb4ff, 0x4fb4ff, 0xffa24d]);
 });
 
+// ---------- Entwicklerkonsole ----------
+
+await page.evaluate(() => { fresh(); });
+await page.keyboard.press('F2');
+await check('Konsole ohne Freigabe: nur die eigene Kennung, kein Befehl', async () => {
+  const { konsole, pass, dev } = game;
+  await pass.ready;
+  konsole.run('gott');
+  return same([konsole.open, konsole.form.checkVisibility(), konsole.closed.checkVisibility(), text('#konsole code') === pass.key, dev.god], [true, false, true, true, false]);
+});
+await check('Konsole mit Freigabe: Befehle wirken', async () => {
+  const { konsole, pass, dev, progress, player, world } = game;
+  pass.owner = pass.key;
+  await pass.check();
+  const answer = async line => { konsole.run(line); await new Promise(done => setTimeout(done)); return konsole.log.lastChild; };
+  const bad = [];
+  const good = async line => { const p = await answer(line); if (p.className !== 'good') bad.push(`${line}: ${p.textContent}`); };
+  const before = [progress.xp, progress.owned.size];
+  await good('level 10');
+  if (progress.level !== 10) bad.push('level');
+  await good('alles');
+  if (progress.ults.length !== 3 || progress.canBuy || !['dash', 'phase', 'meteor'].every(id => progress.abilities.includes(id))) bad.push(`alles: ${progress.abilities.length} ${progress.ults.length}`);
+  await good('zurück');
+  if (!same([progress.xp, progress.owned.size], before)) bad.push('zurück');
+  await good('gott');
+  await good('anzug zenit');
+  if (!player.suited || player.suit.id !== 'zenit') bad.push('anzug');
+  await good('tp 100 200 100');
+  player.vigor.hit(1000);
+  game.step(0.02);
+  if (player.dead || Math.abs(player.position.y - 200) > 5) bad.push(`gott ${player.position.y}`);
+  await good('drohnen weg');
+  await good('drohnen jäger');
+  await good('einsatz katze');
+  await good('tp einsatz');
+  await good('sieg');
+  for (const line of ['tp hoch', 'tp turm', 'tp halle', 'energie', 'sofort', 'heilen', 'tempo 2', 'werte', 'xp 100']) await good(line);
+  if (!world.underground) bad.push('halle');
+  for (const line of ['quatsch', 'level 99', 'level', 'tp', 'anzug', 'tempo 0', 'constructor']) if ((await answer(line)).className !== 'bad') bad.push(line);
+  dev.stop();
+  return bad.length === 0 || bad.join(' | ');
+});
+await page.keyboard.press('Escape');
+await check('Esc schließt die Konsole', () => !game.konsole.open && document.querySelector('#konsole').hidden);
+
 // ---------- Ende ----------
 
 await browser.close();

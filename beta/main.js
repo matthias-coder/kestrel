@@ -18,6 +18,9 @@ import { Station } from './station.js';
 import { Terminal } from './terminal.js';
 import { Dresser } from './rig.js';
 import { Sentry } from './sentry.js';
+import { DevTools } from './befehle.js';
+import { Konsole } from './konsole.js';
+import { Pass } from './ausweis.js';
 import { SkillTree } from './skilltree.js';
 import { Missions, STORE as QUEST_STORE } from './missions.js';
 import { Board, metres, questIcon } from './board.js';
@@ -159,7 +162,7 @@ function onDeck() {
   const { x, y, z } = player.position;
   return Math.hypot(x - TOWER.x, z - TOWER.z) < 14 && y > TOWER.deck - 1 && y < TOWER.deck + 9;
 }
-const menuOpen = () => map.open || board.open || skilltree.open || station.open || terminal.open;
+const menuOpen = () => map.open || board.open || skilltree.open || station.open || terminal.open || konsole.open;
 map.quest = () => missions.active;
 const board = new Board($('board'), missions, {
   drawSpot: (canvas, offer) => map.drawSpot(canvas, offer),
@@ -252,11 +255,12 @@ function drawQuest() {
 // ---------- Mitspieler ----------
 
 const room = new Room({
-  join(id, name, suit) { crew.add(id, name, suit); showCrew(); if (started) toast(`${name} ist dabei`); },
-  leave(id, name) { crew.remove(id); showCrew(); if (started) toast(`${name} ist weg`); },
+  join(id, name, suit) { pass.show(); crew.add(id, name, suit); showCrew(); if (started) toast(`${name} ist dabei`); },
+  leave(id, name) { pass.left(id); crew.remove(id); showCrew(); if (started) toast(`${name} ist weg`); },
   state(id, list) { crew.mates.get(id)?.addState(list); },
   event(id, list) { crew.mates.get(id)?.addEvent(list); },
   look(id, suit) { crew.mates.get(id)?.setLook(suit); },
+  card(id, data) { pass.receive(id, room.names.get(id), data); },
   close(text) { showCrew(); if (started) toast(text); },
 });
 const crew = new Crew(room, { scene, world, player, effects, sound, camera, launch, environment, onAid: receiveAid });
@@ -362,7 +366,7 @@ function start() {
 }
 
 // Manche Umgebungen verweigern die Maussperre; dann dreht Ziehen die Kamera
-const cursorMenu = () => station.open || terminal.open || board.open || map.open || skilltree.open;
+const cursorMenu = () => station.open || terminal.open || board.open || map.open || skilltree.open || konsole.open;
 
 async function lockPointer() {
   try { await canvas.requestPointerLock(); } catch { /* Ziehen funktioniert weiterhin */ }
@@ -676,6 +680,11 @@ function checkDoubleTap(code) {
 
 addEventListener('keydown', e => {
   if (!started) return;
+  if (konsole.open) {
+    if ((e.code === 'Escape' || e.code === 'F2') && !e.repeat) { e.preventDefault(); konsole.close(); }
+    return;
+  }
+  if (e.code === 'F2' && !e.repeat && !menuOpen()) { e.preventDefault(); openKonsole(); return; }
   if (station.open) {
     const typing = e.target.matches?.('input[type=text]'); // E gehört auch in Farbcodes
     if ((e.code === 'Escape' || (e.code === 'KeyE' && !typing)) && !e.repeat) station.close();
@@ -820,14 +829,14 @@ document.addEventListener('pointerlockchange', () => {
 });
 $('minimap-frame').addEventListener('click', e => { e.currentTarget.blur(); openMap(); });
 canvas.addEventListener('mousedown', e => {
-  if (!started || station.open || terminal.open || board.open || skilltree.open || e.button !== 0) return;
+  if (!started || station.open || terminal.open || board.open || skilltree.open || konsole.open || e.button !== 0) return;
   if (document.pointerLockElement !== canvas) lockPointer();
   firing = true;
 });
 $('quest').addEventListener('click', e => { e.currentTarget.blur(); openBoard(); });
 addEventListener('mouseup', () => { firing = false; });
 addEventListener('mousemove', e => {
-  if (!started || map.open || board.open || skilltree.open || (document.pointerLockElement !== canvas && !(e.buttons & 1))) return;
+  if (!started || map.open || board.open || skilltree.open || konsole.open || (document.pointerLockElement !== canvas && !(e.buttons & 1))) return;
   if (terminal.open) {
     if (e.target === canvas) rig.spin.angle += e.movementX * 0.01;
     return;
@@ -1353,6 +1362,7 @@ function step(real) {
     deck.auras.update(others, { ...deck.active, aid: deck.aid }, ults.frozen);
     const fallen = world.fallen.splice(0);
     missions.update(dt);
+    dev.hold();
     if (!player.vigor.value) die();
     else if (player.fatal) die(player.fatal);
     sentry.collide();
@@ -1441,12 +1451,63 @@ resize();
 // Effekte schon beim Laden übersetzen, sonst ruckelt die erste Nova
 renderer.compileAsync(scene, camera);
 
+// ---------- Entwicklerkonsole (F2), nur mit Freigabe, siehe ausweis.js ----------
+
+const dev = new DevTools({
+  player, deck, ults, progress, missions, world, squad, room, spawns, gainXp,
+  calls: () => renderer.info.render.calls,
+  busy: () => (dead > 0 || lift.active || launch.active || dresser.active || sentry.busy || player.suitUp ? 'Warte kurz, bis der laufende Ablauf vorbei ist' : null),
+  changed() {
+    saveProgress();
+    applyProgress();
+    saveMods(player.mods);
+    squad.setLevel(progress.level);
+  },
+  // Anzug sofort an, ohne Angabe der gewählte
+  dress(index = player.suitIndex) {
+    if (sentry.out) sentry.clear();
+    if (index !== player.suitIndex) player.setSuit(index);
+    player.finishSuitUp();
+    updateStands();
+    room.sendLook(lookOf(player));
+  },
+});
+// Zugriff für die Browser-Konsole, z. B. game.player.energy = 100; nur mit Freigabe oder beim Testen auf dem eigenen Rechner
+const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
+const access = { dev, ults, squad, skilltree, progress, applyProgress, gainXp, missions, board, sentry, terminal, dresser, rig, stands, cores, room, crew, map, lift, launch, player, deck, station, effects, sound, world, look, camera, keys, step, render: () => renderer.render(scene, camera) };
+const pass = new Pass({
+  send: message => room.send(message),
+  changed() {
+    if (pass.allowed) window.game = access;
+    else if (!LOCAL) { delete window.game; dev.stop(); } // entzogen: auch laufende Schummel enden
+    konsole.draw();
+  },
+});
+const konsole = new Konsole($('konsole'), {
+  pass,
+  commands: dev.commands,
+  quick: dev.quick,
+  onClose: lockPointer,
+});
+
+function openKonsole() {
+  document.exitPointerLock?.();
+  keys.clear();
+  firing = false;
+  konsole.show();
+}
+
 let mapWait = 0;
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const raw = clock.getDelta();
+  const dt = Math.min(raw, 0.05);
   if ((map.open || board.open || skilltree.open) && !room.online) return;
-  step(dt);
+  // Aus der Konsole: schneller heißt mehrere normale Schritte, damit niemand durch Wände rutscht
+  const tempo = room.online ? 1 : dev.tempo;
+  const count = Math.ceil(tempo);
+  for (let i = 0; i < count; i++) step(dt * tempo / count);
+  dev.measure(raw, $('devStats'));
   if (map.open) { // Mitspieler warten nicht: Karte zeigt sie live
     if ((mapWait += dt) > 0.2) { mapWait = 0; map.drawBig(); }
     return;
@@ -1454,5 +1515,4 @@ renderer.setAnimationLoop(() => {
   renderer.render(scene, camera);
 });
 
-// Zugriff für die Browser-Konsole, z. B. game.player.energy = 100
-window.game = { ults, squad, skilltree, progress, applyProgress, gainXp, missions, board, sentry, terminal, dresser, rig, stands, cores, room, crew, map, lift, launch, player, deck, station, effects, sound, world, look, camera, keys, step, render: () => renderer.render(scene, camera) };
+if (LOCAL) window.game = Object.assign(access, { konsole, pass });

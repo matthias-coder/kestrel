@@ -230,6 +230,25 @@
   #death { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; background: rgb(60 6 14 / .55); font-size: 20px; }
   #death b { font-size: 54px; line-height: 1; font-weight: 800; letter-spacing: -.02em; }
   #boss[hidden], #death[hidden] { display: none; }
+  #konsole { position: fixed; left: 24px; bottom: 24px; z-index: 5; width: min(720px, calc(100vw - 48px)); display: grid; gap: 10px; padding: 14px 16px 16px; border-radius: 8px; background: rgb(11 14 30 / .93); }
+  #konsole header { display: flex; justify-content: space-between; align-items: center; font-size: 17px; }
+  #konsole button { padding: 7px 12px; border-radius: 4px; background: rgb(255 255 255 / .12); color: var(--bone); font-size: 14px; font-weight: 600; }
+  #konsole button:hover { background: rgb(255 255 255 / .24); }
+  #konsole .quick { display: flex; flex-wrap: wrap; gap: 6px; }
+  #konsole .log { height: min(34vh, 300px); overflow-y: auto; font: 14px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+  #konsole .closed { display: grid; justify-items: start; gap: 10px; }
+  #konsole code { overflow-wrap: anywhere; user-select: all; font: 13px ui-monospace, Consolas, monospace; opacity: .8; }
+  #konsole [type=search] { margin-bottom: 8px; }
+  #konsole .people { max-height: 22vh; overflow-y: auto; display: grid; gap: 4px; }
+  #konsole .people div { display: grid; grid-template-columns: minmax(0, 1fr) auto 118px; gap: 14px; align-items: center; opacity: .7; }
+  #konsole .people .here { opacity: 1; }
+  #konsole .people .on { background: var(--glow); color: var(--ink); }
+  #konsole .said { color: var(--glow); }
+  #konsole .good { color: #dff3ff; }
+  #konsole .bad { color: #ff9a8c; }
+  #konsole input { width: 100%; padding: 10px 12px; border: 1px solid rgb(244 239 228 / .45); border-radius: 4px; background: rgb(0 0 0 / .35); color: var(--bone); font: 16px ui-monospace, Consolas, monospace; }
+  #konsole input:focus-visible { outline: 2px solid var(--glow); outline-offset: 1px; }
+  #devStats { position: fixed; top: 12px; left: 50%; z-index: 4; transform: translateX(-50%); padding: 8px 14px; border-radius: 6px; background: rgb(11 14 30 / .8); font: 13px/1.5 ui-monospace, Consolas, monospace; pointer-events: none; }
   /* Zeitlupe und Timestop kühlen die Bildränder ab */
   #haze { position: absolute; inset: 0; opacity: 0; transition: opacity .35s; background: radial-gradient(ellipse at center, transparent 45%, rgb(60 130 235 / .5) 100%); }
   body.slow #haze { opacity: .75; }
@@ -379,6 +398,8 @@
   "./abilities.js": "./abilities.js?v=6a25841f50",
   "./audio.js": "./audio.js?v=91a1e6cb39",
   "./auras.js": "./auras.js?v=f1ee02f8a5",
+  "./ausweis.js": "./ausweis.js?v=969c218337",
+  "./befehle.js": "./befehle.js?v=c34565db67",
   "./board.js": "./board.js?v=d1c9323c5a",
   "./cars.js": "./cars.js?v=0b4234c901",
   "./city.js": "./city.js?v=45ffbf766a",
@@ -392,14 +413,15 @@
   "./hall.js": "./hall.js?v=42be6ae83d",
   "./hud.js": "./hud.js?v=78de1defc8",
   "./icons.js": "./icons.js?v=91b57a4933",
+  "./konsole.js": "./konsole.js?v=22684b6f3f",
   "./lab.js": "./lab.js?v=4a33543338",
   "./launch.js": "./launch.js?v=1486c52e22",
-  "./main.js": "./main.js?v=1f017aeec6",
+  "./main.js": "./main.js?v=f7b1df4e4b",
   "./map.js": "./map.js?v=d0e0f8ecf8",
   "./mates.js": "./mates.js?v=369682e79d",
   "./missions.js": "./missions.js?v=70d43a510b",
   "./mods.js": "./mods.js?v=3f7a3104f3",
-  "./net.js": "./net.js?v=39e227d852",
+  "./net.js": "./net.js?v=8517a3a32a",
   "./player.js": "./player.js?v=0f637a563b",
   "./rig.js": "./rig.js?v=dd5046e178",
   "./rush.js": "./rush.js?v=604492731c",
@@ -483,6 +505,8 @@
     <ul><li class="you">Du</li><li class="ring">Nächster Ring</li><li class="home">Turm mit Anzughalle</li><li class="place">Wahrzeichen</li><li class="drone">Späher</li><li class="hunter">Jäger</li><li class="breaker">Brecher</li><li class="mate">Mitspieler</li><li class="quest">Dein Einsatz</li></ul>
   </section>
 
+  <pre id="devStats" hidden></pre>
+  <section id="konsole" role="dialog" aria-label="Entwicklerkonsole" hidden></section>
   <section id="skilltree" role="dialog" aria-label="Skilltree" hidden></section>
   <section id="board" role="dialog" aria-label="Einsatzzentrale" hidden></section>
   <aside id="station" aria-label="Werkstatt" hidden></aside>
@@ -492,7 +516,7 @@
 
   <main id="start">
     <h1>Kestrel BETA</h1>
-    <small id="stand">Stand 23.12.26, 23:16</small>
+    <small id="stand">Stand 23.12.26, 23:24</small>
     <p>Wähl in der Halle unter dem Turm deinen Anzug, flieg durch New York und hilf, wo du gebraucht wirst.</p>
     <dl>
       <dt>Maus</dt><dd>Blick- und Flugrichtung</dd>

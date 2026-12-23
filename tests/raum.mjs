@@ -247,6 +247,37 @@ await check('Falsche Nachrichten bewirken nichts', () => ada.evaluate(async () =
   return results.every(r => r === false) || results;
 }));
 
+await check('Konsole: Spieler registrieren, freischalten, entziehen', async () => {
+  await meet();
+  // Beide Fenster teilen sich den Speicher, Ben braucht deshalb eine eigene Kennung
+  const fresh = () => crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
+  const owner = await ada.evaluate(async () => { const { pass } = game; await pass.ready; pass.owner = pass.key; await pass.check(); return pass.key; });
+  await ben.evaluate(`(async () => { const { pass } = game; await pass.ready; pass.owner = ${JSON.stringify(owner)}; await pass.use(await (${fresh})()); pass.show(); pass.show(); })()`);
+  const listed = await ada.evaluate(async () => { await until(() => game.pass.known.length); await wait(200); return game.pass.known.map(p => [p.name, p.allowed]); });
+  const row = await ada.evaluate(() => {
+    const { konsole } = game;
+    konsole.show();
+    const count = () => konsole.list.querySelectorAll('button').length;
+    const seen = [count()];
+    for (const word of ['BEN', 'xyz', '']) { konsole.search.value = word; konsole.search.dispatchEvent(new Event('input')); seen.push(count()); }
+    return seen;
+  });
+  const before = await ben.evaluate(() => { game.konsole.run('gott'); return game.pass.allowed; });
+  await ada.evaluate(() => game.konsole.list.querySelector('button').click());
+  const given = await ben.evaluate(() => until(() => game.pass.allowed));
+  // Fremde Unterschrift und wiederholte alte Freigabe
+  const forged = await ben.evaluate(`(async () => {
+    const { pass } = game;
+    window.old = JSON.parse(localStorage.getItem('kestrel-beta-dev-freigabe'));
+    return pass.genuine({ ...old, until: old.until + 1 });
+  })()`);
+  await ada.evaluate(() => game.konsole.list.querySelector('button').click());
+  const taken = await ben.evaluate(() => until(() => !game.pass.allowed));
+  const replay = await ben.evaluate(async () => { await game.pass.receive(0, 'Ada', { k: 'grant', ...old }); return game.pass.allowed; });
+  await ada.evaluate(() => game.konsole.close());
+  return same([listed, row, before, given, forged, taken, replay], [[['Ben', false]], [1, 1, 0, 1], false, true, false, true, false]);
+});
+
 await check('Gegangen: Kuppel und Strahl bleiben nicht zurück', async () => {
   await meet();
   await ada.evaluate(() => ult('shield'));
