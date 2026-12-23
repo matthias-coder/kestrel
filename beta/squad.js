@@ -1,6 +1,7 @@
 // squad.js – die zehn Drohnen der Stadt: Aussehen je Art, Rundflug, Angriff und Rückzug
 import * as THREE from 'three';
 import { DRONES, droneKinds } from './combat.js';
+import { buildDrone } from './dronemodels.js';
 
 const { clamp } = THREE.MathUtils;
 const MAX_ATTACKERS = 3;
@@ -12,18 +13,6 @@ const LEAD = 0.6;        // so weit hält sie vor; wer Haken schlägt, wird nich
 const HOME_SPEED = 26;
 const CLEARANCE = 5;     // Abstand zu Dächern
 const BAR = 5;
-
-const paint = (color, glow) => new THREE.MeshStandardMaterial({ color, flatShading: true, emissive: glow, emissiveIntensity: 0.7 });
-const LOOKS = {
-  scout: { shell: new THREE.OctahedronGeometry(1.7), skin: paint(0x3a2f4d, 0x8a2f78), rings: [[2.6, 0, 0]] },
-  // Pfeilspitze, zeigt nach +z zum Ziel
-  hunter: { shell: new THREE.ConeGeometry(1.5, 5, 4).rotateX(Math.PI / 2), skin: paint(0x43301c, 0xa3540c), rings: [[2.5, Math.PI / 2, 0]] },
-  breaker: { shell: new THREE.DodecahedronGeometry(2.7), skin: paint(0x471d22, 0x96201a), rings: [[4, 0, 0.5], [4, 0, -0.5]] },
-};
-for (const [kind, look] of Object.entries(LOOKS)) {
-  look.halos = look.rings.map(([radius, x, z]) => new THREE.TorusGeometry(radius, 0.16, 6, 28).rotateX(Math.PI / 2 + x).rotateZ(z));
-  look.light = new THREE.MeshBasicMaterial({ color: DRONES[kind].color });
-}
 
 export class Squad {
   // bolt(from, tempo, seitenwinkel, vorhalt) feuert auf die Figur
@@ -52,12 +41,13 @@ export class Squad {
   }
 
   dress(drone, kind) {
-    const { shell, skin, halos, light } = LOOKS[kind];
+    const { parts, eye, rotors } = buildDrone(kind);
     drone.kind = kind;
     drone.radius = DRONES[kind].radius;
-    drone.halos = halos.map(halo => new THREE.Mesh(halo, light));
+    drone.eye = eye;
+    drone.rotors = rotors;
     drone.group.clear();
-    drone.group.add(new THREE.Mesh(shell, skin), ...drone.halos, drone.bar);
+    drone.group.add(...parts, drone.bar);
     drone.bar.position.y = drone.radius + 1.2;
     this.renew(drone);
   }
@@ -108,9 +98,10 @@ export class Squad {
         group.position.copy(this.spot);
         group.rotation.set(0, turn, 0);
       }
-      // Kurz vor dem Schuss weitet sich der Lichtring als Warnung
+      // Kurz vor dem Schuss flammt das Auge als Warnung auf
       const charge = drone.mode === 'attack' && !hold ? clamp(1 - drone.reload / 0.5, 0, 1) : 0;
-      for (const halo of drone.halos) halo.scale.setScalar(1 + charge * 0.5);
+      drone.eye.scale.setScalar(1 + charge * 2);
+      for (const blade of drone.rotors) blade.rotation.y += dt * 28;
       this.drawBar(drone, spec);
     }
   }

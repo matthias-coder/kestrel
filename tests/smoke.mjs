@@ -426,6 +426,15 @@ await check('Jäger greift ab 90 m an, schießt und kehrt über 160 m um', () =>
   return same([modes, shots, distance > 18 && distance < 60], [['patrol', 'attack', 'return', 'patrol'], 1, true]);
 });
 
+await check('Auge flammt vor dem Schuss auf, Rotoren drehen sich', () => {
+  fresh();
+  const hunter = foeAt('hunter', 50);
+  const seen = [hunter.eye.scale.x];
+  for (let t = 0; t < 1.4; t += 0.05) game.squad.update(0.05, {});
+  seen.push(hunter.eye.scale.x > 1.5, game.world.drones[0].rotors.length, game.world.drones[0].rotors[0].rotation.y > 1);
+  return same(seen, [1, true, 4, true]);
+});
+
 await check('Jäger trifft, wer stillsteht', () => {
   fresh();
   foeAt('hunter', 50);
