@@ -1,0 +1,92 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ABILITIES, MAX_LEVEL, Progress, SKILLS, cleanSlots, xpForLevel } from '../beta/skills.js';
+
+const at = (level, owned = []) => new Progress({ xp: xpForLevel(level), owned });
+
+test('Levelkurve', () => {
+  assert.deepEqual([1, 2, 3, 10, 30].map(xpForLevel), [0, 100, 225, 1800, 13050]);
+  assert.equal(new Progress({ xp: 99 }).level, 1);
+  assert.equal(new Progress({ xp: 100 }).level, 2);
+  const p = at(1);
+  assert.equal(p.gain(230), 2);
+  assert.deepEqual([p.level, p.into, p.need], [3, 5, 150]);
+  p.gain(1e6);
+  assert.deepEqual([p.level, p.xp], [MAX_LEVEL, 13050]);
+  assert.equal(p.gain(10), 0);
+});
+
+test('Baum: 24 Knoten, 28 Punkte, Fähigkeiten vorhanden', () => {
+  assert.equal(SKILLS.length, 24);
+  assert.equal(SKILLS.filter(s => !s.free).reduce((sum, s) => sum + s.cost, 0), 28);
+  for (const s of SKILLS) if (s.ability && !s.soon) assert.ok(ABILITIES[s.ability], s.id);
+});
+
+test('Start: zwei Fähigkeiten gratis, kein Punkt', () => {
+  const p = new Progress();
+  assert.deepEqual([...p.abilities].sort(), ['dash', 'swarm']);
+  assert.equal(p.points, 0);
+  assert.equal(p.state('nova'), 'poor');
+  assert.equal(p.buy('nova'), false);
+});
+
+test('Kaufen prüft Punkte, Voraussetzung und Verfügbarkeit', () => {
+  const p = at(3);
+  assert.equal(p.state('nova90'), 'locked');
+  assert.equal(p.buy('nova90'), false);
+  assert.equal(p.buy('nova'), true);
+  assert.equal(p.buy('nova'), false);
+  assert.equal(p.points, 1);
+  assert.equal(p.buy('nova90'), true);
+  assert.equal(p.points, 0);
+  assert.equal(at(30).state('chain'), 'soon');
+  assert.equal(at(30).buy('unibeam'), false);
+});
+
+test('Ein Knoten, der noch kommt, versperrt nichts dahinter', () => {
+  const p = at(5);
+  assert.equal(p.state('charge'), 'locked');
+  p.buy('core');
+  assert.equal(p.state('charge'), 'open');
+});
+
+test('Zurücksetzen gibt alles außer den Gratis-Skills zurück', () => {
+  const p = at(4, ['nova', 'slow']);
+  assert.equal(p.points, 1);
+  p.reset();
+  assert.equal(p.points, 3);
+  assert.deepEqual([...p.abilities].sort(), ['dash', 'swarm']);
+});
+
+test('Passive', () => {
+  assert.deepEqual(new Progress().passives, { shotDamage: 1, drain: 1, recharge: 1 });
+  assert.deepEqual(at(9, ['swarm8', 'pulse', 'dash2', 'thrust', 'core', 'charge']).passives, { shotDamage: 2, drain: 0.7, recharge: 1.4 });
+});
+
+test('Speichern und Laden', () => {
+  const p = at(4, ['nova', 'slow']);
+  const q = Progress.parse(p.serialize(), 99);
+  assert.deepEqual([q.xp, q.has('nova'), q.has('slow'), q.points], [p.xp, true, true, 1]);
+});
+
+test('Alte Einsätze zählen einmalig, höchstens bis Level 10', () => {
+  assert.equal(Progress.parse(null, 2).xp, 300);
+  assert.equal(Progress.parse(null, 500).level, 10);
+  assert.equal(Progress.parse(null, NaN).xp, 0);
+});
+
+test('Kaputter Speicher', () => {
+  for (const text of ['{', 'null', '[]', '7', '{"xp":-5}', '{"xp":"viel","owned":3}']) assert.equal(Progress.parse(text, 0).level, 1, text);
+  const p = Progress.parse(JSON.stringify({ xp: xpForLevel(3), owned: ['nova90', 'quatsch', 'unibeam', 'slow', 'slow'] }), 0);
+  assert.deepEqual([p.has('slow'), p.has('nova90'), p.has('unibeam'), p.points], [true, false, false, 1]);
+  const poor = Progress.parse(JSON.stringify({ xp: 100, owned: ['nova', 'slow', 'core'] }), 0);
+  assert.equal(poor.points, 0);
+});
+
+test('Tasten: Gesperrtes fliegt raus, Doppeltes auch', () => {
+  const free = ['dash', 'swarm'];
+  assert.deepEqual(cleanSlots(['dash', 'nova'], free), ['dash', null, null]);
+  assert.deepEqual(cleanSlots(['dash', 'dash', 'swarm'], free), ['dash', null, 'swarm']);
+  assert.deepEqual(cleanSlots(['nova', 'core'], free), ['dash', 'swarm', null]);
+  assert.deepEqual(cleanSlots(undefined, free), ['dash', 'swarm', null]);
+});
