@@ -370,19 +370,28 @@ async function lockPointer() {
 // Integrität auf 0: Explosion, Einsatz gescheitert, nach kurzer Pause zurück am Start. Level und Ult-Ladung bleiben
 const DEATH_TIME = 3;
 
-function die() {
+const DEATHS = {
+  shot: 'Abgeschossen',
+  fall: 'Abgestürzt',
+  water: 'Ins Wasser gestürzt',
+};
+
+function die(cause = 'shot') {
   if (dead > 0) return;
+  $('deathCause').textContent = DEATHS[cause];
   dead = DEATH_TIME;
-  missions.finish(false, 'Abgeschossen, Einsatz gescheitert');
+  missions.finish(false, `${DEATHS[cause]}, Einsatz gescheitert`);
   ults.stop();
   deck.reset();
   firing = false;
   player.stopHyper();
   player.group.visible = false;
-  effects.wreck(player.position);
-  effects.hero(player.position, 1, player.suit.glow, world);
+  if (cause === 'shot') {
+    effects.wreck(player.position);
+    effects.hero(player.position, 1, player.suit.glow, world);
+  } else effects.land(player.position, 1);
   player.dead = true;
-  crew.sendEvent('wreck', player.position, player.velocity);
+  crew.sendEvent('wreck', player.position, player.velocity, cause === 'shot' ? 1 : 0);
   sound.play('crash');
   shake = 1;
 }
@@ -482,7 +491,7 @@ function toggleSentry() {
   if (refusal) toast(refusal);
 }
 
-const onFoot = () => started && !player.flying && !player.carried && !player.suitUp;
+const onFoot = () => started && !player.flying && player.peak === null && !player.carried && !player.suitUp;
 const isNear = (spot, reach) => Math.hypot(spot.x - player.position.x, spot.z - player.position.z) < reach && Math.abs(spot.y - player.position.y) < 1.5;
 const atTerminal = () => onFoot() && isNear(rig.spot, 2.3);
 
@@ -718,7 +727,9 @@ addEventListener('keydown', e => {
   if (launch.ready && !e.repeat && (e.code === 'Space' || e.code === 'KeyE')) { keys.clear(); launch.start(); return; }
   if (player.suitUp && !e.repeat && (e.code === 'Space' || e.code === 'Enter')) { player.skipSuitUp(); return; }
   if (!e.repeat && !player.suitUp) {
-    if (!player.suited && (e.code === 'KeyN' || e.code === 'Space')) {
+    if (!player.suited && e.code === 'Space') { player.jump(); return; }
+    if (!player.suited && e.code === 'KeyN') {
+      if (player.peak !== null) return; // im Sturz kommt kein Anzug mehr
       if (sentry.out) toggleSentry();
       else if (player.suit.nano) player.startNano(false);
       else toast('Wähle zuerst am Terminal einen Anzug');
@@ -1149,6 +1160,10 @@ function updateHud() {
     $('prompt').hidden = false;
     key.textContent = 'N';
     $('promptText').textContent = sentry.near ? 'Einsteigen' : 'Anzug rufen';
+  } else if ($('prompt').hidden && !player.suited && player.suit.nano && onFoot() && !dresser.active) {
+    $('prompt').hidden = false;
+    key.textContent = 'N';
+    $('promptText').textContent = 'Nano-Anzug anlegen';
   }
   $('skip').hidden = !player.suitUp && !dresser.active && !sentry.busy && !(lift.active && lift.stage === 2);
   $('marker').style.visibility = world.underground ? 'hidden' : '';
@@ -1335,13 +1350,8 @@ function step(real) {
     const fallen = world.fallen.splice(0);
     missions.update(dt);
     if (!player.vigor.value) die();
+    else if (player.fatal) die(player.fatal);
     sentry.collide();
-    if (sentry.out && !sentry.busy && player.suited) { // Absturz ohne Anzug: er kommt von selbst
-      sentry.clear();
-      updateStands();
-      room.sendLook(lookOf(player));
-      toast(`${player.suit.name} fängt dich auf`);
-    }
     if (fallen.length) {
       sound.play('hit');
       kills += fallen.length;

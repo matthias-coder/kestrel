@@ -144,6 +144,11 @@ Taste **T** öffnet den Baum; allein pausiert das Spiel wie bei Karte und Einsat
 - Im Flug kommen dazu: Integrität, dritte Taste, Ult-Ladung, Level mit XP-Balken, auch in der Helmsicht. Ein Aufstieg meldet sich mit Hinweis und Ton.
 - Die Steuerung auf dem Startbild nennt 3, X und T.
 
+## Ohne Anzug
+
+- Kein Anzug kommt mehr von selbst. Die Leertaste springt, nur N legt an oder ruft den Anzug. In der Luft geht N nicht.
+- Ein Sturz ab 5 Metern oder ins Wasser ist tödlich: gleicher Ablauf wie beim Abschuss, eigene Meldung, keine Explosion. Am flachen Ufer bleibt man stehen.
+
 ## Freunde (Etappe 4)
 
 - Ults, Nano-Schild und Naniten werden als neue Ereignisse verschickt und wie alle Nachrichten geprüft. Jeder PC entscheidet selbst, ob sein Spieler in Reichweite ist.

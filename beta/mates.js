@@ -166,7 +166,8 @@ class Mate extends Player {
     if (type === 'hatch') { launch.showFor(); return; } // da ist die Figur selbst noch unten im Tunnel
     if (type === 'wreck') { // die Figur ist da schon ausgeblendet
       if (at.y < -5 !== world.underground) return;
-      effects.wreck(at);
+      if (strength > 0) effects.wreck(at);
+      else effects.land(at, 1); // Sturz ohne Anzug, da explodiert nichts
       sound.playAt('crash', smoothstep(HEARING - at.distanceTo(camera.position), 0, HEARING) ** 2, 1);
       return;
     }

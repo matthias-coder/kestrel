@@ -386,6 +386,106 @@ await check('Integrität 0: Tod, Einsatz gescheitert, nach 3 s zurück am Start'
   return same(seen, [6.25, true, true, false, false, false, '3', true, 100, false, true, true, 100, true, 13050, 60]);
 });
 
+// Zu Fuß ohne Anzug auf freien Boden, height Meter darüber; water sucht stattdessen das Meer
+await page.evaluate(() => {
+  window.usual = game.player.suitIndex;
+  window.onFoot = (height, { nano = true, water = false } = {}) => {
+    fresh();
+    press('KeyR');
+    const { player, world } = game;
+    for (const { suit } of [...game.cores, ...game.stands]) { player.setSuit(suit); if (!!player.suit.nano === nano) break; }
+    player.finishSuitUp();
+    player.suited = false;
+    world.setUnderground(false);
+    let spot = null;
+    for (let x = -1500; x < 1500 && !spot; x += 17) for (let z = -1500; z < 1500 && !spot; z += 17) {
+      const flat = [[0, 0], [6, 0], [-6, 0], [0, 6], [0, -6]].every(([a, b]) => world.isWater(x + a, z + b) === water && world.floorAt(x + a, z + b) < 8 && Math.abs(world.floorAt(x + a, z + b) - world.floorAt(x, z)) < 0.3);
+      if (flat && !world.solid(player.position.clone().set(x, world.floorAt(x, z) + 1, z))) spot = [x, z];
+    }
+    window.ground = world.floorAt(...spot);
+    player.position.set(spot[0], ground + height, spot[1]);
+    player.velocity.set(0, 0, 0);
+    player.flying = false;
+  };
+  window.run = seconds => { for (let t = 0; t < seconds; t += 0.02) game.step(0.02); };
+});
+
+await check('Ohne Anzug: Leertaste springt nur, N legt den Anzug an', () => {
+  onFoot(0);
+  const { player } = game;
+  press('Space');
+  let top = 0;
+  for (let i = 0; i < 60; i++) { run(0.02); top = Math.max(top, player.position.y - ground); }
+  const seen = [top > 0.8 && top < 1.6, Math.abs(player.position.y - ground) < 0.1, player.suited, !!player.suitUp, player.flying, player.group.visible, text('#promptText')];
+  press('KeyN');
+  run(5);
+  return same([...seen, player.suited], [true, true, false, false, false, true, 'Nano-Anzug anlegen', true]);
+});
+
+await check('Ohne Anzug: tiefer Sturz ist tödlich, auch N rettet nicht', () => {
+  onFoot(40);
+  const { player } = game;
+  run(0.6);
+  press('KeyN');
+  press('Space');
+  const falling = [player.velocity.y < -8, player.suited, !!player.suitUp, player.flying, player.group.visible];
+  run(2.4);
+  const gone = [player.group.visible, document.querySelector('#death').hidden, text('#deathCause')];
+  run(3.2);
+  return same([falling, gone, [player.group.visible, document.querySelector('#death').hidden, player.fatal]],
+    [[true, false, false, false, true], [false, false, 'Abgestürzt'], [true, true, null]]);
+});
+
+await check('Ohne Anzug: 4 Meter gehen gut, 6 Meter nicht', () => {
+  const survive = height => { onFoot(height); run(1.5); return game.player.group.visible; };
+  return same([survive(4), survive(6)], [true, false]);
+});
+
+await check('Ohne Anzug: ins Wasser gestürzt', () => {
+  onFoot(4, { water: true });
+  run(1.5);
+  return same([game.player.group.visible, text('#deathCause')], [false, 'Ins Wasser gestürzt']);
+});
+
+await check('Ohne Anzug: am flachen Ufer bleibt man stehen', () => {
+  onFoot(0);
+  const { player, world, look, keys } = game;
+  let shore = null;
+  for (let x = -2500; x < 2500 && !shore; x += 7) for (let z = -2500; z < 2500 && !shore; z += 7) {
+    if (!world.isWater(x, z) && world.floorAt(x, z) < 1.2 && world.isWater(x, z - 6) && world.floorAt(x, z - 6) < 1.7) shore = [x, z];
+  }
+  if (!shore) return 'kein Ufer gefunden';
+  player.position.set(shore[0], world.floorAt(...shore), shore[1]);
+  look.yaw = 0;
+  keys.add('KeyW');
+  run(3);
+  keys.delete('KeyW');
+  return same([player.group.visible, world.isWater(player.position.x, player.position.z), player.suited, player.peak], [true, false, false, null]);
+});
+
+await check('Ohne Anzug: Wächter-Anzug fängt nicht auf, nach dem Tod steckst du wieder drin', () => {
+  onFoot(0, { nano: false });
+  const { player, sentry } = game;
+  player.finishSuitUp();
+  press('KeyN');
+  run(3);
+  const out = [sentry.out, player.suited];
+  player.position.y += 30;
+  run(2.5);
+  const gone = [player.group.visible, player.suited, !!sentry.out];
+  run(3.2);
+  return same([out, gone, [player.group.visible, player.suited, !!sentry.out]], [[true, false], [false, false, true], [true, true, false]]);
+});
+
+await check('Mit Anzug fängt der Flug den Sturz weiter ab', () => {
+  onFoot(40);
+  game.player.finishSuitUp();
+  run(1);
+  const seen = [game.player.flying, game.player.group.visible];
+  game.player.setSuit(usual);
+  return same(seen, [true, true]);
+});
+
 await check('R beendet das Warten nach dem Tod', () => {
   fresh();
   const { player, step } = game;

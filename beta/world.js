@@ -15,7 +15,7 @@ const NOTHING = { boxes: [], towers: [], crowns: [] };
 const NO_CARS = [];
 const DRONE_COUNT = 10;
 const DRONE_RESPAWN = 12;
-const WATER_HOVER = 1.6; // so hoch schwebt die Figur mindestens über Wasser
+export const WATER_HOVER = 1.6; // so hoch schwebt die Figur mindestens über Wasser
 
 // Fester Zufall, damit die Welt bei jedem Laden gleich aussieht
 function seededRandom(seed) {

@@ -408,7 +408,7 @@
     </div>
     <button id="minimap-frame" type="button" tabindex="-1" aria-label="Große Karte öffnen"><canvas id="minimap"></canvas><span><kbd>K</kbd>Karte</span></button>
     <div id="boss" hidden><p><b>Riesendrohne</b><span id="bossState"></span></p><i></i></div>
-    <div id="death" role="alert" hidden><b>Abgeschossen</b><span>Zurück am Start in <span id="deathTime"></span></span></div>
+    <div id="death" role="alert" hidden><b id="deathCause">Abgeschossen</b><span>Zurück am Start in <span id="deathTime"></span></span></div>
     <div id="ult" hidden><b></b><span></span></div>
     <div id="abilities">
       <div id="ability0"><kbd>1</kbd><span></span><i></i></div>
@@ -443,7 +443,7 @@
     <dl>
       <dt>Maus</dt><dd>Blick- und Flugrichtung</dd>
       <dt>W A S D</dt><dd>Laufen und fliegen</dd>
-      <dt>Leertaste / C</dt><dd>Abheben, steigen / sinken, landen</dd>
+      <dt>Leertaste / C</dt><dd>Abheben, steigen / sinken, landen. Ohne Anzug: springen</dd>
       <dt>Umschalt</dt><dd>Schub</dd>
       <dt>Q</dt><dd>Überschall an / aus (Mistral, Polar, Zenit)</dd>
       <dt>Linksklick / F</dt><dd>Puls abfeuern</dd>

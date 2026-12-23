@@ -230,6 +230,14 @@ await check('Tod: Freund sieht die Figur verschwinden und wiederkommen, die Kupp
   return same([gone, back], [[true, false, true], true]);
 });
 
+await check('Absturz ohne Anzug: Freund sieht die Figur verschwinden', async () => {
+  await meet();
+  await ada.evaluate(() => { const { player } = game; player.suited = false; player.flying = false; player.position.y = 60; player.peak = 300; player.velocity.y = -50; });
+  const gone = await ben.evaluate(() => until(() => !mate().group.visible, 6000));
+  await ada.evaluate(async () => { await until(() => !game.player.dead, 6000); place(0); });
+  return same([gone, await ben.evaluate(() => until(() => mate().group.visible))], [true, true]);
+});
+
 await check('Falsche Nachrichten bewirken nichts', () => ada.evaluate(async () => {
   const { room, crew } = game;
   const [id] = crew.mates.keys();

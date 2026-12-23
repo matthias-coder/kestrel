@@ -4,6 +4,7 @@ import { Armor } from './combat.js';
 import { SUITS } from './suits.js';
 import { FINISHES, FLIGHTS, GROWTH, loadMods } from './mods.js';
 import { BOUNDS } from './city.js';
+import { WATER_HOVER } from './world.js';
 
 // Stellschrauben für das Fluggefühl
 export const TUNING = {
@@ -59,6 +60,11 @@ function pose(values) {
   }
   return flat;
 }
+
+// Zu Fuß ohne Anzug
+const JUMP = 7.5;
+const GRAVITY = 24;
+const SAFE_DROP = 5; // Meter, tiefer ist tödlich
 
 const POSES = {
   stand: pose({ armZ: 0.16, elbow: 0.22, hipZ: 0.07, knee: -0.04, hipX: 0.02 }),
@@ -268,6 +274,8 @@ export class Player {
     this.landTime = 0;    // Rest der Landepose
     this.heroTime = 0;    // Rest der Faustlandung
     this.hyper = false;   // Überschall eingeschaltet
+    this.peak = null;     // ohne Anzug in der Luft: höchster Punkt des Sprungs, sonst null
+    this.fatal = null;    // 'fall' oder 'water': diesen Sturz überlebt niemand ohne Anzug
     this.fuse = 0;        // 0 = zwei Beine, 1 = Raketenstufe
     this.mach = false;
     this.roll = 0;        // Rest der Rolle
@@ -882,6 +890,7 @@ export class Player {
   }
 
   finishSuitUp() {
+    this.peak = null;
     this.suitUp = null;
     this.nano.nanoFront.value = 1000;
     this.maskOpen = false;
@@ -1109,6 +1118,7 @@ export class Player {
     else if (input.forward || input.right || input.up > 0) this.heroTime = Math.min(this.heroTime, 0.4); // zügig aufstehen
     for (const timer of ['cooldown', 'aimTime', 'launchTime', 'landTime', 'heroTime', 'roll']) this[timer] = Math.max(0, this[timer] - dt);
     if (this.carried) { // Aufzug bewegt die Figur
+      this.peak = null;
       input = { forward: 0, right: 0, up: 0, boost: false };
       this.velocity.set(0, 0, 0);
       this.boosting = false;
@@ -1129,8 +1139,43 @@ export class Player {
     this.updateShots(dt);
   }
 
+  // Kleiner Sprung ohne Anzug
+  jump() {
+    if (this.suited || this.suitUp || this.carried || this.peak !== null) return;
+    this.peak = this.position.y;
+    this.velocity.y = JUMP;
+  }
+
+  // Ohne Anzug fängt niemand den Sturz ab; start = Stelle vor diesem Schritt
+  moveOnFoot(floor, start) {
+    const pos = this.position;
+    const wet = this.world.isWater(pos.x, pos.z) && floor === WATER_HOVER;
+    if (this.peak === null) {
+      if (pos.y - floor > 1.5) this.peak = pos.y; // über die Kante
+      else if (wet) { // am flachen Ufer bleibt er stehen
+        pos.copy(start);
+        this.velocity.set(0, 0, 0);
+      } else pos.y = floor;
+      return;
+    }
+    this.peak = Math.max(this.peak, pos.y);
+    if (this.velocity.y > 0 || pos.y > floor + 0.05) return;
+    const drop = this.peak - floor;
+    pos.y = floor;
+    this.velocity.y = 0;
+    this.peak = null;
+    if (wet) this.fatal = 'water';
+    else if (drop > SAFE_DROP) this.fatal = 'fall';
+    else if (drop > 2) {
+      this.landTime = 0.95;
+      this.emit('land', 0.3);
+    }
+  }
+
   updateMovement(dt, input, look) {
     const pos = this.position;
+    const start = pos.clone();
+    const airborne = this.peak !== null;
     const moving = input.forward !== 0 || input.right !== 0;
 
     // Start: kurze Hocke, dann Knall. Einmal angetippt, läuft er durch.
@@ -1168,7 +1213,7 @@ export class Player {
     if (this.flying) target.y += input.up * this.tuning.climbSpeed;
     if (this.charge > 0) target.multiplyScalar(0.3);
 
-    const rate = this.flying ? this.tuning.accel : 12;
+    const rate = this.flying ? this.tuning.accel : airborne ? 2 : 12;
     if (this.hyper) {
       // Tempo baut sich langsam auf, die Richtung folgt dem Blick trotzdem zügig
       const pace = damp(this.speed, target.length(), 1.5, dt);
@@ -1176,7 +1221,7 @@ export class Player {
     } else {
       this.velocity.x = damp(this.velocity.x, target.x, rate, dt);
       this.velocity.z = damp(this.velocity.z, target.z, rate, dt);
-      this.velocity.y = this.flying ? damp(this.velocity.y, target.y, rate, dt) : 0;
+      this.velocity.y = this.flying ? damp(this.velocity.y, target.y, rate, dt) : airborne ? Math.max(this.velocity.y - GRAVITY * dt, -55) : 0;
     }
     const pace = this.speed;
 
@@ -1185,7 +1230,7 @@ export class Player {
     for (let i = 0; i < steps; i++) {
       pos.addScaledVector(this.velocity, dt / steps);
       this.world.collide(pos, this.velocity, 0.7);
-      if (this.flying) pos.y = Math.max(pos.y, this.world.floorAt(pos.x, pos.z, pos.y));
+      if (this.flying || airborne) pos.y = Math.max(pos.y, this.world.floorAt(pos.x, pos.z, pos.y));
     }
 
     // Frontal gegen eine Wand: Raketenstufe schaltet ab
@@ -1218,9 +1263,9 @@ export class Player {
           this.emit('land', strength);
         }
       }
-    } else if (overWater || pos.y - floor > 1.5) {
+    } else if (!this.suited) this.moveOnFoot(floor, start);
+    else if (overWater || pos.y - floor > 1.5) {
       this.flying = true; // über Kante oder Ufer: Triebwerke fangen ab
-      if (!this.suited) this.finishSuitUp(); // Notfall: Anzug schließt sofort
       this.charge = 0;
     } else {
       pos.y = floor;
@@ -1296,7 +1341,7 @@ export class Player {
       // Sohlendüsen sollen in Verlängerung der Beine zeigen
       if (this.suit.soles) goal.ankle0 = goal.ankle1 = goal.ankle0 * 0.15;
     } else {
-      const run = clamp(horizontal / this.tuning.walkSpeed, 0, 1);
+      const run = clamp(horizontal / this.tuning.walkSpeed, 0, 1) * (this.peak === null ? 1 : 0.3);
       this.stride += horizontal * dt * 1.12;
       goal.waistX -= run * 0.26;
       goal.headX += run * 0.2;
@@ -1313,6 +1358,11 @@ export class Player {
       goal.waistX += Math.sin(t * 1.7) * 0.018 * (1 - run);
       goal.armZ0 += Math.sin(t * 1.7) * 0.02;
       goal.armZ1 += Math.sin(t * 1.7) * 0.02;
+      if (this.peak !== null) { // im Sprung Beine an, im langen Sturz rudern die Arme
+        mix('touchdown', 0.8);
+        const panic = smoothstep(this.peak - this.position.y, 2, 6);
+        for (const i of [0, 1]) goal['armX' + i] += Math.sin(t * 13 + i * 2.4) * 1.1 * panic;
+      }
       mix('suitUp', this.suitUp ? 1 : 0);
       if (this.suitUp?.nano) mix('core', 1 - smoothstep(this.suitUp.time, 0.85, 1.2));
       mix('crouch', this.charge > 0 ? 1 : 0);
