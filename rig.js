@@ -198,7 +198,7 @@ export function buildRig({ root, box, can, beam, add, block, toWorld, materials:
   };
 }
 
-// Ablauf: hinstellen, alten Anzug abnehmen, neuen anlegen – am Pult mit Armen, im Nano-Labor mit fliegendem Kern
+// Ablauf: hinstellen, alten Anzug abnehmen, neuen anlegen – am Pult mit Armen, am Nano-Reaktor mit fliegendem Kern
 export class Dresser {
   // apply(stand) setzt den gewählten Anzug, done() nach dem Ende
   constructor(rig, player, scene, sound, { apply, done }) {
@@ -226,7 +226,7 @@ export class Dresser {
     this.sound.play('servo');
   }
 
-  // Im Labor versinken die abgelegten Teile seitlich im Boden
+  // Am Reaktor versinken die abgelegten Teile seitlich im Boden
   get trays() {
     if (this.atRig) return this.rig.trays;
     const beside = side => this.spot.clone().add(new THREE.Vector3(side * 1.1, -0.7, 0).applyAxisAngle(UP, this.heading));

@@ -13,6 +13,7 @@ import { defaultMods, saveMods } from './mods.js';
 import { Station } from './station.js';
 import { Terminal } from './terminal.js';
 import { Dresser } from './rig.js';
+import { Sentry } from './sentry.js';
 import { Lift, TOWER } from './tower.js';
 import { Launch } from './launch.js';
 import { CityMap } from './map.js';
@@ -53,7 +54,7 @@ let environment;
   pmrem.dispose();
 }
 
-// Anzüge ins Regal stellen, Nano-Kerne auf ihre Sockel legen
+// Anzüge ins Regal stellen, den Nano-Kern in seinen Reaktor hängen
 const { stands, cores, rig, bench, spawns } = world.hall;
 stands.sort((a, b) => !!a.paint - !!b.paint || a.suit - b.suit); // Werksanzüge zuerst, so steht es auch im Terminal
 const allStands = [...stands, ...cores];
@@ -65,13 +66,13 @@ function buildFigure(stand) {
   stand.figure = stand.core ? player.makeCore(stand.suit, stand.paint) : player.makeMannequin(stand.suit, stand.paint);
   stand.figure.position.copy(stand.local);
   stand.light.material.color.setHex(stand.paint?.glow ?? player.mods[stand.suit].glow);
-  stand.dust?.material.color.copy(stand.light.material.color);
   stand.parent.add(stand.figure);
 }
 allStands.forEach(buildFigure);
 const isWorn = stand => (player.suited || !!player.suitUp || !!player.suit.nano) && stand.suit === player.suitIndex && stand.paint === (player.paint ?? null);
+const isPosted = stand => !!player.sentrySpot && stand.suit === player.suitIndex && stand.paint === (player.paint ?? null); // steht als Wächter draußen
 function updateStands() {
-  for (const stand of allStands) stand.figure.visible = !isWorn(stand);
+  for (const stand of allStands) stand.figure.visible = !isWorn(stand) && !isPosted(stand);
 }
 player.undress();
 updateStands();
@@ -192,6 +193,7 @@ async function lockPointer() {
 
 function restart() {
   dresser.skip();
+  if (sentry.out) { sentry.clear(); player.finishSuitUp(); updateStands(); room.sendLook(lookOf(player)); }
   if (player.suitUp || (!player.suited && player.suit.nano)) player.finishSuitUp();
   world.spawn = player.suited ? spawns.runway : spawns.terminal;
   launch.reset();
@@ -224,7 +226,7 @@ function toggleHelmet() {
 
 const standName = stand => SUITS[stand.suit].name + (stand.name ? ` „${stand.name}“` : '');
 
-// ---------- Anlegen: am Terminal mit Roboterarmen, im Nano-Labor direkt aus dem Kern ----------
+// ---------- Anlegen: am Terminal mit Roboterarmen, am Nano-Reaktor direkt aus dem Kern ----------
 
 const dresser = new Dresser(rig, player, scene, sound, {
   apply(stand) {
@@ -243,20 +245,43 @@ const dresser = new Dresser(rig, player, scene, sound, {
 });
 
 function dress(stand) {
+  if (sentry.out) sentry.clear(); // der abgestellte Anzug kehrt ins Regal zurück
+  updateStands();
   if (player.helmetView) toggleHelmet();
   keys.clear();
   firing = false;
   dresser.start(stand, camera);
 }
 
+// ---------- Wächter-Modus: aus normalen Anzügen aussteigen ----------
+
+const sentry = new Sentry(scene, player, world, sound, () => {
+  updateStands();
+  room.sendLook(lookOf(player));
+});
+
+function toggleSentry() {
+  let refusal = null;
+  if (sentry.out) refusal = sentry.recall();
+  else if (player.flying) refusal = 'Zum Aussteigen erst landen';
+  else {
+    if (player.helmetView) toggleHelmet();
+    refusal = sentry.leave();
+    if (!refusal) toast(`${player.suit.name} hält Wache`);
+  }
+  if (refusal) toast(refusal);
+}
+
 const onFoot = () => started && !player.flying && !player.carried && !player.suitUp;
 const isNear = (spot, reach) => Math.hypot(spot.x - player.position.x, spot.z - player.position.z) < reach && Math.abs(spot.y - player.position.y) < 1.5;
 const atTerminal = () => onFoot() && isNear(rig.spot, 2.3);
 
-// Kern, vor dem die Figur gerade steht, sonst null
-function reachableCore() {
-  if (!onFoot()) return null;
-  return cores.find(core => !isWorn(core) && isNear(core.spot, 1.2)) ?? null;
+// Nano-Reaktor: erst Kern nehmen, danach hier den Anzug gestalten
+const nearCore = () => (onFoot() ? cores.find(core => isNear(core.spot, 1.8)) ?? null : null);
+function useCore(core) {
+  if (!isWorn(core)) dress(core);
+  else if (!player.suited) player.startNano(false);
+  else openStation(core.spot, core.heading);
 }
 
 const bars = tuning => {
@@ -348,10 +373,12 @@ const station = new Station($('station'), {
     player.mods[player.suitIndex] = mods;
     player.paint = null; // Sonderlackierung geht in die eigene Gestaltung über
     player.setSuit(player.suitIndex);
-    if (!done) return;
+    const stats = bars(player.tuning);
+    if (!done) return stats;
     room.sendLook(lookOf(player));
     saveMods(player.mods);
     sound.play('clamp');
+    return stats;
   },
   onReset: () => defaultMods(player.suitIndex),
   onClose() {
@@ -388,17 +415,19 @@ function updateScanner() {
 
 const atStation = () => onFoot() && player.suited && isNear(stationSpot, 1.9);
 
-function openStation() {
+let stationYaw = 0;
+function openStation(spot, yaw) {
   document.exitPointerLock?.();
   keys.clear();
   firing = false;
   insideBefore = player.helmetView;
   if (insideBefore) toggleHelmet();
-  player.position.copy(stationSpot);
+  player.position.copy(spot);
+  stationYaw = yaw;
   player.velocity.set(0, 0, 0);
-  player.heading = bench.yaw; // Blick in die Halle, hinter der Figur leuchtet die Werkbank
+  player.heading = yaw; // Blick in die Halle, hinter der Figur leuchtet Werkbank oder Reaktor
   $('hud').hidden = true;
-  station.show(player.suit.name, { ...player.mods[player.suitIndex], ...player.paint }, bars(player.tuning));
+  station.show(player.suit.name, { ...player.mods[player.suitIndex], ...player.paint }, bars(player.tuning), !!player.suit.nano);
   fitView();
 }
 
@@ -439,6 +468,11 @@ addEventListener('keydown', e => {
     if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) dresser.skip();
     return;
   }
+  if (sentry.busy && !['KeyR', 'KeyM'].includes(e.code)) {
+    if (GAME_KEYS.has(e.code)) e.preventDefault();
+    if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) sentry.skip();
+    return;
+  }
   if (map.open) { // allein steht das Spiel still, solange die große Karte offen ist
     if ((e.code === 'KeyK' || e.code === 'Escape') && !e.repeat) map.close();
     return;
@@ -454,12 +488,13 @@ addEventListener('keydown', e => {
   if (player.suitUp && !e.repeat && (e.code === 'Space' || e.code === 'Enter')) { player.skipSuitUp(); return; }
   if (!e.repeat && !player.suitUp) {
     if (!player.suited && (e.code === 'KeyN' || e.code === 'Space')) {
-      if (player.suit.nano) player.startNano(false);
+      if (sentry.out) toggleSentry();
+      else if (player.suit.nano) player.startNano(false);
       else toast('Wähle zuerst am Terminal einen Anzug');
       return;
     }
     if (player.suited && e.code === 'KeyN') {
-      if (!player.suit.nano) toast('Nur Nano-Anzüge lassen sich überall ablegen');
+      if (!player.suit.nano) { keys.clear(); toggleSentry(); return; }
       else if (player.flying) toast('Zum Ablegen erst landen');
       else {
         if (player.helmetView) toggleHelmet();
@@ -478,9 +513,9 @@ addEventListener('keydown', e => {
   }
   if (e.code === 'KeyE' && !e.repeat) {
     if (atTerminal()) { openTerminal(); return; }
-    if (atStation()) { openStation(); return; }
-    const core = reachableCore();
-    if (core) { dress(core); return; }
+    if (atStation()) { openStation(stationSpot, bench.yaw); return; }
+    const core = nearCore();
+    if (core) { useCore(core); return; }
     if (lift.ready) { keys.clear(); lift.start(); return; }
   }
   const slot = ['Digit1', 'Digit2'].indexOf(e.code);
@@ -573,11 +608,11 @@ function placeHeroCamera() {
   blend = 1;
 }
 
-// Feste Kamera vor dem Leuchtring, dahinter die Werkbank
+// Feste Kamera vor der Figur, dahinter Werkbank oder Reaktor
 function placeStationCamera() {
   pivot.copy(player.position);
   pivot.y += 1.05;
-  const yaw = bench.yaw - 0.25;
+  const yaw = stationYaw - 0.25;
   camera.position.set(pivot.x - Math.sin(yaw) * 3.3, pivot.y + 0.3, pivot.z - Math.cos(yaw) * 3.3);
   camera.lookAt(pivot);
   blendPosition.copy(camera.position);
@@ -624,6 +659,10 @@ function updateCamera(dt) {
   if (terminal.open) placeTerminalCamera();
   else if (dresser.active) {
     dresser.placeCamera(camera, pivot);
+    blendPosition.copy(camera.position);
+    blendTurn.copy(camera.quaternion);
+    blend = 1;
+  } else if (sentry.busy && sentry.phase !== 'call' && !calm.matches && sentry.placeCamera(camera, pivot, direction, freeDistance)) {
     blendPosition.copy(camera.position);
     blendTurn.copy(camera.quaternion);
     blend = 1;
@@ -755,7 +794,7 @@ function updateHud() {
   if (performance.now() > toastUntil) $('toast').classList.remove('show');
   const way = lift.ready;
   const pad = launch.ready;
-  const near = reachableCore();
+  const near = nearCore();
   $('prompt').hidden = !near && !way && !pad && !atStation() && !atTerminal();
   if (atTerminal()) $('promptText').textContent = player.suited ? 'Anzug-Terminal öffnen' : 'Anzug am Terminal auswählen';
   if (pad) $('promptText').textContent = 'Startstrecke zünden';
@@ -769,11 +808,18 @@ function updateHud() {
     box.classList.toggle('ready', ready === 1);
     box.classList.toggle('active', active);
   }
-  if (near) $('promptText').textContent = `Kern nehmen: ${standName(near)}`;
-  $('skip').hidden = !player.suitUp && !dresser.active && !(lift.active && lift.stage === 2);
+  if (near) $('promptText').textContent = isWorn(near) ? (player.suited ? 'Nano-Anzug gestalten' : 'Nano-Anzug anlegen') : 'Nano-Kern nehmen';
+  const key = $('prompt').querySelector('kbd');
+  key.textContent = 'E';
+  if ($('prompt').hidden && sentry.out && !sentry.busy) { // sonst nichts in Reichweite: Hinweis auf den Wächter
+    $('prompt').hidden = false;
+    key.textContent = 'N';
+    $('promptText').textContent = sentry.near ? 'Einsteigen' : 'Anzug rufen';
+  }
+  $('skip').hidden = !player.suitUp && !dresser.active && !sentry.busy && !(lift.active && lift.stage === 2);
   $('marker').style.visibility = world.underground ? 'hidden' : '';
-  $('hud').classList.toggle('dressing', !!player.suitUp || dresser.active);
-  $('hud').classList.toggle('bare', !player.suited && !dresser.active); // ohne Anzug keine Anzugdaten
+  $('hud').classList.toggle('dressing', !!player.suitUp || dresser.active || sentry.busy);
+  $('hud').classList.toggle('bare', !player.suited && !dresser.active && !sentry.busy); // ohne Anzug keine Anzugdaten
   drawSuitHud();
 
   // Markierung für den nächsten Ring, am Bildrand festgehalten
@@ -836,7 +882,7 @@ function drawSuitHud() {
   mark('keyFire', player.aimTime > 0, player.energy < tuning.shotCost);
   mark('keyDown', keys.has('KeyC'), !player.flying);
   mark('keyMask', player.maskOpen);
-  $('keyNano').hidden = !player.suit.nano;
+  $('keyNano').lastChild.textContent = player.suit.nano ? 'Anzug ablegen' : 'Aussteigen';
 }
 
 // ---------- Schleife ----------
@@ -899,6 +945,7 @@ function step(real) {
   if (world.underground) rig.update(real, performance.now() / 1000, dresser.atRig && player.suitUp?.groups ? player.suitUp : null, dresser.active && dresser.atRig);
   if (started) {
     dresser.update(dt);
+    sentry.update(dt);
     lift.update(dt);
     const exit = launch.update(dt);
     if (launch.active) {
@@ -915,6 +962,13 @@ function step(real) {
       lift.reset(); // Fahrkorb wartet wieder oben auf dem Deck
     }
     const hits = player.update(dt, readInput(), look) + deck.update(real, dt);
+    sentry.collide();
+    if (sentry.out && !sentry.busy && player.suited) { // Absturz ohne Anzug: er kommt von selbst
+      sentry.clear();
+      updateStands();
+      room.sendLook(lookOf(player));
+      toast(`${player.suit.name} fängt dich auf`);
+    }
     if (hits) sound.play('hit');
     kills += hits;
     const event = world.checkRing(player.position);
@@ -950,7 +1004,7 @@ function step(real) {
     else lock.drone = null;
     const speed = player.flying && !calm.matches ? player.speed : 0;
     rush.update(dt, THREE.MathUtils.smoothstep(speed, 42, 105) * 0.55 + THREE.MathUtils.smoothstep(speed, 105, 340) * 0.45);
-    if (!lift.active && !launch.active && !dresser.active && (firing || keys.has('KeyF'))) {
+    if (!lift.active && !launch.active && !dresser.active && !sentry.busy && (firing || keys.has('KeyF'))) {
       aimPoint.copy(camera.position).addScaledVector(direction, 130);
       if (lock.drone && lock.amount === 1) {
         // Erfasstes Ziel: auf den Punkt zielen, an dem die Drohne beim Einschlag ist
@@ -998,4 +1052,4 @@ renderer.setAnimationLoop(() => {
 });
 
 // Zugriff für die Browser-Konsole, z. B. game.player.energy = 100
-window.game = { terminal, dresser, rig, stands, cores, room, crew, map, lift, launch, player, deck, station, effects, sound, world, look, camera, keys, step, render: () => renderer.render(scene, camera) };
+window.game = { sentry, terminal, dresser, rig, stands, cores, room, crew, map, lift, launch, player, deck, station, effects, sound, world, look, camera, keys, step, render: () => renderer.render(scene, camera) };

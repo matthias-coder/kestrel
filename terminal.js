@@ -50,7 +50,7 @@ export class Terminal {
     if (dressed) foot.append(element('button', { type: 'button', className: 'quiet', textContent: 'Anzug ablegen', onclick: () => this.leave(this.onStrip) }));
     foot.append(this.go, element('button', { type: 'button', className: 'quiet', textContent: 'Schließen', onclick: () => this.leave(this.onClose) }));
     this.root.replaceChildren(this.lines, ...this.tags,
-      element('header', {}, element('h2', { textContent: 'Anzug-Terminal' }), element('p', { textContent: 'Nano-Anzüge wachsen aus ihrem Elektromagneten. Die Kerne liegen im Nano-Labor, links neben der Startbahn.' })),
+      element('header', {}, element('h2', { textContent: 'Anzug-Terminal' }), element('p', { textContent: 'Der Nano-Anzug wächst aus seinem Elektromagneten. Er schwebt im Reaktor links neben der Startbahn.' })),
       this.list, this.sheet, foot);
     this.select(Math.max(0, worn));
   }

@@ -1,9 +1,9 @@
 // station.js – Menü der Werkstatt in der Garage
-import { OPTIONS } from './mods.js';
+import { OPTIONS as BASIC, NANO_OPTIONS, randomNano } from './mods.js';
 import { ABILITIES } from './abilities.js';
 import { ColorWheel, toHex } from './colorwheel.js';
 
-const TABS = ['Farben', 'Fähigkeiten'];
+const OPTIONS = { ...BASIC, ...NANO_OPTIONS };
 const COLORS = ['armor', 'trim', 'visor', 'glow'];
 
 // Einfache Liniensymbole, 24er-Raster
@@ -28,14 +28,17 @@ const element = (tag, props = {}, ...children) => {
 };
 
 export class Station {
-  // onChange(mods, done) nach jeder Wahl (done = false während des Ziehens), onReset() liefert Werkseinstellungen, onClose() beim Verlassen
+  // onChange(mods, done) nach jeder Wahl (done = false während des Ziehens) liefert die neuen Werte, onReset() liefert Werkseinstellungen, onClose() beim Verlassen
   constructor(root, { onChange, onReset, onClose }) {
     Object.assign(this, { root, onChange, onReset, onClose, open: false, tab: 'Farben', target: 'armor' });
   }
 
   // stats: [{ label, value (0..1), text }]
-  show(name, mods, stats) {
+  // nano: dieser Anzug darf auch Form, Muster und Flugverhalten ändern
+  show(name, mods, stats, nano = false) {
     this.open = true;
+    this.nano = nano;
+    if (!nano && this.tab === 'Form') this.tab = 'Farben';
     this.stats = stats;
     this.name = name;
     this.mods = structuredClone(mods);
@@ -65,14 +68,14 @@ export class Station {
   }
 
   changed(focus) {
-    this.onChange(structuredClone(this.mods), true);
+    this.stats = this.onChange(structuredClone(this.mods), true);
     this.render();
     if (focus) this.root.querySelector(`[data-id="${focus}"]`)?.focus();
   }
 
   render() {
     this.root.style.setProperty('--suit', `#${this.mods.glow.toString(16).padStart(6, '0')}`);
-    const tabs = element('div', { className: 'tabs', role: 'tablist' }, ...TABS.map(name => {
+    const tabs = element('div', { className: 'tabs', role: 'tablist' }, ...(this.nano ? ['Farben', 'Form', 'Fähigkeiten'] : ['Farben', 'Fähigkeiten']).map(name => {
       const button = element('button', { type: 'button', role: 'tab', textContent: name, onclick: () => {
         this.tab = name;
         this.render();
@@ -81,9 +84,10 @@ export class Station {
       button.setAttribute('aria-selected', name === this.tab);
       return button;
     }));
-    const body = element('div', { className: 'options' }, ...(this.tab === 'Farben' ? this.colorControls() : this.abilityCards()));
+    const body = element('div', { className: 'options' }, ...(this.tab === 'Farben' ? this.colorControls() : this.tab === 'Form' ? this.formControls() : this.abilityCards()));
     const foot = element('div', { className: 'foot' },
       element('button', { type: 'button', className: 'quiet', textContent: 'Zurücksetzen', onclick: () => { this.mods = this.onReset(); this.changed(); } }),
+      ...(this.nano ? [element('button', { type: 'button', className: 'quiet', textContent: 'Zufall', onclick: () => { this.mods = randomNano(this.mods); this.changed(); this.root.querySelector('.foot button:nth-child(2)').focus(); } })] : []),
       element('button', { type: 'button', textContent: 'Fertig', onclick: () => this.close() }));
     const stats = element('dl', { className: 'stats' }, ...this.stats.flatMap(({ label, value, text }) => {
       const bar = element('i');
@@ -144,9 +148,13 @@ export class Station {
     return element('section', {}, title, group);
   }
 
+  formControls() {
+    return ['plates', 'helm', 'bulk', 'pattern', 'growth'].map(key => this.row(key));
+  }
+
   abilityCards() {
     const hint = element('p', { textContent: 'Zwei Fähigkeiten passen in den Anzug. Eine neue Wahl ersetzt die ältere.' });
-    return [hint, ...Object.entries(ABILITIES).map(([id, { name, note, cost, cooldown }]) => {
+    return [...(this.nano ? [this.row('flight')] : []), hint, ...Object.entries(ABILITIES).map(([id, { name, note, cost, cooldown }]) => {
       const slot = this.mods.abilities.indexOf(id);
       const card = element('button', { type: 'button', className: 'card', onclick: () => this.chooseAbility(id) },
         icon(id),

@@ -1,7 +1,7 @@
 // player.js – Figur "Kestrel": Rüstung, Flugphysik, federnde Posen und Pulsschüsse
 import * as THREE from 'three';
 import { SUITS } from './suits.js';
-import { FINISHES, loadMods } from './mods.js';
+import { FINISHES, FLIGHTS, GROWTH, loadMods } from './mods.js';
 import { BOUNDS } from './city.js';
 
 // Stellschrauben für das Fluggefühl
@@ -140,16 +140,40 @@ function growable(material, uniforms) {
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vNano;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvNano = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vNano; varying vec3 vSpot; varying vec3 vFace;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvNano = (modelMatrix * vec4(transformed, 1.0)).xyz; vSpot = transformed; vFace = normal;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vNano; uniform vec3 nanoCore; uniform float nanoFront; uniform vec3 nanoTint;
-        float nanoCell(vec3 p) { return fract(sin(dot(floor(p * 42.0), vec3(12.99, 78.23, 37.72))) * 43758.54); }`)
+        varying vec3 vNano; varying vec3 vSpot; varying vec3 vFace;
+        uniform vec3 nanoCore; uniform float nanoFront; uniform vec3 nanoTint; uniform vec2 nanoGrain; uniform float nanoPattern; uniform float nanoTime;
+        float nanoCell(vec3 p) { return fract(sin(dot(floor(p * nanoGrain.x), vec3(12.99, 78.23, 37.72))) * 43758.54); }
+        // Leuchtlinien auf der Platte: 1 Waben, 2 Adern, 3 Schaltkreis
+        float nanoLines() {
+          vec3 a = abs(vFace);
+          vec2 q = a.z > max(a.x, a.y) ? vSpot.xy : a.x > a.y ? vSpot.zy : vSpot.xz;
+          if (nanoPattern < 1.5) {
+            vec2 s = vec2(1.0, 1.7320508);
+            q *= 20.0;
+            vec2 g = mod(q, s) - s * 0.5;
+            vec2 h = mod(q - s * 0.5, s) - s * 0.5;
+            g = abs(dot(g, g) < dot(h, h) ? g : h);
+            return smoothstep(0.42, 0.47, max(g.x, dot(g, vec2(0.5, 0.8660254))));
+          }
+          if (nanoPattern < 2.5) {
+            q *= 26.0;
+            return 1.0 - smoothstep(0.05, 0.22, abs(sin(q.x + sin(q.y * 1.3) * 1.6) + sin(q.y * 1.1 + sin(q.x * 0.9 + 1.0) * 1.8)));
+          }
+          q *= 24.0;
+          float pick = fract(sin(dot(floor(q), vec2(12.99, 78.23))) * 43758.54);
+          vec2 f = abs(fract(q) - 0.5);
+          float wire = pick < 0.4 ? f.x : pick < 0.8 ? f.y : abs(length(f) - 0.2);
+          return 1.0 - smoothstep(0.05, 0.11, wire);
+        }`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-        float nanoEdge = nanoFront - distance(vNano, nanoCore) - nanoCell(vNano) * 0.25;
+        float nanoEdge = nanoFront - distance(vNano, nanoCore) - nanoCell(vNano) * nanoGrain.y;
         if (nanoEdge < 0.0) discard;`)
       .replace('#include <opaque_fragment>', `outgoingLight += nanoTint * (1.0 - smoothstep(0.0, 0.16, nanoEdge)) * 2.0;
+        if (nanoPattern > 0.5) outgoingLight += nanoTint * nanoLines() * (0.6 + 0.3 * sin(nanoTime * 2.2 - vNano.y * 5.0));
         #include <opaque_fragment>`);
   };
 }
@@ -278,8 +302,9 @@ export class Player {
       material.roughness *= 1.5;
     }
     this.visor.side = THREE.DoubleSide;
-    this.nano = { nanoCore: { value: new THREE.Vector3() }, nanoFront: { value: 1000 }, nanoTint: { value: new THREE.Color() } };
-    for (const material of [petrol, bone, steel, glow, this.visor]) growable(material, this.nano);
+    this.nano = { nanoCore: { value: new THREE.Vector3() }, nanoFront: { value: 1000 }, nanoTint: { value: new THREE.Color() }, nanoGrain: { value: new THREE.Vector2(42, 0.25) }, nanoTime: { value: 0 } };
+    this.pattern = { value: 0 }; // Leuchtmuster liegt nur auf dem Panzer
+    for (const material of [petrol, bone, steel, glow, this.visor]) growable(material, { ...this.nano, nanoPattern: material === petrol ? this.pattern : { value: 0 } });
     // Mattes Grau für Übergänge und Fugen
     const seam = new THREE.MeshStandardMaterial({ color: 0x4a4e55, metalness: 0.2, roughness: 0.9 });
     this.materials.push(seam);
@@ -681,7 +706,13 @@ export class Player {
   setSuit(index) {
     this.suitIndex = index;
     const suit = this.suit = { ...SUITS[index], ...this.mods[index], ...this.paint }; // paint: Sonderlackierung aus dem Keller
-    this.tuning = { ...TUNING, ...suit.tuning };
+    if (suit.nano && suit.plates === 'zenit') { // glatte Form hat Schubringe in Händen und Sohlen, also auch deren Haltung
+      const { hover, tuck, soles, stoop } = SUITS.find(s => s.id === 'zenit');
+      Object.assign(suit, { hover, tuck, soles, stoop });
+    }
+    this.tuning = { ...TUNING, ...suit.tuning, ...(suit.nano && FLIGHTS[suit.flight]) };
+    this.pattern.value = suit.pattern ?? 0;
+    this.nano.nanoGrain.value.set(...GROWTH[suit.growth ?? 'crystal']);
     this.armor.color.setHex(suit.armor);
     this.trim.color.setHex(suit.trim);
     const finish = FINISHES[suit.finish];
@@ -882,6 +913,78 @@ export class Player {
     return copy;
   }
 
+  // Der eigene Anzug als leere Hülle, die sich öffnen und wieder schließen kann (siehe sentry.js)
+  makeSentry() {
+    const { flying } = this;
+    this.flying = false;
+    const figure = this.makeMannequin(this.suitIndex, this.paint);
+    this.flying = flying;
+    figure.position.set(0, 0, 0);
+    figure.rotation.set(0, 0, 0);
+    figure.visible = true;
+    // Zu jedem Teil der Figur das Gegenstück in der Kopie
+    const copies = [];
+    figure.traverse(o => copies.push(o));
+    const twin = new Map();
+    let count = 0;
+    this.group.traverse(o => twin.set(o, copies[count++]));
+    if (this.tag) twin.get(this.tag).removeFromParent();
+    twin.get(this.body).visible = true;
+    twin.get(this.head).visible = true;
+    twin.get(this.core).visible = true;
+    twin.get(this.face).visible = false;
+    figure.updateMatrixWorld(true);
+
+    const shells = [];
+    const known = new Set();
+    const spread = (object, shift) => shells.push({ object, home: object.position.clone(), shift: shift.applyQuaternion(object.parent.getWorldQuaternion(new THREE.Quaternion()).invert()) });
+    const middle = new THREE.Vector3();
+    for (const piece of this.pieces) {
+      const mesh = twin.get(piece.mesh);
+      known.add(mesh);
+      if (!this.fits(piece)) continue;
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      mesh.localToWorld(mesh.geometry.boundingBox.getCenter(middle));
+      const side = Math.abs(middle.x) < 0.03 ? 0 : Math.sign(middle.x);
+      const front = middle.z < -0.04;
+      const { zone } = piece;
+      spread(mesh, zone === ZONE.visor ? new THREE.Vector3(0, 0.34, -0.1)
+        : zone === ZONE.helmet ? new THREE.Vector3(0, 0.2, 0.2)
+        : zone === ZONE.chest || zone === ZONE.hip ? new THREE.Vector3(side * (front ? 0.36 : 0.1), 0, front ? -0.16 : 0.2)
+        : new THREE.Vector3(side * 0.2, 0, front ? -0.06 : 0.12));
+    }
+    spread(twin.get(this.core), new THREE.Vector3(-0.36, 0, -0.16));
+    // Unteranzug und Gestänge: innen ist die Hülle leer, solange sie offen steht
+    const inside = [];
+    twin.get(this.body).traverse(o => {
+      if (o.isMesh && o.visible && !known.has(o) && o.material.blending !== THREE.AdditiveBlending) inside.push(o);
+    });
+    const coreMeshes = new Set(twin.get(this.core).children);
+    const visor = twin.get(this.pieces.find(p => p.mesh.material === this.visor && this.fits(p)).mesh).material;
+    const shine = visor.color.clone();
+    const flames = this.flames.filter(f => this.fits(f.userData)).map(f => twin.get(f));
+    return {
+      figure,
+      open(k) {
+        for (const { object, home, shift } of shells) object.position.copy(home).addScaledVector(shift, k);
+        for (const mesh of inside) mesh.visible = k < 0.03 || coreMeshes.has(mesh);
+      },
+      // Augen leuchten im Wächter-Modus langsam auf und ab
+      pulse(time) { visor.color.copy(shine).multiplyScalar(0.62 + 0.38 * Math.sin(time * 2.4)); },
+      burn(power) {
+        for (const flame of flames) {
+          flame.visible = power > 0;
+          flame.scale.set(1.2, power * (1.1 + Math.random() * 0.5), 1.2);
+          for (const mesh of flame.children) mesh.visible = true;
+        }
+      },
+      dispose() {
+        figure.removeFromParent();
+        figure.traverse(o => { if (o.isMesh) o.material.dispose(); }); // Formen und Texturen gehören der Figur
+      },
+    };
+  }
+
   // Spiegelung des Himmels auf dem Metall
   setEnvironment(texture) {
     for (const material of this.materials) {
@@ -992,6 +1095,10 @@ export class Player {
       this.boosting = false;
       this.energy = Math.min(100, this.energy + this.tuning.recharge * dt);
       look = { yaw: this.heading, pitch: 0 };
+      if (this.stroll) { // ein paar Schritte aus dem Anzug heraus
+        input = { ...input, forward: 1 };
+        this.velocity.copy(this.stroll);
+      }
       if (this.ride) { // Startstrecke: erst Sprint, dann volle Flughaltung
         input = { ...input, forward: 1, boost: this.flying };
         this.velocity.copy(this.ride.velocity);
@@ -1280,6 +1387,7 @@ export class Player {
     this.head.visible = !(this.helmetView && this.suited);
     // Einen Kern trägt nur, wer einen Anzug anhat; der Nano-Kern bleibt auch danach auf der Brust
     const chest = this.suitUp?.groups?.find(g => g.arm === 'high-1' && g.start < 2);
+    this.nano.nanoTime.value = performance.now() / 1000 % 1000;
     this.core.visible = this.suited || !!this.suit.nano || (!!chest && chest.k === 1);
     // Maske: beim Anlegen offen, im Schub immer zu
     if (this.boosting) this.maskOpen = false;

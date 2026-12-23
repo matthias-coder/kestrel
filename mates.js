@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Player } from './player.js';
 import { SUITS } from './suits.js';
-import { FINISHES, defaultMods } from './mods.js';
+import { FINISHES, LOOK_KEYS, NANO_OPTIONS, allows, defaultMods } from './mods.js';
 import { Trail } from './effects.js';
 
 const { clamp, smoothstep } = THREE.MathUtils;
@@ -19,7 +19,8 @@ const round = (n, digits = 100) => Math.round(n * digits) / digits;
 // Aussehen des getragenen Anzugs, so wie es die anderen sehen sollen
 export const lookOf = player => {
   const { armor, trim, glow, visor, finish, helm, plates } = player.suit;
-  return { suit: player.suitIndex, armor, trim, glow, visor, finish, helm, plates };
+  const nano = player.suit.nano ? Object.fromEntries(LOOK_KEYS.map(key => [key, player.suit[key]])) : null;
+  return { suit: player.suitIndex, armor, trim, glow, visor, finish, helm, plates, ...nano, sentry: player.sentrySpot?.map(n => round(n)) ?? null };
 };
 
 function cleanLook(look) {
@@ -30,6 +31,7 @@ function cleanLook(look) {
   }
   if (Object.hasOwn(FINISHES, look?.finish ?? '')) mods.finish = look.finish;
   for (const key of ['helm', 'plates']) if (SUITS.some(s => s.id === look?.[key])) mods[key] = look[key];
+  if (SUITS[suit].nano) for (const key of LOOK_KEYS) if (allows(NANO_OPTIONS, key, look?.[key])) mods[key] = look[key];
   return { suit, mods };
 }
 
@@ -83,6 +85,15 @@ class Mate extends Player {
     const { suit, mods } = cleanLook(look);
     this.mods[suit] = mods;
     this.setSuit(suit);
+    // Abgestellter Anzug im Wächter-Modus
+    this.sentry?.dispose();
+    this.sentry = null;
+    const spot = look?.sentry;
+    if (!Array.isArray(spot) || spot.length !== 4 || !spot.every(n => Number.isFinite(n) && Math.abs(n) < 5000)) return;
+    this.sentry = this.makeSentry();
+    this.sentry.figure.position.set(spot[0], spot[1], spot[2]);
+    this.sentry.figure.rotation.y = spot[3];
+    this.scene.add(this.sentry.figure);
   }
 
   // Zeit des Mitspielers auf die eigene Uhr umrechnen; die schnellste Nachricht zählt
@@ -216,6 +227,10 @@ class Mate extends Player {
     // Halle und Stadt sind nie gleichzeitig zu sehen
     const under = this.position.y < -5;
     this.group.visible = under === world.underground;
+    if (this.sentry) {
+      this.sentry.figure.visible = this.sentry.figure.position.y < -5 === world.underground;
+      this.sentry.pulse(performance.now() / 1000);
+    }
     const distance = this.position.distanceTo(camera.position);
     this.body.visible = distance < DETAIL;
     const volume = this.group.visible ? smoothstep(HEARING - distance, 0, HEARING) ** 2 : 0;
@@ -238,6 +253,7 @@ class Mate extends Player {
   }
 
   dispose() {
+    this.sentry?.dispose();
     const parts = [this.group, ...this.shots.map(s => s.mesh), ...this.trails.map(t => t.mesh)];
     for (const part of parts) {
       this.scene.remove(part);

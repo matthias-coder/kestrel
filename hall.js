@@ -4,6 +4,7 @@ import { TOWER, VAULT } from './tower.js';
 import { PROFILE } from './launch.js';
 import { buildRig } from './rig.js';
 import { buildLab } from './lab.js';
+import { buildTrack } from './track.js';
 
 const { lerp } = THREE.MathUtils;
 const H = VAULT.ceiling - VAULT.floor;
@@ -23,7 +24,7 @@ const PAINTS = [
   { suit: 2, name: 'Lagune', colors: { armor: 0x3f8a78, trim: 0xe6dfd0, glow: 0xf2f6ff, visor: 0xf2f6ff } },
 ];
 // Belegung [Reihe, Fach]: unten die Werksanzüge, darüber die Lackierungen
-// Nano-Anzüge (null) stehen nicht im Regal, ihre Kerne liegen im Labor, siehe lab.js
+// Der Nano-Anzug (null) steht nicht im Regal, sein Kern schwebt im Reaktor, siehe lab.js
 const FACTORY = [[0, 0], [0, -1], [0, 1], null, [0, 2]];
 const SPECIAL = [[3, 0], [3, -1], [3, 2], [2, -1], [2, 1], [1, 0], [1, -2]];
 
@@ -458,9 +459,18 @@ export function buildHall(world) {
   }
 
   // ---------- Anlegeplatz mit Terminal und Nano-Labor ----------
-  const kit = { root, box, can, beam, add, block, toWorld, drawing, monitor, screen: screens.code, materials: { black, metal, frame, wall, orange, ice, lamp, blue } };
+  // Freistehende Schrift, 512 x 96 Punkte
+  const letters = (text, size) => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: drawing(512, 96, (ctx, w, h) => {
+    ctx.fillStyle = '#dcebff';
+    ctx.font = `800 ${size}px "Segoe UI", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, w / 2, h / 2);
+  }) });
+  const kit = { root, box, can, beam, add, block, toWorld, sign: letters, monitor, screen: screens.code, materials: { black, metal, frame, wall, orange, paper, ice, lamp, blue } };
   const rig = buildRig(kit);
   const lab = buildLab(kit);
+  const track = buildTrack(kit);
   // Werkstatt: Leuchtring vor der rechten Werkbank
   const BENCH = [15.6, 3];
   can(black, 1.2, 0.05, BENCH[0], 0.055, BENCH[1]);
@@ -530,6 +540,7 @@ export function buildHall(world) {
   // Laufende Anzeigen und Hologramme
   const update = time => {
     lab.update(time);
+    track.update(time);
     screens.code.map.offset.y = -Math.floor(time * 3) / 16;
     screens.wave.map.offset.x = time * 0.12;
     holograms.forEach((mesh, i) => { mesh.rotation.y = time * (0.5 + i * 0.2); });
