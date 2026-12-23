@@ -1,5 +1,6 @@
 // suithud.js – Anzuganzeige am Bildrand: Rundinstrument, Kompass, Höhenskala und Systembild
 // Alle Werte kommen aus dem Spiel, die Bildmitte bleibt frei
+import { WEAK } from './combat.js';
 import { drawLock } from './hud.js';
 import { MACH, shownSpeed } from './player.js';
 
@@ -96,30 +97,32 @@ export class SuitHud {
 
   readouts(s, x, y) {
     const { ctx } = this;
+    const weak = s.down > 0 || s.integrity < WEAK;
     const rows = [
+      ['Integrität', s.down > 0 ? `Neustart ${Math.ceil(s.down)} s` : `${Math.ceil(s.integrity)} %`, s.integrity / 100, weak],
       ['Mach', (shownSpeed(s.speed) / 343).toFixed(2), s.speed / MACH],
       ['Schub', `${Math.round(s.power * 100)} %`, s.power],
       ['Last', `${s.load.toFixed(1)} g`, s.load / 8],
     ];
     ctx.fillStyle = SHADE;
     ctx.beginPath();
-    ctx.moveTo(x - 40, y - 42);
-    ctx.lineTo(x + 114, y - 42);
-    ctx.lineTo(x + 128, y - 28);
+    ctx.moveTo(x - 23, y - 66);
+    ctx.lineTo(x + 114, y - 66);
+    ctx.lineTo(x + 128, y - 52);
     ctx.lineTo(x + 128, y + 64);
     ctx.lineTo(x - 24, y + 64);
-    ctx.arc(112, this.height - 112, 95, 0.79, -0.15, true);
+    ctx.arc(112, this.height - 112, 95, 0.79, -0.41, true);
     ctx.closePath();
     ctx.fill();
-    this.text('F.A.L.K.E.', x + 6, y - 25, 15, '#fff', 'left', 700); // Bordcomputer
-    rows.forEach(([label, value, amount], i) => {
-      const top = y + i * 24;
-      const left = x + [6, 2, -6][i];
+    this.text('F.A.L.K.E.', x + 6, y - 49, 15, '#fff', 'left', 700); // Bordcomputer
+    rows.forEach(([label, value, amount, alarm], i) => {
+      const top = y + (i - 1) * 24;
+      const left = x + [6, 6, 2, -6][i];
       this.text(label, left, top, 13, s.color);
-      this.text(value, x + 116, top, 14, '#fff', 'right', 700);
+      this.text(value, x + 116, top, 14, alarm ? AMBER : '#fff', 'right', 700);
       ctx.fillStyle = 'rgb(255 255 255 / .18)';
       ctx.fillRect(left, top + 10, x + 116 - left, 2);
-      ctx.fillStyle = s.color;
+      ctx.fillStyle = alarm ? AMBER : s.color;
       ctx.fillRect(left, top + 10, (x + 116 - left) * Math.min(1, Math.max(0, amount)), 2);
     });
   }

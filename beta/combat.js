@@ -8,6 +8,8 @@ const DOWN_TIME = 4;
 const RESTART = 50;
 const GUARD_TIME = 3;  // Schonzeit nach dem Wiederanlauf
 
+export const WEAK = 35; // darunter warnt die Anzeige
+
 export class Armor {
   constructor() { this.reset(); }
 

@@ -1,4 +1,6 @@
 // hud.js – Anzeige im Helm: Horizont, Tempo, Höhe, Zielerfassung, Warnungen
+import { WEAK } from './combat.js';
+
 const RAD = Math.PI / 180;
 const AMBER = '#ffb45e';
 
@@ -164,14 +166,20 @@ export class HelmetHud {
     ctx.fillText(`Anzug ${s.suit}   Level ${s.level}`, left, y);
     ctx.textAlign = 'right';
     ctx.fillText(`Ring ${s.ring}   Zeit ${s.lap}   Drohnen ${s.kills}`, right, y);
-    // Energie als Segmentleiste
+    // Energie und Integrität als Segmentleisten
     const count = 30;
     const gap = (right - left) / count;
-    ctx.fillStyle = s.energy < 25 ? AMBER : s.color;
-    for (let i = 0; i < count; i++) {
-      ctx.globalAlpha = i / count < s.energy / 100 ? 0.95 : 0.2;
-      ctx.fillRect(left + i * gap, y + 15, gap - 3, 7);
-    }
+    ctx.font = '600 12px "Segoe UI", sans-serif';
+    [['Energie', s.energy, s.energy < 25], ['Integrität', s.integrity, s.integrity < WEAK]].forEach(([label, amount, low], row) => {
+      const top = y + 15 + row * 14;
+      ctx.fillStyle = low ? AMBER : s.color;
+      ctx.globalAlpha = 1;
+      ctx.fillText(label, left - 10, top + 4);
+      for (let i = 0; i < count; i++) {
+        ctx.globalAlpha = i / count < amount / 100 ? 0.95 : 0.2;
+        ctx.fillRect(left + i * gap, top, gap - 3, 7);
+      }
+    });
     ctx.restore();
   }
 

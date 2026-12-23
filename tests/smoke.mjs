@@ -118,6 +118,19 @@ if (SHOTS) {
     game.player.position.set(-60, 90, 60);
     drawFrames(1);
   });
+  await shot('gegner', () => {
+    const { squad, world, player, look } = game;
+    look.yaw = look.pitch = 0;
+    player.vigor.hit(70);
+    ['scout', 'hunter', 'breaker'].forEach((kind, i) => {
+      const drone = world.drones[i];
+      squad.dress(drone, kind);
+      drone.home.set(player.position.x - 12 + i * 13, player.position.y + 8, player.position.z - 38);
+      drone.phase = Math.PI / 2 - world.time * 0.35;
+      drone.hp -= i;
+    });
+    drawFrames(1);
+  });
   await shot('helm', () => { press('KeyV'); drawFrames(1); });
   await browser.close();
   process.exit(problems.length ? 1 : 0);
@@ -491,6 +504,42 @@ await check('Lebensbalken nur bei Angeschlagenen', () => {
   seen.push(hunter.bar.visible);
   game.squad.reset();
   return same([...seen, hunter.bar.visible], [false, true, false]);
+});
+
+await check('Integrität steht in beiden Ansichten, Warnung unter 35', () => {
+  fresh();
+  const { player } = game;
+  const draw = CanvasRenderingContext2D.prototype.fillText;
+  const read = () => {
+    const words = [];
+    CanvasRenderingContext2D.prototype.fillText = function (word, ...rest) { words.push(String(word)); return draw.call(this, word, ...rest); };
+    game.step(0);
+    CanvasRenderingContext2D.prototype.fillText = draw;
+    return words;
+  };
+  const seen = [];
+  for (const inside of [false, true]) {
+    if (player.helmetView !== inside) press('KeyV');
+    player.vigor.reset();
+    player.vigor.hit(70);
+    const low = read();
+    player.vigor.hit(100);
+    const down = read();
+    seen.push(low.includes('Integrität'), inside ? low.includes('Integrität niedrig') : low.includes('30 %'), down.some(word => /Neustart/.test(word)));
+  }
+  press('KeyV');
+  return seen.every(Boolean) || seen;
+});
+
+await check('Treffer färben den Bildrand kurz rot', () => {
+  fresh();
+  for (let i = 0; i < 60; i++) game.step(0.05); // Rand vom vorigen Treffer abklingen lassen
+  const before = Number(document.querySelector('#hurt').style.opacity);
+  shootMe();
+  game.step(0);
+  const after = Number(document.querySelector('#hurt').style.opacity);
+  for (let i = 0; i < 40; i++) game.step(0.05);
+  return same([before, after > 0.4, Number(document.querySelector('#hurt').style.opacity) < 0.05], [0, true, true]);
 });
 
 // ---------- Erfahrung, dritte Taste, Anzeige ----------

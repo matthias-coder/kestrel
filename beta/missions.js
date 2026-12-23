@@ -673,8 +673,8 @@ export const TYPES = {
 const RETURN = 40; // Sekunden, bis eine Art Einsatz wieder angeboten wird
 
 export class Missions {
-  constructor(scene, { world, player, effects, sound, say, shake, onWin, safe }) {
-    Object.assign(this, { scene, world, player, effects, sound, say, shake, onWin, safe });
+  constructor(scene, { world, player, effects, sound, say, shake, onWin, safe, onHit }) {
+    Object.assign(this, { scene, world, player, effects, sound, say, shake, onWin, safe, onHit });
     this.places = new Places(world);
     this.active = null;
     this.leaving = [];   // erledigte Einsätze winken noch kurz
@@ -870,6 +870,7 @@ export class Missions {
             this.sound.play('crash');
             this.say('Anzug ausgefallen, Neustart läuft');
           }
+          this.onHit();
           this.sound.play('impact', 1);
           this.effects.clamp(b.mesh.position);
           this.shake(0.55);

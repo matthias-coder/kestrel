@@ -4,7 +4,7 @@ import { World } from './world.js';
 import { Player, shownSpeed } from './player.js';
 import { Effects } from './effects.js';
 import { Sound } from './audio.js';
-import { DRONES, droneKinds } from './combat.js';
+import { DRONES, WEAK, droneKinds } from './combat.js';
 import { Squad } from './squad.js';
 import { HelmetHud } from './hud.js';
 import { SuitHud } from './suithud.js';
@@ -137,7 +137,7 @@ const map = new CityMap($('minimap'), $('map'), { world, player, onClose: () => 
 
 // ---------- Einsätze in der Stadt ----------
 
-const missions = new Missions(scene, { world, player, effects, sound, say: text => toast(text), shake: amount => { shake = Math.max(shake, amount); }, onWin: offer => gainXp(XP.mission[offer.level]), safe: sheltered });
+const missions = new Missions(scene, { world, player, effects, sound, say: text => toast(text), shake: amount => { shake = Math.max(shake, amount); }, onWin: offer => gainXp(XP.mission[offer.level]), safe: sheltered, onHit: () => { hurt = 1; } });
 const squad = new Squad(world, { player, bolt: (...shot) => missions.bolt(...shot) });
 squad.setLevel(progress.level);
 
@@ -316,6 +316,7 @@ let started = false;
 let kills = 0;
 let bestLap = null;
 let toastUntil = 0;
+let hurt = 0;    // 0..1, roter Bildrand nach einem Treffer
 let shake = 0;   // 0..1, klingt von selbst ab
 let punch = 0;   // kurzer Weitwinkel-Stoß bei Knall
 const cameraLag = new THREE.Vector3();
@@ -355,7 +356,7 @@ function restart() {
   missions.reset();
   squad.reset();
   world.fallen.length = 0;
-  shake = punch = 0;
+  shake = punch = hurt = 0;
   cameraLag.set(0, 0, 0);
   world.resetCourse();
   kills = 0;
@@ -962,6 +963,8 @@ function readWarnings(dt) {
       if ((probe.y < 0 && !world.underground) || world.blocked(probe)) { list.push(player.velocity.y < -12 ? 'Hochziehen' : 'Hindernis voraus'); break; }
     }
   }
+  if (player.vigor.down) list.push(`Neustart in ${Math.ceil(player.vigor.down)} s`);
+  else if (player.vigor.value < WEAK) list.push('Integrität niedrig');
   if (player.exhausted) list.push('Schub leer');
   else if (player.energy < 25) list.push('Energie niedrig');
   warnTimer -= dt;
@@ -981,6 +984,7 @@ function drawHelmet(dt) {
     speed: shownSpeed(player.speed) * 3.6,
     altitude: Math.max(0, pos.y - world.floorAt(pos.x, pos.z, pos.y)),
     energy: player.energy,
+    integrity: player.vigor.value,
     ring: `${world.nextRing}/${world.rings.length}`,
     lap: formatTime(world.lapTime),
     kills,
@@ -1049,6 +1053,7 @@ function updateHud() {
   $('marker').style.visibility = world.underground ? 'hidden' : '';
   $('hud').classList.toggle('dressing', !!player.suitUp || dresser.active || sentry.busy);
   $('hud').classList.toggle('bare', !player.suited && !dresser.active && !sentry.busy); // ohne Anzug keine Anzugdaten
+  $('hurt').style.opacity = player.vigor.down ? 0.7 : hurt > 0.02 ? hurt * 0.6 : 0;
   drawSuitHud();
 
   // Markierung für den nächsten Ring, am Bildrand festgehalten
@@ -1094,6 +1099,8 @@ function drawSuitHud() {
     speed: player.speed,
     topSpeed: player.hyper ? tuning.hyperSpeed : tuning.boostSpeed,
     energy: player.energy,
+    integrity: player.vigor.value,
+    down: player.vigor.down,
     power: Math.min(1, player.power / 2.4),
     load: player.flying ? Math.hypot(player.acceleration.x, player.acceleration.y + 9.81, player.acceleration.z) / 9.81 : 1,
     altitude: Math.max(0, pos.y - world.floorAt(pos.x, pos.z, pos.y)),
@@ -1258,6 +1265,7 @@ function step(real) {
   renderer.shadowMap.autoUpdate = !world.underground;
   if (world.lapRunning) world.lapTime += real - dt; // Rundenzeit bleibt echt
   if (player.heroTime > 0.9) look.pitch = damp(look.pitch, -0.08, 6, dt); // nach dem Sturzflug wieder geradeaus blicken
+  hurt = damp(hurt, 0, 4, real);
   updateCamera(own);
   updateScanner();
   camera.updateMatrixWorld();
