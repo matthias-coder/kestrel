@@ -22,14 +22,16 @@ export const TUNING = {
   launchSpeed: 24,
   sonicSpeed: 62,     // ab hier knallt es im Schub
   hyperSpeed: 0,      // Überschall mit Raketenstufe, 0 = zu schwer dafür
-  hyperDrain: 9,
+  hyperDrain: 6,
   rollTime: 0.7,
   rollKick: 16,       // seitlicher Stoß bei der Rolle
   shotSize: 1,
   shotReach: 0,       // vergrößert den Trefferbereich
 };
 
-export const MACH = 343;   // Schallgeschwindigkeit in m/s
+export const MACH = 180;   // Schallmauer der Stadt im Kleinformat
+// Angezeigtes Tempo in m/s: über 100 gestreckt, damit die Schallmauer bei 1235 km/h liegt
+export const shownSpeed = speed => speed * lerp(1, 343 / MACH, smoothstep(speed, 100, MACH));
 const HERO_TIME = 2.3;     // Dauer der Faustlandung samt Aufstehen
 const HERO_LOCK = 1.3;     // darüber bleibt er unten
 
@@ -1546,7 +1548,7 @@ export class Player {
       const steps = Math.max(1, Math.ceil(shot.velocity.length() * dt / 0.4));
       for (let i = 0; i < steps && shot.life > 0; i++) {
         at.addScaledVector(shot.velocity, dt / steps);
-        const hit = this.world.hitTest(at, this.tuning.shotReach);
+        const hit = this.world.hitTest(at, this.tuning.shotReach, shot.velocity, this.tuning.shotSize);
         if (!hit) continue;
         if (hit === 'drone') kills++;
         shot.life = 0;

@@ -1,6 +1,7 @@
 // suithud.js – Anzuganzeige am Bildrand: Rundinstrument, Kompass, Höhenskala und Systembild
 // Alle Werte kommen aus dem Spiel, die Bildmitte bleibt frei
 import { drawLock } from './hud.js';
+import { MACH, shownSpeed } from './player.js';
 
 const AMBER = '#ffb45e';
 const SHADE = 'rgb(20 24 48 / .62)';
@@ -88,7 +89,7 @@ export class SuitHud {
     }
     this.arc(x, y, 60, start, start + sweep, 3, 'rgb(255 255 255 / .18)');
     this.arc(x, y, 60, start, start + sweep * Math.min(1, s.speed / s.topSpeed), 3, '#fff');
-    this.text(Math.round(s.speed * 3.6), x, y - 6, 36, '#fff', 'center', 700);
+    this.text(Math.round(shownSpeed(s.speed) * 3.6), x, y - 6, 36, '#fff', 'center', 700);
     this.text('km/h', x, y + 20, 13, s.color, 'center');
     this.text(`${Math.round(s.energy)} %`, x, y + 64, 15, low ? AMBER : '#fff', 'center', 700);
   }
@@ -96,7 +97,7 @@ export class SuitHud {
   readouts(s, x, y) {
     const { ctx } = this;
     const rows = [
-      ['Mach', (s.speed / 343).toFixed(2), s.speed / 343],
+      ['Mach', (shownSpeed(s.speed) / 343).toFixed(2), s.speed / MACH],
       ['Schub', `${Math.round(s.power * 100)} %`, s.power],
       ['Last', `${s.load.toFixed(1)} g`, s.load / 8],
     ];

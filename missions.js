@@ -322,6 +322,7 @@ export const TYPES = {
         driver.group.position.set(p.x, p.y, p.z + 1.9);
         m.root.add(driver.group);
       } });
+      foe.plow = true; // schiebt liegengebliebene Autos beiseite, siehe traffic.js
       return {
         update(dt, t) {
           const near = kit.player.position.distanceTo(p) < 150;

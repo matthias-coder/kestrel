@@ -29,7 +29,7 @@ export const SUITS = [
     armor: 0xd5d8ea, trim: 0x54468f, glow: 0xff9be6,
     bulk: 0.88,
     tuning: {
-      flySpeed: 41, boostSpeed: 94, climbSpeed: 25, accel: 3.4, boostDrain: 29, sonicSpeed: 76, hyperSpeed: 390,
+      flySpeed: 41, boostSpeed: 94, climbSpeed: 25, accel: 3.4, boostDrain: 29, sonicSpeed: 76, hyperSpeed: 220,
       shotCost: 3, shotCooldown: 0.11, shotSize: 0.7, rollTime: 0.55, rollKick: 21,
     },
   },
@@ -41,7 +41,7 @@ export const SUITS = [
     armor: 0x1d2b5c, trim: 0xc3cbd6, glow: 0x6fe6ff,
     bulk: 0.94,
     tuning: {
-      flySpeed: 37, boostSpeed: 85, climbSpeed: 22, accel: 3, boostDrain: 24, recharge: 24, sonicSpeed: 68, hyperSpeed: 360,
+      flySpeed: 37, boostSpeed: 85, climbSpeed: 22, accel: 3, boostDrain: 24, recharge: 24, sonicSpeed: 68, hyperSpeed: 205,
     },
   },
   {
@@ -52,7 +52,7 @@ export const SUITS = [
     bulk: 1,
     hover: 'glide', tuck: true, soles: true, stoop: 0.14,
     tuning: {
-      flySpeed: 36, boostSpeed: 90, climbSpeed: 24, accel: 2.8, launchSpeed: 28, boostDrain: 25, recharge: 18, sonicSpeed: 70, hyperSpeed: 370,
+      flySpeed: 36, boostSpeed: 90, climbSpeed: 24, accel: 2.8, launchSpeed: 28, boostDrain: 25, recharge: 18, sonicSpeed: 70, hyperSpeed: 210,
     },
   },
 ];

@@ -3,13 +3,15 @@ import * as THREE from 'three';
 import { TOWER, VAULT, buildTower } from './tower.js';
 import { buildHall } from './hall.js';
 import { buildTunnel } from './launch.js';
+import { terrainMaterial, waterMaterial } from './surfaces.js';
 import { BOUNDS, COURSE, buildCity, cityHeight, inland } from './city.js';
 
 
 const RING_RADIUS = 7;
 const RING_COUNT = COURSE.length;
 const CELL = 40;
-const NOTHING = { boxes: [], towers: [] };
+const NOTHING = { boxes: [], towers: [], crowns: [] };
+const NO_CARS = [];
 const DRONE_COUNT = 10;
 const DRONE_HIT_RADIUS = 3.5;
 const DRONE_RESPAWN = 12;
@@ -28,6 +30,24 @@ function seededRandom(seed) {
 // Geländehöhe an einer Stelle; Wasserspiegel liegt bei 0
 export const heightAt = cityHeight;
 
+// Radius einer runden Hitbox auf dieser Höhe
+function radiusAt(t, y) {
+  return t.foot === undefined ? t.radius : THREE.MathUtils.lerp(t.foot, t.tip, THREE.MathUtils.clamp((y - t.base) / (t.top - t.base), 0, 1));
+}
+
+// Liegt der Punkt in einer runden oder vieleckigen Hitbox?
+function insideRound(t, p) {
+  if (p.y >= t.top || p.y <= t.base) return false;
+  const [dx, dz] = [p.x - t.x, p.z - t.z];
+  let radius = radiusAt(t, p.y);
+  if (t.sides) {
+    const half = Math.PI / t.sides;
+    const angle = (Math.atan2(dx, dz) + Math.PI * 2) % (half * 2) - half;
+    radius *= Math.cos(half) / Math.cos(angle);
+  }
+  return Math.hypot(dx, dz) < radius;
+}
+
 export class World {
   constructor(scene) {
     this.scene = scene;
@@ -35,7 +55,8 @@ export class World {
     this.ceiling = 330;
     this.time = 0;
     this.ringReach = 1; // vom Ringmagneten vergrößert
-    this.towers = [];
+    this.towers = []; // runde Hitboxen, mit foot und tip auch als Kegel
+    this.crowns = []; // Laub: hält nur Pulse auf
     this.boxes = []; // gedrehte Quader mit Kollision
     this.rings = [];
     this.drones = [];
@@ -113,7 +134,7 @@ export class World {
       const h = heightAt(x, z);
       const d = inland(x, z);
       // Unter dem Straßenbild liegt das Gelände etwas tiefer
-      pos.setY(i, d > 3 ? h - 1.5 : h);
+      pos.setY(i, d > 11 ? h - 1.5 : d > 3 ? h - 0.2 : h);
       if (d > -8) c.copy(quay);
       else c.lerpColors(grass, rock, THREE.MathUtils.smoothstep(h, 6, 14));
       c.toArray(colors, i * 3);
@@ -122,13 +143,15 @@ export class World {
     geometry.computeVertexNormals();
     const terrain = new THREE.Mesh(
       geometry,
-      new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1 })
+      terrainMaterial()
     );
     terrain.receiveShadow = true;
 
+    const sea = waterMaterial();
+    this.seaTime = sea.time;
     const water = new THREE.Mesh(
       new THREE.CircleGeometry(2600, 64).rotateX(-Math.PI / 2),
-      new THREE.MeshStandardMaterial({ color: 0x3d6f8c, roughness: 0.35, metalness: 0.2, transparent: true, opacity: 0.9 })
+      sea.material
     );
     this.scene.add(terrain, water);
     this.landscape = [terrain, water];
@@ -153,13 +176,14 @@ export class World {
       for (let i = Math.floor((item.x - reach) / CELL); i <= Math.floor((item.x + reach) / CELL); i++) {
         for (let j = Math.floor((item.z - reach) / CELL); j <= Math.floor((item.z + reach) / CELL); j++) {
           const key = i * 1000 + j;
-          if (!this.cells.has(key)) this.cells.set(key, { boxes: [], towers: [] });
+          if (!this.cells.has(key)) this.cells.set(key, { boxes: [], towers: [], crowns: [] });
           this.cells.get(key)[kind].push(item);
         }
       }
     };
     for (const b of this.boxes) put('boxes', b, Math.hypot(b.hx, b.hz) + 2);
     for (const t of this.towers) put('towers', t, t.radius + 2);
+    for (const c of this.crowns) put('crowns', c, c.radius);
   }
 
   near(x, z) {
@@ -257,7 +281,7 @@ export class World {
     }
     const { boxes, towers } = this.near(p.x, p.z);
     return p.y < heightAt(p.x, p.z)
-      || towers.some(t => p.y < t.top && p.y > t.base && Math.hypot(p.x - t.x, p.z - t.z) < t.radius)
+      || towers.some(t => insideRound(t, p))
       || boxes.some(b => p.y < b.top && p.y > b.bottom && this.insideBox(b, p.x, p.z));
   }
 
@@ -267,13 +291,17 @@ export class World {
     let floor = this.inVault(x, y, z) ? VAULT.floor : h < 0 ? WATER_HOVER : h;
     const { boxes, towers } = this.near(x, z);
     for (const t of towers) {
-      if (y >= t.top - 1 && Math.hypot(x - t.x, z - t.z) < t.radius) floor = Math.max(floor, t.top);
+      if (y >= t.top - 1 && Math.hypot(x - t.x, z - t.z) < (t.tip ?? t.radius)) floor = Math.max(floor, t.top);
     }
     for (const b of boxes) {
       if (b.top > floor && y >= b.top - 1 && this.insideBox(b, x, z)) floor = b.top;
     }
+    if (y !== Infinity) for (const b of this.cars) if (b.top > floor && y >= b.top - 1 && this.insideBox(b, x, z)) floor = b.top;
     return floor;
   }
+
+  // Autos nahe der Figur
+  get cars() { return this.underground ? NO_CARS : this.city?.traffic.boxes ?? NO_CARS; }
 
   // Schiebt die Figur aus Türmen heraus und hält sie im Spielfeld
   collide(position, velocity, bodyRadius) {
@@ -284,7 +312,7 @@ export class World {
       const dx = position.x - t.x;
       const dz = position.z - t.z;
       const distance = Math.hypot(dx, dz) || 0.001;
-      const min = t.radius + bodyRadius;
+      const min = Math.max(radiusAt(t, position.y), radiusAt(t, position.y + 1.9)) + bodyRadius;
       if (distance >= min) continue;
       const nx = dx / distance;
       const nz = dz / distance;
@@ -296,13 +324,15 @@ export class World {
         velocity.z -= nz * into;
       }
     }
-    for (const b of boxes) {
+    const { cars } = this;
+    for (const b of cars.length ? [...boxes, ...cars] : boxes) {
       const head = position.y + 1.9;
       if (position.y >= b.top - 1 || head <= b.bottom) continue;
       const p = this.toBox(b, position.x, position.z);
       const overX = b.hx + bodyRadius - Math.abs(p.x);
       const overZ = b.hz + bodyRadius - Math.abs(p.z);
       if (overX <= 0 || overZ <= 0) continue;
+      if (b.car && velocity.lengthSq() > 200 && velocity.x * (b.x - position.x) + velocity.z * (b.z - position.z) > 0) this.city.traffic.ram(b.car, position, velocity);
       // Von unten gegen die Decke: nach unten abweisen statt zur Seite
       if (head - b.bottom < 1.7 && velocity.y > 0) {
         position.y = b.bottom - 1.9;
@@ -366,8 +396,8 @@ export class World {
     }
   }
 
-  // Trifft ein Puls etwas? Liefert 'drone', 'solid' oder null
-  hitTest(point, reach = 0) {
+  // Trifft ein Puls etwas? Liefert 'target', 'drone', 'car', 'solid' oder null
+  hitTest(point, reach = 0, velocity = null, power = 1) {
     for (const foe of this.foes) {
       if (foe.hp > 0 && foe.group.position.distanceTo(point) < foe.radius + reach * 0.4) {
         foe.strike(1);
@@ -380,11 +410,17 @@ export class World {
         return 'drone';
       }
     }
+    if (velocity && this.hitCar(point, velocity, power)) return 'car';
     return this.solid(point) ? 'solid' : null;
   }
 
   solid(point) {
-    return (point.y < 0 && !this.underground) || this.blocked(point);
+    return (point.y < 0 && !this.underground) || this.blocked(point)
+      || this.near(point.x, point.z).crowns.some(c => ((point.x - c.x) ** 2 + (point.z - c.z) ** 2) / c.radius ** 2 + ((point.y - c.y) / c.tall) ** 2 < 1);
+  }
+
+  hitCar(point, velocity, power) {
+    return this.underground ? null : this.city.traffic.hit(point, velocity, power);
   }
 
   // Richtung, in die eine getroffene Fläche zeigt; point liegt knapp in ihr
@@ -405,9 +441,15 @@ export class World {
     }
     for (const t of towers) {
       const d = Math.hypot(point.x - t.x, point.z - t.z);
-      if (point.y < t.top && point.y > t.base && d < t.radius && t.top - point.y > t.radius - d) {
-        return new THREE.Vector3(point.x - t.x, 0, point.z - t.z).normalize();
+      const radius = radiusAt(t, point.y);
+      if (point.y < t.top && point.y > t.base && d < radius && t.top - point.y > radius - d) {
+        const lean = t.foot === undefined ? 0 : (t.foot - t.tip) / (t.top - t.base); // schräge Wand
+        return new THREE.Vector3((point.x - t.x) / (d || 1), lean, (point.z - t.z) / (d || 1)).normalize();
       }
+    }
+    for (const c of this.underground ? [] : this.near(point.x, point.z).crowns) {
+      const out = new THREE.Vector3((point.x - c.x) / c.radius, (point.y - c.y) / c.tall, (point.z - c.z) / c.radius);
+      if (out.lengthSq() < 1.1 && point.y > heightAt(point.x, point.z)) return out.normalize();
     }
     if (this.inVault(point.x, point.y, point.z) && point.y >= VAULT.floor) {
       if (point.y > VAULT.ceiling - 0.2) return up.negate();
@@ -486,10 +528,12 @@ export class World {
 
   // ---------- Pro Bild ----------
 
-  update(dt, focus) {
+  // standing: Figur steht am Boden, auf Autodächern fährt sie dann mit
+  update(dt, focus, standing = false) {
     this.time += dt;
+    this.seaTime.value = this.time % 2000;
     if (this.underground) this.hall.update(this.time);
-    else this.city.update(this.time);
+    else this.city.update(this.time, dt, focus, standing);
     if (this.lapRunning) this.lapTime += dt;
     this.targetRing.scale.setScalar(1 + Math.sin(this.time * 4) * 0.04);
 

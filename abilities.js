@@ -92,6 +92,7 @@ export class AbilityDeck {
     const center = this.player.position;
     this.effects.nova(center, NOVA_RADIUS, this.player.suit.glow);
     this.sound.play('launch');
+    if (!this.world.underground) this.world.city.traffic.blast(center, NOVA_RADIUS * 0.6, 15, 2);
     for (const drone of this.world.targets) {
       if (drone.respawn <= 0 && drone.group.position.distanceTo(center) < NOVA_RADIUS) this.destroy(drone);
     }

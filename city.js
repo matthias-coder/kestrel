@@ -1,7 +1,9 @@
 // city.js – New York im Kleinformat: Umriss, Straßenraster, Häuser, Wahrzeichen
 // +x = Uptown (Nordosten), -z = Hudson, +z = East River
 import * as THREE from 'three';
-import { buildTraffic } from './cars.js';
+import { Traffic } from './traffic.js';
+import { drawStreets } from './streets.js';
+import { facadeMaterial, groundMaterial, leafMaterial, tileMaterial, weathered, windowed } from './surfaces.js';
 
 const { lerp, smoothstep, clamp } = THREE.MathUtils;
 
@@ -104,7 +106,7 @@ export function planCity(random, reserved) {
       buildings.push({ x, z, w: w * 0.44, d: d * 0.44, angle, y0: GROUND + h * 0.86, y1: GROUND + h, color });
     } else {
       buildings.push({ x, z, w, d, angle, y0: GROUND, y1: GROUND + h, color });
-      if (h > 14 && random() < 0.5) buildings.push({ x, z, w: w * 0.3, d: d * 0.3, angle, y0: GROUND + h, y1: GROUND + h + 2.6, color: 0x6a5a50 });
+      if (h > 14 && random() < 0.5) buildings.push({ x, z, w: w * 0.3, d: d * 0.3, angle, y0: GROUND + h, y1: GROUND + h + 2.6, color: 0x6a5a50, kind: 4 });
     }
     return true;
   };
@@ -115,7 +117,7 @@ export function planCity(random, reserved) {
     const w = 8 + random() * 1.2;
     const d = 6.6 + random();
     const h = 4.6 + random() * 0.9;
-    buildings.push({ x, z, w, d, angle: turn, y0: GROUND, y1: GROUND + h, color: paint });
+    buildings.push({ x, z, w, d, angle: turn, y0: GROUND, y1: GROUND + h, color: paint, kind: 3 });
     roofs.push({ x, z, w: w + 1, d: d + 1.1, angle: turn, y: GROUND + h, h: 2.6 });
   };
   // Einen Block lückenlos mit Häusern füllen
@@ -178,86 +180,7 @@ export function planCity(random, reserved) {
   return { blocks, buildings: [...buildings, ...shores], roofs };
 }
 
-// ---------- Fassaden: Fenster entstehen im Shader aus der echten Hausgröße ----------
-
-function facadeMaterial() {
-  const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 });
-  material.onBeforeCompile = shader => {
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWall; varying vec3 vFace; flat varying float vHouse;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vec3 houseSize = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
-        vWall = (position + vec3(0.5)) * houseSize; vFace = normal; vHouse = fract(dot(instanceMatrix[3].xz, vec2(0.137, 0.291)));`);
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWall; varying vec3 vFace; flat varying float vHouse;')
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        float wallSide = 1.0 - step(0.5, abs(vFace.y));
-        vec2 grid = vec2((abs(vFace.x) > 0.5 ? vWall.z : vWall.x) / 2.7, vWall.y / 3.5);
-        vec2 spot = fract(grid);
-        vec2 blur = fwidth(grid);
-        float near = 1.0 - smoothstep(0.25, 0.7, max(blur.x, blur.y)); // fern zu einer Fläche verschmelzen, sonst flimmert es
-        float pane = step(0.2, spot.x) * step(spot.x, 0.8) * step(0.28, spot.y) * step(spot.y, 0.82);
-        float dice = fract(sin(dot(floor(grid) + vHouse * 91.0, vec2(12.98, 78.23))) * 43758.5);
-        float paneMix = wallSide * mix(0.32, pane, near);
-        float litMix = wallSide * mix(0.1, pane * step(0.68, dice), near);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.09, 0.13, 0.2), paneMix * 0.75);`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += litMix * vec3(1.0, 0.66, 0.34) * 0.75;');
-  };
-  return material;
-}
-
-// Bodenbild mit Straßen, Gehwegen und Park
-function groundTexture(plan) {
-  const k = 2.5;
-  const area = { x: -800, z: -230, w: 1620, d: 460 };
-  const canvas = document.createElement('canvas');
-  canvas.width = area.w * k;
-  canvas.height = area.d * k;
-  const ctx = canvas.getContext('2d');
-  ctx.scale(k, k);
-  ctx.translate(-area.x, -area.z);
-  traceIsland(ctx, 5);
-  ctx.clip();
-  ctx.fillStyle = '#4a4a55';
-  ctx.fillRect(area.x, area.z, area.w, area.d);
-  // Uferpromenade
-  traceIsland(ctx, 5);
-  ctx.strokeStyle = '#6f8a68';
-  ctx.lineWidth = 11;
-  ctx.stroke();
-  // Mittelstreifen der Avenues und des Broadways
-  ctx.strokeStyle = '#d8c98a';
-  ctx.lineWidth = 0.5;
-  ctx.setLineDash([5, 5]);
-  ctx.beginPath();
-  for (let i = -3; i <= 3; i++) { ctx.moveTo(GRID_START, i * AVENUE); ctx.lineTo(780, i * AVENUE); }
-  ctx.stroke();
-  ctx.setLineDash([]);
-  for (const b of plan.blocks) {
-    ctx.save();
-    ctx.translate(b.x, b.z);
-    ctx.rotate(-b.angle);
-    ctx.fillStyle = b.x > SUBURB ? '#6d8f5c' : '#918c92'; // Rasen statt Pflaster
-    ctx.fillRect(-b.w / 2 - 1.5, -b.d / 2 - 1.5, b.w + 3, b.d + 3);
-    ctx.restore();
-  }
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  BROADWAY.forEach(([x, z], i) => (i ? ctx.lineTo(x, z) : ctx.moveTo(x, z)));
-  ctx.strokeStyle = '#4a4a55';
-  ctx.lineWidth = 13;
-  ctx.stroke();
-  ctx.strokeStyle = '#d8c98a';
-  ctx.lineWidth = 0.5;
-  ctx.setLineDash([5, 5]);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  drawPark(ctx, { grass: '#567d52', path: '#c9b48d', lake: '#4d8297' });
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
-  return { texture, area };
-}
+// ---------- Umrisse, auch für die Karte ----------
 
 export function traceIsland(ctx, inset = 0) {
   const xs = [];
@@ -286,6 +209,22 @@ export function drawPark(ctx, { grass, path, lake }) {
   }
 }
 
+// Baumkrone: Kugel mit Beulen statt eines glatten Vielflächners
+function foliage() {
+  const geometry = new THREE.IcosahedronGeometry(1, 2);
+  const { position } = geometry.attributes;
+  const p = new THREE.Vector3();
+  for (let i = 0; i < position.count; i++) {
+    p.fromBufferAttribute(position, i);
+    const bump = Math.sin(p.x * 5.1 + p.y * 3.3) * Math.cos(p.z * 4.7 - p.y * 2.9) * 0.15 + Math.sin(p.x * 11 + p.z * 9 + p.y * 7) * 0.05;
+    p.multiplyScalar(0.95 + bump);
+    position.setXYZ(i, p.x, p.y, p.z);
+    p.normalize();
+    geometry.attributes.normal.setXYZ(i, p.x, p.y, p.z); // weich beleuchtet
+  }
+  return geometry;
+}
+
 // ---------- Aufbau der Szene ----------
 
 export function buildCity(world, reserved) {
@@ -296,7 +235,10 @@ export function buildCity(world, reserved) {
   ]);
   const group = new THREE.Group();
   world.scene.add(group);
-  const std = (color, roughness = 0.75, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+  const std = (color, roughness = 0.75, metalness = 0) => {
+    const material = new THREE.MeshStandardMaterial({ color, roughness, metalness });
+    return roughness > 0.45 ? weathered(material) : material;
+  };
   const stone = std(0xc9bda9);
   const steel = std(0x9fb0bd, 0.3, 0.75);
   const patina = std(0x6fae96, 0.7, 0.1);
@@ -309,17 +251,21 @@ export function buildCity(world, reserved) {
     return mesh;
   };
   const collide = (x, z, w, d, bottom, top, angle = 0) => world.boxes.push({ x, z, angle, hx: w / 2, hz: d / 2, bottom, top });
+  // Runde Hitbox, auf Wunsch nach oben schmaler oder breiter
+  const round = (x, z, radius, base, top, tip = radius) => world.towers.push({ x, z, radius: Math.max(radius, tip), foot: radius, tip, base, top });
   const tier = (x, z, w, d, y0, y1, color) => plan.buildings.push({ x, z, w, d, angle: 0, y0, y1, color });
 
-  const ground = groundTexture(plan);
+  const ground = drawStreets(plan);
   const { area } = ground;
-  const overlay = add(new THREE.PlaneGeometry(area.w, area.d).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: ground.texture, alphaTest: 0.5, roughness: 0.95 }), area.x + area.w / 2, GROUND, area.z + area.d / 2);
+  const overlay = add(new THREE.PlaneGeometry(area.w, area.d).rotateX(-Math.PI / 2), groundMaterial(ground.map, ground.kinds, DOWNTOWN), area.x + area.w / 2, GROUND, area.z + area.d / 2);
   overlay.castShadow = false;
 
   // Empire State Building
   for (const [w, d, y0, y1] of [[33, 30, 0, 28], [25, 23, 28, 92], [19, 17, 92, 138], [11, 10, 138, 156]]) tier(-43, 26, w, d, GROUND + y0, GROUND + y1, 0xc4b8a6);
   add(new THREE.CylinderGeometry(1.6, 3.6, 16, 12), steel, -43, GROUND + 164, 26);
   add(new THREE.CylinderGeometry(0.15, 0.5, 22, 6), steel, -43, GROUND + 183, 26);
+  round(-43, 26, 3.6, GROUND + 156, GROUND + 172, 1.6);
+  round(-43, 26, 0.5, GROUND + 172, GROUND + 194, 0.2);
   // Chrysler Building mit gestaffelter Stahlkrone
   for (const [w, y0, y1] of [[29, 0, 34], [18, 34, 112]]) tier(41, 78, w, w, GROUND + y0, GROUND + y1, 0xb9bcc0);
   for (let i = 0; i < 6; i++) {
@@ -328,8 +274,16 @@ export function buildCity(world, reserved) {
     add(new THREE.TorusGeometry(r + 0.05, 0.16, 6, 28).rotateX(Math.PI / 2), lamp, 41, GROUND + 112.4 + i * 4.6, 78);
   }
   add(new THREE.ConeGeometry(1.4, 28, 8), steel, 41, GROUND + 152, 78);
-  collide(41, 78, 13, 13, GROUND + 112, GROUND + 132);
-  // Rockefeller Center, Vereinte Nationen
+  {
+    // Umriss der gestapelten Kuppeln in Scheiben
+    const outline = y => Math.max(1.4, ...Array.from({ length: 6 }, (_, i) => {
+      const r = 9.5 - i * 1.5;
+      const h = (y - i * 4.6) / (1.25 * r);
+      return h < 0 || h > 1 ? 0 : r * Math.sqrt(1 - h * h);
+    }));
+    for (let y = 0; y < 26; y += 1.3) round(41, 78, outline(y + 0.01), GROUND + 112 + y, GROUND + 113.3 + y, outline(y + 1.29));
+    round(41, 78, 1.4, GROUND + 138, GROUND + 166, 0.05);
+  }  // Rockefeller Center, Vereinte Nationen
   tier(83, -26, 29, 13, GROUND, GROUND + 102, 0xc2b49f);
   tier(83, -14.5, 29, 9, GROUND, GROUND + 38, 0xc2b49f);
   tier(41, 141, 10, 24, GROUND, GROUND + 64, 0x6f93a0);
@@ -337,22 +291,26 @@ export function buildCity(world, reserved) {
   // Flatiron: Keil zwischen Broadway und Fifth Avenue
   {
     const shape = new THREE.Shape([[-104, 10], [-66, 10], [-66, 24]].map(([a, b]) => new THREE.Vector2(a, b)));
-    add(new THREE.ExtrudeGeometry(shape, { depth: 46, bevelEnabled: false }).rotateX(-Math.PI / 2), stone, 0, GROUND, 0);
+    add(new THREE.ExtrudeGeometry(shape, { depth: 46, bevelEnabled: false }).rotateX(-Math.PI / 2), windowed(new THREE.MeshStandardMaterial({ color: 0xb9a88f, roughness: 0.85 })), 0, GROUND, 0);
     for (let i = 0; i < 9; i++) add(new THREE.ExtrudeGeometry(new THREE.Shape([[-105, 9.6], [-65.6, 9.6], [-65.6, 24.6]].map(([a, b]) => new THREE.Vector2(a, b))), { depth: 0.5, bevelEnabled: false }).rotateX(-Math.PI / 2), std(0x8f7f6c), 0, GROUND + 5 + i * 5.1, 0);
-    collide(-72, -15.5, 12, 11, GROUND, GROUND + 47);
-    collide(-88, -12.5, 20, 5, GROUND, GROUND + 47);
+    for (let x = -104; x < -66.1; x += 0.95) {
+      const deep = (x + 104.6) * 14 / 38;
+      collide(x + 0.475, -10 - deep / 2, 0.95, deep, GROUND, GROUND + 46.3);
+    }
   }
   // One World Trade Center und die beiden Wasserbecken der Gedenkstätte
   {
-    const tower = add(new THREE.CylinderGeometry(11, 18, 178, 8), std(0x7fa3b8, 0.12, 0.7), -655, GROUND + 89, -50);
+    const tower = add(new THREE.CylinderGeometry(11, 18, 178, 8), windowed(new THREE.MeshStandardMaterial({ color: 0x7fa3b8, roughness: 0.25, metalness: 0.4 }), true), -655, GROUND + 89, -50);
     tower.geometry.computeVertexNormals();
     tower.material.flatShading = true;
     add(new THREE.CylinderGeometry(0.2, 0.9, 38, 8), steel, -655, GROUND + 197, -50);
     add(new THREE.TorusGeometry(11, 0.3, 6, 8).rotateX(Math.PI / 2), lamp, -655, GROUND + 178, -50);
-    collide(-655, -50, 30, 30, GROUND, GROUND + 60);
-    collide(-655, -50, 25, 25, GROUND + 60, GROUND + 178);
+    round(-655, -50, 18, GROUND, GROUND + 178, 11);
+    world.towers.at(-1).sides = 8;
+    round(-655, -50, 0.9, GROUND + 178, GROUND + 216, 0.2);
     for (const z of [-64, -40]) {
       add(new THREE.BoxGeometry(15, 0.3, 15), std(0x33343c), -625, GROUND + 0.1, z);
+      collide(-625, z, 15, 15, GROUND - 1, GROUND + 0.33);
       add(new THREE.BoxGeometry(12, 0.1, 12), std(0x1d3a48, 0.1, 0.4), -625, GROUND + 0.28, z);
     }
   }
@@ -377,7 +335,10 @@ export function buildCity(world, reserved) {
   for (let i = 0; i < 8; i++) {
     const east = i % 2;
     const z = [-88, -78, -36, -24][i >> 1];
-    add(new THREE.BoxGeometry(0.4, 7 + (i % 3) * 2.5, 9), screens[i % 4], east ? 26.4 : 13.6, GROUND + 12 + (i % 3) * 4, z);
+    const tall = 7 + (i % 3) * 2.5;
+    const middle = GROUND + 12 + (i % 3) * 4;
+    add(new THREE.BoxGeometry(0.4, tall, 9), screens[i % 4], east ? 26.4 : 13.6, middle, z);
+    collide(east ? 26.4 : 13.6, z, 0.4, 9, middle - tall / 2, middle + tall / 2);
   }
 
   // Freiheitsstatue
@@ -405,8 +366,27 @@ export function buildCity(world, reserved) {
     add(new THREE.CylinderGeometry(1.3, 0.5, 2, 10), patina, 4.9, 55.2, 0, s);
     add(new THREE.SphereGeometry(1.15, 12, 10).scale(1, 1.5, 1), lamp, 4.9, 57.4, 0, s);
     add(new THREE.BoxGeometry(3.4, 5, 0.8), patina, -3.6, 40, -3, s).rotation.set(0.2, 0.4, 0.2);
-    world.towers.push({ x: LIBERTY.x, z: LIBERTY.z, radius: 16, base: 0, top: GROUND + 6 });
-    world.towers.push({ x: LIBERTY.x, z: LIBERTY.z, radius: 6, base: GROUND + 5, top: GROUND + 51 });
+    // Hitboxen folgen der Figur: Sockel, Gewand, Kopf, Strahlenkranz, erhobener Arm mit Fackel und Tafel
+    const turn = s.rotation.y;
+    const spot = (px, pz) => [LIBERTY.x + px * Math.cos(turn) + pz * Math.sin(turn), LIBERTY.z - px * Math.sin(turn) + pz * Math.cos(turn)];
+    const part = (px, pz, y0, y1, r0, r1 = r0) => round(...spot(px, pz), r0, GROUND + y0, GROUND + y1, r1);
+    part(0, 0, -5, 6, 17, 14.9);
+    for (let i = 0; i < 9; i++) { // quadratischer Turm, nach oben schmaler
+      const wide = lerp(8.5, 6, (i + 0.5) / 9) * Math.SQRT2;
+      collide(LIBERTY.x, LIBERTY.z, wide, wide, GROUND + 6 + i * 2, GROUND + 8 + i * 2);
+    }
+    for (const [y0, y1, r0, r1] of [[24, 29, 5.2, 4.95], [29, 35, 4.95, 4.6], [35, 41, 4.6, 4.4], [41, 43, 3.6, 3.5], [43, 45.5, 3.5, 2.4], [45.5, 46.5, 2.4, 1.2], [46.5, 47.6, 1.2, 1.75], [47.6, 49.4, 1.85, 1.85], [49.4, 50.3, 2, 1.9]]) part(0, 0, y0, y1, r0, r1);
+    for (let i = 0; i < 7; i++) {
+      const a = (i - 3) * 0.42;
+      for (let d = 2; d < 5; d += 0.6) part(-Math.sin(a) * d, 0, 49.55 + Math.cos(a) * d, 50.05 + Math.cos(a) * d, 0.28);
+    }
+    for (let i = 0; i < 11; i++) {
+      const along = i - 5;
+      part(3.6 + Math.sin(0.22) * along, 0, 49 + Math.cos(0.22) * (along - 0.5), 49 + Math.cos(0.22) * (along + 0.5), lerp(1.2, 0.75, (i + 0.5) / 11) + 0.08);
+    }
+    part(4.9, 0, 54.2, 56.2, 0.5, 1.3);
+    part(4.9, 0, 56.2, 58.9, 1.15, 0.5);
+    collide(...spot(-3.6, -3), 3.5, 1.7, GROUND + 37.5, GROUND + 42.5, turn + 0.4);
   }
 
   // Hängebrücken über den East River
@@ -428,6 +408,7 @@ export function buildCity(world, reserved) {
       collide(x, z, 17.5, 6.6, height - 6, height + 3);
       // Spitzbögen als dunklere Zwickel
       for (const u of [-3.3, 3.3]) add(new THREE.CylinderGeometry(0.01, 2.1, 5, 4).rotateY(Math.PI / 4), std(0x3a3436), x + u, height - 8.4, z);
+      for (const u of [-3.3, 3.3]) for (let n = 0; n < 4; n++) round(x + u, z, 0.2 + n * 0.5, height - 10.9 + n * 1.25, height - 9.65 + n * 1.25);
     }
     const hangers = [];
     const cable = (z0, y0, z1, y1, sag) => {
@@ -436,6 +417,11 @@ export function buildCity(world, reserved) {
         const points = Array.from({ length: 17 }, (_, i) => new THREE.Vector3(x + u, at(i / 16), lerp(z0, z1, i / 16)));
         add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 40, 0.32, 5), steel, 0, 0, 0);
         for (let i = 1; i < 14; i++) hangers.push([x + u, at(i / 14), lerp(z0, z1, i / 14)]);
+        // Tragseile sind fest: man kann dagegenfliegen und darauf landen
+        for (let i = 0; i < 32; i++) {
+          const [a, b] = [at(i / 32), at((i + 1) / 32)];
+          collide(x + u, lerp(z0, z1, (i + 0.5) / 32), 0.64, Math.abs(z1 - z0) / 32, Math.min(a, b) - 0.3, Math.max(a, b) + 0.3);
+        }
       }
     };
     cable(t0, height + 2, t1, height + 2, height - deck - 3);
@@ -463,12 +449,19 @@ export function buildCity(world, reserved) {
       const hull = new THREE.Shape([[-4, -17], [4, -17], [4, 12], [0, 20], [-4, 12]].map(([a, b]) => new THREE.Vector2(a, b)));
       add(new THREE.ExtrudeGeometry(hull, { depth: 4, bevelEnabled: false }).rotateX(-Math.PI / 2), std(0x34506b), x + 14, 0, z - 6);
       add(new THREE.BoxGeometry(5, 5, 16), std(0xe9e4da), x + 14, 6, z);
+      collide(x + 14, z - 3.5, 8, 29, -4, 4);
+      for (let n = 0; n < 4; n++) collide(x + 14, z - 19 - n * 2, 7 - n * 2, 2, -4, 4);
+      collide(x + 14, z, 5, 16, 3, 8.5);
     }
   }
 
   // ---------- Häuser ----------
   const cube = new THREE.BoxGeometry(1, 1, 1);
   const dummy = new THREE.Object3D();
+  const reddish = new Set([0xb58f78, 0x9c7468, 0x7c6a68, 0xa99c94]);
+  const glazed = new Set([0x51647c, 0x6d8794, 0x47505f, 0x8296a3, 0x6f93a0]);
+  const build = plan.buildings.flatMap(b => [b.kind ?? (glazed.has(b.color) ? 2 : reddish.has(b.color) ? 0 : 1), b.y0 === GROUND ? 1 : 0]);
+  cube.setAttribute('build', new THREE.InstancedBufferAttribute(new Float32Array(build), 2));
   const houses = new THREE.InstancedMesh(cube, facadeMaterial(), plan.buildings.length);
   const color = new THREE.Color();
   plan.buildings.forEach((b, i) => {
@@ -486,18 +479,55 @@ export function buildCity(world, reserved) {
 
   // Giebeldächer der Einfamilienhäuser
   const gable = new THREE.ExtrudeGeometry(new THREE.Shape([[-0.5, 0], [0.5, 0], [0, 1]].map(([a, b]) => new THREE.Vector2(a, b))), { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5).rotateY(Math.PI / 2);
-  const tiles = new THREE.InstancedMesh(gable, std(0xffffff, 0.9), plan.roofs.length);
+  const tiles = new THREE.InstancedMesh(gable, tileMaterial(), plan.roofs.length);
   plan.roofs.forEach((r, i) => {
     dummy.position.set(r.x, r.y, r.z);
     dummy.rotation.set(0, r.angle, 0);
     dummy.scale.set(r.w, r.h, r.d);
     dummy.updateMatrix();
     tiles.setMatrixAt(i, dummy.matrix);
+    for (let n = 0; n < 5; n++) collide(r.x, r.z, r.w * (0.95 - n * 0.2), r.d, r.y + r.h * n / 5, r.y + r.h * (n + 1) / 5, r.angle);
     tiles.setColorAt(i, color.setHex([0x9a4f3c, 0x6e4a42, 0x55586a, 0x7d5b45][i % 4]));
   });
   tiles.castShadow = tiles.receiveShadow = true;
   tiles.frustumCulled = false;
   group.add(tiles);
+
+  // Wassertanks und Lüftungen auf den Flachdächern, mit eigenem Zufall
+  {
+    let seed = 11;
+    const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const taken = new Set(plan.buildings.filter(b => b.y0 > GROUND && b.kind !== 4).map(b => `${b.x},${b.z},${b.y0}`));
+    const tanks = [];
+    const vents = [];
+    for (const b of plan.buildings) {
+      if (b.kind > 2 || b.w < 7 || b.d < 7 || taken.has(`${b.x},${b.z},${b.y1}`) || chance() < 0.25) continue;
+      const at = (u, v) => [b.x + u * Math.cos(b.angle) + v * Math.sin(b.angle), b.z - u * Math.sin(b.angle) + v * Math.cos(b.angle)];
+      const side = chance() < 0.5 ? -1 : 1;
+      const height = b.y1 - GROUND;
+      if (height > 13 && height < 95 && chance() < 0.4) tanks.push([...at(side * (b.w / 2 - 2.2), b.d / 2 - 2.2), b.y1]);
+      const row = 1 + Math.floor(chance() * 3);
+      for (let i = 0; i < row; i++) vents.push([...at(-side * (b.w / 2 - 1.8), -b.d / 2 + 1.7 + i * 2.1), b.y1, b.angle, i === 0 && chance() < 0.4 ? 1.9 : 1.1]);
+    }
+    const wood = std(0x7a573c, 0.95);
+    const iron = std(0x3b3a40, 0.8);
+    const zinc = std(0xa8aaab, 0.6);
+    const many = (geometry, material, list, put) => {
+      const mesh = new THREE.InstancedMesh(geometry, material, list.length);
+      list.forEach((item, i) => { dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); put(item); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix); });
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      group.add(mesh);
+    };
+    many(new THREE.CylinderGeometry(1.35, 1.35, 2.5, 14), wood, tanks, ([x, z, y]) => dummy.position.set(x, y + 3, z));
+    many(new THREE.ConeGeometry(1.55, 1, 14), iron, tanks, ([x, z, y]) => dummy.position.set(x, y + 4.75, z));
+    many(new THREE.CylinderGeometry(1.38, 1.38, 0.09, 14), iron, tanks.flatMap(t => [0, 1, 2].map(n => [...t, n])), ([x, z, y, n]) => dummy.position.set(x, y + 2.2 + n * 0.8, z));
+    many(new THREE.BoxGeometry(0.16, 1.8, 0.16), iron, tanks.flatMap(t => [0, 1, 2, 3].map(n => [...t, n])), ([x, z, y, n]) => dummy.position.set(x + (n & 1 ? 0.85 : -0.85), y + 0.9, z + (n & 2 ? 0.85 : -0.85)));
+    many(new THREE.BoxGeometry(1.7, 1, 1.4), zinc, vents, ([x, z, y, angle, tall]) => { dummy.position.set(x, y + tall / 2, z); dummy.rotation.y = angle; dummy.scale.y = tall; });
+    many(new THREE.CylinderGeometry(0.5, 0.5, 0.12, 12), iron, vents, ([x, z, y, , tall]) => dummy.position.set(x, y + tall + 0.05, z));
+    for (const [x, z, y] of tanks) { round(x, z, 1.35, y, y + 4.25); round(x, z, 1.5, y + 4.25, y + 5.2, 0.1); }
+    for (const [x, z, y, angle, tall] of vents) collide(x, z, 1.7, 1.4, y, y + tall, angle);
+  }
 
   // Bäume im Park, an der Promenade und auf Liberty Island
   const trees = [];
@@ -513,12 +543,14 @@ export function buildCity(world, reserved) {
   }
   for (const b of plan.blocks) if (b.x > SUBURB) for (const [u, v] of [[0, -14], [0, -5.7], [0, 5.8], [0, 14]]) if (inland(b.x, b.z + v) > 9 && broadwayDistance(b.x, b.z + v) > 10) trees.push([b.x + u, b.z + v]);
   for (let i = 0; i < 16; i++) trees.push([LIBERTY.x + Math.cos(i * 0.39) * 25, LIBERTY.z + Math.sin(i * 0.39) * 25]);
-  const crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: 1 }), trees.length);
+  const crowns = new THREE.InstancedMesh(foliage(), leafMaterial(), trees.length);
   const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.2, 0.28, 1, 5), std(0x5d4636), trees.length);
   const spots = []; // für die Katzen: Stamm und Wipfel
   trees.forEach(([x, z], i) => {
     const s = 1.6 + random() * 1.7;
     spots.push({ x, z, top: GROUND + 1.6 + s * 2.02 });
+    round(x, z, 0.28, GROUND - 1, GROUND + 3);
+    world.crowns.push({ x, z, radius: s * 0.95, y: GROUND + 1.6 + s, tall: s * 1.12 }); // hält nur Pulse auf
     dummy.rotation.set(0, random() * 6, 0);
     dummy.scale.set(s, s * 1.2, s);
     dummy.position.set(x, GROUND + 1.6 + s, z);
@@ -546,12 +578,12 @@ export function buildCity(world, reserved) {
       if (x1 - x0 > 60) routes.push({ x0, span: x1 - x0, z, way });
     }
   }
-  const drive = buildTraffic(group, routes, random, GROUND + 0.05);
+  const traffic = new Traffic(world, group, routes, random, GROUND + 0.05);
 
-  const update = time => {
-    drive(time);
+  const update = (time, dt = 0, focus = null, standing = false) => {
+    if (focus) traffic.update(dt, focus, standing);
     screens.forEach((s, i) => { s.map.offset.y = (time * 0.05 * (i + 1)) % 1; });
   };
   update(0);
-  return { group, plan, update, trees: spots };
+  return { group, plan, update, traffic, trees: spots };
 }

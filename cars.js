@@ -27,16 +27,17 @@ const BUS = {
   doors: [5.1, 3.9, 0.7, -0.6],
 };
 
-const TYPES = [
-  { shape: SEDAN, paint: '#f0bd27', share: 5, sign: '#fff3c4', band: 'checker', label: 'TAXI' },
-  { shape: SEDAN, paint: '#a3323a', share: 2 },
-  { shape: SEDAN, paint: '#3a5f94', share: 2 },
-  { shape: SEDAN, paint: '#c9ced4', share: 2 },
-  { shape: SUV, paint: '#2a2d35', share: 2 },
-  { shape: SUV, paint: '#4d6b52', share: 2 },
-  { shape: VAN, paint: '#ece7dc', share: 2, band: '#d9703c', label: 'EILPOST' },
-  { shape: SEDAN, paint: '#eef1f4', share: 1, sign: '#4b7dff', band: '#2c4f9e', label: 'STREIFE' },
-  { shape: BUS, paint: '#e8e6e0', share: 1, band: '#2f7f8f', label: 'STADTBUS' },
+// mass: Vielfaches eines Pkw, hp: so viele normale Pulse hält der Wagen aus
+export const TYPES = [
+  { shape: SEDAN, paint: '#f0bd27', mass: 1, hp: 5, share: 5, sign: '#fff3c4', band: 'checker', label: 'TAXI' },
+  { shape: SEDAN, paint: '#a3323a', mass: 1, hp: 5, share: 2 },
+  { shape: SEDAN, paint: '#3a5f94', mass: 1, hp: 5, share: 2 },
+  { shape: SEDAN, paint: '#c9ced4', mass: 1, hp: 5, share: 2 },
+  { shape: SUV, paint: '#2a2d35', mass: 1.25, hp: 6, share: 2 },
+  { shape: SUV, paint: '#4d6b52', mass: 1.25, hp: 6, share: 2 },
+  { shape: VAN, paint: '#ece7dc', mass: 1.6, hp: 7, share: 2, band: '#d9703c', label: 'EILPOST' },
+  { shape: SEDAN, paint: '#eef1f4', mass: 1, hp: 6, share: 1, sign: '#4b7dff', band: '#2c4f9e', label: 'STREIFE' },
+  { shape: BUS, paint: '#e8e6e0', mass: 3, hp: 13, share: 1, band: '#2f7f8f', label: 'STADTBUS' },
 ];
 
 // Aufteilung der Textur in Pixeln: [x, y, Breite, Höhe]
@@ -224,35 +225,12 @@ function buildGeometry({ shape, sign }) {
   return geometry;
 }
 
-// routes: Fahrspuren mit { x0, span, z, way }. Rückgabe: update(time)
-export function buildTraffic(group, routes, random, ground) {
-  const pool = TYPES.flatMap((type, i) => Array(type.share).fill(i));
-  const cars = TYPES.map(() => []);
-  for (const route of routes) {
-    // Gleiches Tempo je Spur und feste Lücken, damit sich niemand durchdringt
-    const count = Math.floor(route.span / 34);
-    const speed = 9 + random() * 5;
-    for (let i = 0; i < count; i++) {
-      if (random() < 0.22) continue;
-      const offset = (i + random() * 0.5) * route.span / count;
-      cars[pool[Math.floor(random() * pool.length)]].push({ ...route, speed, offset });
-    }
-  }
-  const matrix = new THREE.Matrix4();
-  const fleets = TYPES.map((type, i) => {
-    const mesh = new THREE.InstancedMesh(buildGeometry(type), drawTextures(type), Math.max(1, cars[i].length));
-    mesh.count = cars[i].length;
-    mesh.frustumCulled = false;
-    mesh.castShadow = true;
-    group.add(mesh);
-    return mesh;
-  });
-  return time => fleets.forEach((mesh, i) => {
-    cars[i].forEach((car, n) => {
-      const run = (car.offset + time * car.speed) % car.span;
-      matrix.makeRotationY(car.way > 0 ? 0 : Math.PI);
-      mesh.setMatrixAt(n, matrix.setPosition(car.x0 + (car.way > 0 ? run : car.span - run), ground, car.z));
-    });
-    mesh.instanceMatrix.needsUpdate = true;
-  });
+// Alle Wagen einer Bauart in einem Zug gezeichnet; bewegt werden sie in traffic.js
+export function buildFleet(group, type, count) {
+  const mesh = new THREE.InstancedMesh(buildGeometry(type), drawTextures(type), Math.max(1, count));
+  mesh.count = count;
+  mesh.frustumCulled = false;
+  mesh.castShadow = true;
+  group.add(mesh);
+  return mesh;
 }

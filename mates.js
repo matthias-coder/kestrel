@@ -188,9 +188,10 @@ class Mate extends Player {
       const steps = Math.max(1, Math.ceil(shot.velocity.length() * dt / 0.8));
       for (let i = 0; i < steps && shot.life > 0; i++) {
         shot.mesh.position.addScaledVector(shot.velocity, dt / steps);
-        if (!this.world.solid(shot.mesh.position)) continue;
+        const car = this.world.hitCar(shot.mesh.position, shot.velocity, this.tuning.shotSize);
+        if (!car && !this.world.solid(shot.mesh.position)) continue;
         shot.life = 0;
-        this.impact(shot, 'solid');
+        this.impact(shot, car ? 'car' : 'solid');
       }
       if (shot.life <= 0) shot.mesh.visible = false;
     }

@@ -58,10 +58,10 @@ export const GROWTH = { fine: [95, 0.12], crystal: [42, 0.25], chunk: [13, 0.5] 
 // Überschreibt Werte aus suits.js
 export const FLIGHTS = {
   balanced: {},
-  speed: { flySpeed: 43, boostSpeed: 98, accel: 2.7, boostDrain: 31, sonicSpeed: 78, hyperSpeed: 400 },
-  agile: { accel: 3.6, climbSpeed: 27, boostSpeed: 78, sonicSpeed: 62, rollTime: 0.5, rollKick: 23, shotCost: 3, shotCooldown: 0.11, shotSize: 0.7, hyperSpeed: 340 },
-  power: { flySpeed: 30, boostSpeed: 70, accel: 2.2, launchSpeed: 33, sonicSpeed: 56, shotCost: 9, shotCooldown: 0.34, shotSize: 2.4, shotReach: 4, hyperSpeed: 330 },
-  endurance: { flySpeed: 35, boostSpeed: 76, boostDrain: 14, recharge: 34, sonicSpeed: 61, hyperSpeed: 340 },
+  speed: { flySpeed: 43, boostSpeed: 98, accel: 2.7, boostDrain: 31, sonicSpeed: 78, hyperSpeed: 225 },
+  agile: { accel: 3.6, climbSpeed: 27, boostSpeed: 78, sonicSpeed: 62, rollTime: 0.5, rollKick: 23, shotCost: 3, shotCooldown: 0.11, shotSize: 0.7, hyperSpeed: 200 },
+  power: { flySpeed: 30, boostSpeed: 70, accel: 2.2, launchSpeed: 33, sonicSpeed: 56, shotCost: 9, shotCooldown: 0.34, shotSize: 2.4, shotReach: 4, hyperSpeed: 195 },
+  endurance: { flySpeed: 35, boostSpeed: 76, boostDrain: 14, recharge: 34, sonicSpeed: 61, hyperSpeed: 200 },
 };
 export const allows = (options, key, value) => options[key].choices.some(c => c.value === value);
 

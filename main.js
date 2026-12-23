@@ -1,7 +1,7 @@
 // main.js – Renderer, Eingabe, Kamera, HUD und Spielschleife
 import * as THREE from 'three';
 import { World } from './world.js';
-import { Player, TUNING } from './player.js';
+import { Player, TUNING, shownSpeed } from './player.js';
 import { Effects } from './effects.js';
 import { Sound } from './audio.js';
 import { HelmetHud } from './hud.js';
@@ -391,7 +391,7 @@ function openTerminal() {
       tags: [
         ['Puls', tuning.shotSize > 1.5 ? 'schwer, trifft breit' : tuning.shotSize < 1 ? 'klein, sehr schnell' : 'ausgewogen'],
         ['Magnetkern', `${(100 / tuning.recharge).toFixed(1)} s bis voll`],
-        ['Triebwerk', tuning.hyperSpeed ? `Überschall, ${Math.round(tuning.hyperSpeed * 3.6)} km/h` : 'ohne Überschall'],
+        ['Triebwerk', tuning.hyperSpeed ? `Überschall, ${Math.round(shownSpeed(tuning.hyperSpeed) * 3.6)} km/h` : 'ohne Überschall'],
       ],
     };
   }), stands.findIndex(isWorn), player.suited);
@@ -872,7 +872,7 @@ function drawHelmet(dt) {
     pitch: look.pitch,
     roll: calm.matches ? 0 : player.bank.x * -0.35,
     fov: camera.fov,
-    speed: player.speed * 3.6,
+    speed: shownSpeed(player.speed) * 3.6,
     altitude: Math.max(0, pos.y - world.floorAt(pos.x, pos.z, pos.y)),
     energy: player.energy,
     ring: `${world.nextRing}/${world.rings.length}`,
@@ -1042,6 +1042,7 @@ function handleEvents() {
       shake = 1;
     } else if (type === 'hero') {
       effects.hero(position, strength, player.suit.glow, world);
+      if (!world.underground) world.city.traffic.blast(position, 14, 6 + strength * 7, 1.5);
       shake = 1;
       punch = 6;
     } else if (type === 'frost') {
@@ -1057,6 +1058,22 @@ function handleEvents() {
     }
   }
   player.events.length = 0;
+
+  // Autos: Aufprall, Explosion, Hupen und Rauch
+  const { traffic } = world.city;
+  for (const { type, position, strength } of traffic.events) {
+    const near = clamp(1 - position.distanceTo(player.position) / 190, 0, 1);
+    if (type === 'blast') {
+      effects.wreck(position);
+      sound.playAt('crash', near, 1);
+      if (near > 0.75) shake = Math.max(shake, near * 0.6);
+    } else if (type === 'bump') {
+      effects.scrape(position, strength);
+      sound.playAt('bump', near * strength, strength);
+    } else if (type === 'splash') effects.land(position, 0.8);
+    else sound.playAt(type, near * 0.7, 1);
+  }
+  traffic.events.length = 0;
 }
 
 function step(real) {
@@ -1107,7 +1124,7 @@ function step(real) {
     look.yaw = player.heading + Math.PI + 0.45 + Math.sin(performance.now() / 4000) * 0.25;
     player.update(dt, { forward: 0, right: 0, up: 0, boost: false }, look);
   }
-  world.update(dt, player.position);
+  world.update(dt, player.position, started && !player.flying && !player.carried);
   const { x, y, z } = player.position;
   world.setUnderground(world.inVault(x, y, z) || (lift.active && y < TOWER.deck - 5) || (launch.active && !launch.high));
   // Tunnel und Aufzugschacht kreuzen sich, deshalb ist immer nur eines von beiden zu sehen
@@ -1125,7 +1142,7 @@ function step(real) {
     if (player.suited && !player.suitUp && !dresser.active && !lift.active && !launch.active && !station.open && !world.underground && player.heroTime <= 0.9) updateLock(dt);
     else lock.drone = null;
     const speed = player.flying && !calm.matches ? player.speed : 0;
-    rush.update(dt, THREE.MathUtils.smoothstep(speed, 42, 105) * 0.55 + THREE.MathUtils.smoothstep(speed, 105, 340) * 0.45);
+    rush.update(dt, THREE.MathUtils.smoothstep(speed, 42, 105) * 0.55 + THREE.MathUtils.smoothstep(speed, 105, 200) * 0.45);
     if (!lift.active && !launch.active && !dresser.active && !sentry.busy && (firing || keys.has('KeyF'))) {
       aimPoint.copy(camera.position).addScaledVector(direction, 130);
       if (lock.drone && lock.amount === 1) {
@@ -1144,6 +1161,7 @@ function step(real) {
   handleEvents();
   if (started) crew.sendState(real, readInput(), look);
   crew.update(dt);
+  if (!world.underground) effects.smoulder(dt, world.city.traffic.loose);
   effects.update(dt, player, world, camera, canvas.height);
   sound.update(started ? player.power : 0, started ? player.speed : 0);
 }

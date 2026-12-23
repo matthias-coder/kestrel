@@ -8,6 +8,9 @@ const SPRAY = new THREE.Color(0xdcecf2);
 const VAPOR = new THREE.Color(0xffffff);
 const SPARK = new THREE.Color(0xe2ff8a);
 const GRAVEL = new THREE.Color(0x4b4850);
+const FIRE = new THREE.Color(0xffc45e);
+const EMBER = new THREE.Color(0xff6a26);
+const SMOKE = new THREE.Color(0x26242a);
 const rand = (a, b) => a + Math.random() * (b - a);
 
 // Gezackte Risse, die sich vom Einschlag aus verzweigen
@@ -306,6 +309,43 @@ export class Effects {
     }
     // Bei Dauerfeuer verschwinden die ältesten Spuren zuerst
     for (let i = 0; i < this.scars.length - 90; i++) this.scars[i].life = 0;
+  }
+
+  // Auto explodiert: Feuerball, Rauch und Splitter
+  wreck(position) {
+    this.wave(this.sphere, 0xffd08a, 0.95, 0.4, 3.6, 0.22, position);
+    this.wave(this.sphere, 0xff7a2e, 0.6, 0.6, 5.2, 0.38, position);
+    for (let i = 0; i < 46; i++) {
+      this.v.randomDirection().multiplyScalar(rand(4, 15)).y += 5;
+      const hot = i < 22;
+      this.particles.add(position, this.v, hot
+        ? { color: i % 2 ? FIRE : EMBER, size: rand(0.5, 1.3), grow: 1.5, life: rand(0.35, 0.8), alpha: 0.95, drag: 2.5 }
+        : { color: GRAVEL, size: rand(0.12, 0.34), life: rand(0.8, 1.5), alpha: 1, drag: 0.5, gravity: 22 });
+    }
+    this.light.position.copy(position).y += 1.5;
+    this.light.intensity = 320;
+  }
+
+  // Blech auf Asphalt oder Wand
+  scrape(position, strength) {
+    for (let i = 0; i < 5 + strength * 14; i++) {
+      this.v.randomDirection().multiplyScalar(rand(2, 9)).y = rand(1, 6);
+      this.particles.add(position, this.v, { color: i % 3 ? EMBER : GRAVEL, size: rand(0.08, 0.2), life: rand(0.25, 0.6), alpha: 1, drag: 1, gravity: 18 });
+    }
+  }
+
+  // Beschädigte Autos qualmen, ausgebrannte brennen eine Weile
+  smoulder(dt, cars) {
+    for (const car of cars) {
+      if (car.state !== 'loose' || car.hp > car.fullHp * 0.5) continue;
+      if (Math.random() > dt * (car.burn > 0 ? 34 : 7)) continue;
+      this.p.copy(car.pos).add(this.v.set(rand(-1, 1) * car.half.x * 0.6, car.half.y * 0.7, rand(-0.5, 0.5)));
+      const flame = car.burn > 2 && Math.random() < 0.45;
+      this.v.set(rand(-0.6, 0.6), rand(2.2, 4), rand(-0.6, 0.6));
+      this.particles.add(this.p, this.v, flame
+        ? { color: Math.random() < 0.5 ? FIRE : EMBER, size: rand(0.4, 0.9), grow: 0.4, life: rand(0.25, 0.55), alpha: 0.9, drag: 0.5 }
+        : { color: SMOKE, size: rand(0.6, 1.1), grow: 1.9, life: rand(1.2, 2.2), alpha: 0.5, drag: 0.5 });
+    }
   }
 
   // Dampfspur der Raketenstufe

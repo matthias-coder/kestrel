@@ -225,6 +225,14 @@ export class Sound {
         this.hiss('bandpass', 3200, 420, 0.17, 0.5 * strength);
         this.hiss('highpass', 5200, 2600, 0.05, 0.25 * strength);
         break;
+      case 'bump':
+        this.sweep('sine', 130, 42, 0.2, 0.7 * strength);
+        this.hiss('bandpass', 1700, 500, 0.22, 0.55 * strength);
+        this.sweep('square', 620, 240, 0.09, 0.07 * strength, 0.02);
+        break;
+      case 'honk':
+        for (const [f, d] of [[392, 0], [494, 0], [392, 0.26], [494, 0.26]]) this.sweep('sawtooth', f, f * 0.99, 0.19, 0.07, d);
+        break;
       case 'hit':
         this.hiss('bandpass', 2400, 240, 0.4, 0.6);
         break;

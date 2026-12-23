@@ -161,7 +161,14 @@ export function buildTower(world) {
     const a = new THREE.Vector3(...from);
     const way = new THREE.Vector3(...to).sub(a);
     const mesh = add(new THREE.BoxGeometry(w, way.length(), d), material, ...a.clone().addScaledVector(way, 0.5).toArray());
+    const length = way.length();
     mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.normalize());
+    // Hitbox aus kurzen Stücken, dünne Zierleisten bleiben ohne
+    for (let d = 0; w >= 0.4 && d < length; d += 0.8) {
+      const p = a.clone().addScaledVector(way, d + 0.4);
+      const [hx, hy, hz] = [w / 2 + Math.abs(way.x) * 0.4, 0.2 + Math.abs(way.y) * 0.4, 0.2 + Math.abs(way.z) * 0.4];
+      block(p.x - hx, p.x + hx, p.z - hz, p.z + hz, p.y - hy, p.y + hy);
+    }
     return mesh;
   };
 
@@ -173,7 +180,7 @@ export function buildTower(world) {
   for (const [half, front, top] of [[14, -14, 27], [11.2, -11.2, 43], [8.4, -8.4, 55]]) {
     add(prism(rect(half, floor - 4, top), front, BACK, true), masonry, 0, 0, 0);
     add(slab([[-half, front], [half, front], [half, BACK], [-half, BACK]], 0.4), limestone, 0, top, 0);
-    block(-half, half, front, BACK, floor === base ? base - 12 : floor - 1, top);
+    block(-half - 0.35, half + 0.35, front - 0.35, BACK + 0.35, floor === base ? base - 12 : floor - 1, top); // samt Pfeilern
     // Pfeiler laufen durch und überragen die Kante, zur Mitte hin höher
     const pier = (px, pz, along, span) => piers.push([px, pz, floor - 4, top + 0.7 + 1.7 * (1 - Math.abs(along) / span)]);
     for (let k = -Math.round(half / BAY); k <= Math.round(half / BAY); k++) {
@@ -187,7 +194,11 @@ export function buildTower(world) {
       box(0.5, 0.45, BACK - front + 0.5, bronze, side * half, top - 1.1, middle);
       box(0.12, 0.12, BACK - front - 1, lamp, side * (half - 0.6), top + 0.1, middle);
       // Gestufte Eckaufsätze
-      for (const [size, h] of [[1.9, 1.6], [1.3, 3], [0.7, 4.6]]) box(size, h, size, size < 1 ? bronze : limestone, side * (half - 0.4), top + h / 2, front + 0.4);
+      for (const [size, h] of [[1.9, 1.6], [1.3, 3], [0.7, 4.6]]) {
+        const [px, pz] = [side * (half - 0.4), front + 0.4];
+        box(size, h, size, size < 1 ? bronze : limestone, px, top + h / 2, pz);
+        block(px - size / 2, px + size / 2, pz - size / 2, pz + size / 2, top - 1, top + h);
+      }
     }
     box(half * 2 + 0.5, 0.45, 0.5, bronze, 0, top - 1.1, front);
     box(half * 2 + 0.5, 0.45, 0.5, bronze, 0, top - 1.1, BACK);
@@ -204,6 +215,8 @@ export function buildTower(world) {
   box(6.4, 8.4, 0.3, lamp, 0, base + 4.2, -14.75);
   for (const px of [-1.6, 0, 1.6]) box(0.22, 8.4, 0.3, dark, px, base + 4.2, -14.95);
   box(10, 0.4, 3, bronze, 0, base + 8.6, -15.4);
+  block(-4.3, 4.3, -15, -14, base - 1, base + 10);
+  block(-5, 5, -16.9, -14, base + 8.4, base + 8.8);
   for (let i = -3; i <= 3; i++) {
     const a = i * 0.36;
     beam([Math.sin(a) * 1.4, base + 10.2 + Math.cos(a) * 1.4, -14.6], [Math.sin(a) * (6.6 - Math.abs(i) * 0.7), base + 10.2 + Math.cos(a) * (6.6 - Math.abs(i) * 0.7), -14.6], 0.4, 0.4, bronze);
@@ -315,6 +328,7 @@ export function buildTower(world) {
   // Hohe Halle hinter dem Aufzug
   box(9, 7.6, 0.4, bronze, 0, deck + 3.8, SET);
   box(8.2, 6.9, 0.4, hall, 0, deck + 3.45, SET - 0.08);
+  block(-4.5, 4.5, SET - 0.3, SET + 0.2, deck, deck + 7.6);
   for (const px of [-2.7, -0.9, 0.9, 2.7]) box(0.12, 6.9, 0.2, dark, px, deck + 3.45, SET - 0.3);
 
   // Lichtsäule, damit der Turm von überall zu finden ist
