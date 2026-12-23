@@ -162,6 +162,7 @@ Taste **T** öffnet den Baum; allein pausiert das Spiel wie bei Karte und Einsat
 - Fremde Naniten reparieren im Umkreis von 20 Metern 50 Integrität in 5 Sekunden, auch ohne eigenen Skill. Der Schild schützt jeden, der in der Kuppel ist.
 - Laufende Ults schicken Lebenszeichen; bleiben sie aus (Tod, Raum verlassen, Netz weg), endet der Effekt bei den anderen nach spätestens etwa einer Sekunde.
 - Drohnen, Einsätze und XP hat weiter jeder für sich.
+- Vor jedem Commit an `beta/` einmal `node tests/stand.mjs`: erneuert die Datei-Kennungen gegen alte Browser-Caches und den Stand auf dem Startbild. `tests/stand.test.mjs` prüft das.
 - Prüfung mit zwei Spielern: `tests/raum.mjs`, mit `PEER_DIR` über echtes WebRTC.
 - Die Nachrichtenversion wird erhöht. Alle im Raum brauchen den neuen Stand; die vorhandene Meldung bei falscher Version greift.
 

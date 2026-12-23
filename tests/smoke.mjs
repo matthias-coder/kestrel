@@ -1564,6 +1564,12 @@ await check('Effekte räumen sich auf und ihr Vorrat wächst bei Wiederholung ni
   return same([peak > 5, ...clean, stock() <= after * 1.5], [true, 0, 0, false, false, false, false, false, true]);
 });
 
+await check('Browser-Cache: jede Spieldatei wird mit ihrer Kennung geladen', () => {
+  const files = performance.getEntriesByType('resource').map(e => new URL(e.name)).filter(u => u.pathname.includes('/beta/') && u.pathname.endsWith('.js'));
+  const bare = files.filter(u => !/^\?v=[0-9a-f]{10}$/.test(u.search)).map(u => u.pathname);
+  return same([files.length > 40, bare, /Stand \d/.test(text('#stand'))], [true, [], true]);
+});
+
 await check('Früheres gelbgrünes Werkslicht wird beim Laden ersetzt', async () => {
   const { loadMods } = await import('./mods.js');
   const key = 'kestrel-beta-mods-v1';
