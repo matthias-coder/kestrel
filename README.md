@@ -4,6 +4,11 @@ Ein 3D-Flugspiel im Browser: Leg deinen Anzug an, starte aus dem Turm und flieg 
 
 ## Spielen
 
+- **Spiel:** https://matthias-coder.github.io/kestrel/
+- **Beta mit den neuesten Funktionen:** https://matthias-coder.github.io/kestrel/beta/
+
+Spiel und Beta haben getrennte Spielstände und Räume. Wer zusammen fliegen will, öffnet denselben Link.
+
 Du brauchst einen Computer mit Tastatur und Maus und einen aktuellen Browser, am besten Chrome oder Edge. Die Steuerung steht auf dem Startbild.
 
 ## Mit Freunden fliegen
