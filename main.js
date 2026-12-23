@@ -14,6 +14,8 @@ import { Station } from './station.js';
 import { Terminal } from './terminal.js';
 import { Dresser } from './rig.js';
 import { Sentry } from './sentry.js';
+import { Missions } from './missions.js';
+import { Board, metres, questIcon } from './board.js';
 import { Lift, TOWER } from './tower.js';
 import { Launch } from './launch.js';
 import { CityMap } from './map.js';
@@ -82,6 +84,60 @@ const deck = new AbilityDeck(scene, { player, world, effects, sound, say: text =
 const lift = new Lift(world.tower, player, world, sound);
 const launch = new Launch(world.tower, world.tunnel, player, world, sound);
 const map = new CityMap($('minimap'), $('map'), { world, player, onClose: () => lockPointer() });
+
+// ---------- Einsätze in der Stadt ----------
+
+const missions = new Missions(scene, { world, player, effects, sound, say: text => toast(text), shake: amount => { shake = Math.max(shake, amount); } });
+map.quest = () => missions.active;
+const board = new Board($('board'), missions, {
+  drawSpot: (canvas, offer) => map.drawSpot(canvas, offer),
+  distance: offer => Math.hypot(offer.plan.from.x - player.position.x, offer.plan.from.z - player.position.z),
+  onAccept(offer) {
+    missions.accept(offer);
+    board.close();
+    toast(`Einsatz: ${offer.plan.title}`);
+  },
+  onClose() {
+    $('hud').hidden = false;
+    lockPointer();
+  },
+});
+
+function openBoard() {
+  if (room.online) player.stopHyper();
+  document.exitPointerLock?.();
+  keys.clear();
+  firing = false;
+  $('hud').hidden = true;
+  board.show();
+}
+
+// Kleine Anzeige am Rand
+let shownQuest = null;
+function drawQuest() {
+  const m = missions.active;
+  if (m !== shownQuest) {
+    shownQuest = m;
+    $('questTitle').textContent = m ? m.title : 'Einsätze';
+    $('questIcon').replaceChildren(...(m ? [questIcon(m.icon)] : []));
+    $('questIcon').hidden = !m;
+    $('quest').style.setProperty('--c', m ? m.color : 'var(--glow)');
+    $('questBar').hidden = true;
+  }
+  const set = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
+  $('questMarker').hidden = !m || world.underground;
+  if (!m) { set('questTask', 'In der Stadt wird Hilfe gebraucht'); set('questInfo', ''); return; }
+  const distance = metres(m.target.distanceTo(player.position));
+  const left = m.timer === null ? '' : `${Math.floor(Math.ceil(m.timer) / 60)}:${String(Math.ceil(m.timer) % 60).padStart(2, '0')}`;
+  set('questTask', m.task);
+  set('questInfo', left ? `${distance}, noch ${left}` : distance);
+  $('quest').classList.toggle('hurry', m.timer !== null && m.timer < 15);
+  $('questBar').hidden = m.progress === null;
+  if (m.progress !== null) $('questBar').firstElementChild.style.width = `${Math.round(m.progress * 100)}%`;
+  set('questMarker', distance);
+  $('questMarker').style.setProperty('--c', m.color);
+  placeMarker($('questMarker'), m.target, 3.4);
+}
 
 // ---------- Mitspieler ----------
 
@@ -201,6 +257,7 @@ function restart() {
   player.reset();
   deck.reset();
   effects.reset();
+  missions.reset();
   shake = punch = 0;
   cameraLag.set(0, 0, 0);
   world.resetCourse();
@@ -463,6 +520,13 @@ addEventListener('keydown', e => {
     if ((e.code === 'Escape' || e.code === 'KeyE') && !e.repeat) terminal.leave(terminal.onClose);
     return;
   }
+  if (board.open) {
+    if (e.repeat) return;
+    if (e.code === 'Escape' || e.code === 'KeyJ') board.close();
+    const step = { ArrowDown: 1, KeyS: 1, ArrowUp: -1, KeyW: -1 }[e.code];
+    if (step) { e.preventDefault(); board.move(step); }
+    return;
+  }
   if (dresser.active && !['KeyR', 'KeyM'].includes(e.code)) {
     if (GAME_KEYS.has(e.code)) e.preventDefault();
     if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) dresser.skip();
@@ -478,6 +542,7 @@ addEventListener('keydown', e => {
     return;
   }
   if (e.code === 'KeyK' && !e.repeat) { openMap(); return; }
+  if (e.code === 'KeyJ' && !e.repeat && !lift.active && !launch.active && !player.suitUp) { openBoard(); return; }
   if (GAME_KEYS.has(e.code)) e.preventDefault();
   if (lift.active && !['KeyV', 'KeyR', 'KeyM'].includes(e.code)) {
     if (e.code === 'Space' && !e.repeat) lift.skip();
@@ -516,6 +581,8 @@ addEventListener('keydown', e => {
     if (atStation()) { openStation(stationSpot, bench.yaw); return; }
     const core = nearCore();
     if (core) { useCore(core); return; }
+    const { action } = missions;
+    if (action) { action.use(); return; }
     if (lift.ready) { keys.clear(); lift.start(); return; }
   }
   const slot = ['Digit1', 'Digit2'].indexOf(e.code);
@@ -531,13 +598,14 @@ addEventListener('blur', () => { keys.clear(); firing = false; });
 $('startButton').addEventListener('click', start);
 $('minimap-frame').addEventListener('click', e => { e.currentTarget.blur(); openMap(); });
 canvas.addEventListener('mousedown', e => {
-  if (!started || station.open || terminal.open || e.button !== 0) return;
+  if (!started || station.open || terminal.open || board.open || e.button !== 0) return;
   if (document.pointerLockElement !== canvas) lockPointer();
   firing = true;
 });
+$('quest').addEventListener('click', e => { e.currentTarget.blur(); openBoard(); });
 addEventListener('mouseup', () => { firing = false; });
 addEventListener('mousemove', e => {
-  if (!started || map.open || (document.pointerLockElement !== canvas && !(e.buttons & 1))) return;
+  if (!started || map.open || board.open || (document.pointerLockElement !== canvas && !(e.buttons & 1))) return;
   if (terminal.open) {
     if (e.target === canvas) rig.spin.angle += e.movementX * 0.01;
     return;
@@ -705,13 +773,13 @@ const lock = { drone: null, amount: 0, last: new THREE.Vector3(), velocity: new 
 // Winkel zwischen Blick und Drohne, unendlich wenn nicht erfassbar
 function lockAngle(drone) {
   probe.copy(drone.group.position).sub(camera.position);
-  return drone.respawn > 0 || probe.length() > LOCK_RANGE ? Infinity : probe.angleTo(direction);
+  return drone.respawn > 0 || probe.length() > (drone.range ?? LOCK_RANGE) ? Infinity : probe.angleTo(direction);
 }
 
 function updateLock(dt) {
   if (lock.drone && lockAngle(lock.drone) > 0.3) lock.drone = null;
   if (!lock.drone) {
-    const best = world.drones.reduce((a, b) => (lockAngle(a) <= lockAngle(b) ? a : b));
+    const best = world.targets.reduce((a, b) => (lockAngle(a) <= lockAngle(b) ? a : b));
     if (lockAngle(best) > 0.17) return;
     lock.drone = best;
     lock.amount = 0;
@@ -809,6 +877,11 @@ function updateHud() {
     box.classList.toggle('active', active);
   }
   if (near) $('promptText').textContent = isWorn(near) ? (player.suited ? 'Nano-Anzug gestalten' : 'Nano-Anzug anlegen') : 'Nano-Kern nehmen';
+  const { action } = missions;
+  if (action && !near && !pad) {
+    $('prompt').hidden = false;
+    $('promptText').textContent = action.label;
+  }
   const key = $('prompt').querySelector('kbd');
   key.textContent = 'E';
   if ($('prompt').hidden && sentry.out && !sentry.busy) { // sonst nichts in Reichweite: Hinweis auf den Wächter
@@ -823,8 +896,14 @@ function updateHud() {
   drawSuitHud();
 
   // Markierung für den nächsten Ring, am Bildrand festgehalten
-  marker.copy(world.targetRing.position);
-  marker.y += 14; // Schild über dem Ring, damit die Öffnung frei bleibt
+  placeMarker($('marker'), world.targetRing.position, 14); // Schild über dem Ring, damit die Öffnung frei bleibt
+  $('distance').textContent = `${Math.round(world.targetRing.position.distanceTo(pos))} m`;
+  drawQuest();
+}
+
+function placeMarker(node, target, up) {
+  marker.copy(target);
+  marker.y += up;
   marker.applyMatrix4(camera.matrixWorldInverse);
   const behind = marker.z > 0;
   marker.applyMatrix4(camera.projectionMatrix);
@@ -832,9 +911,8 @@ function updateHud() {
   if (behind) { x = -x; y = -y; }
   const reach = Math.max(Math.abs(x) / 0.9, Math.abs(y) / 0.8);
   if (behind || reach > 1) { x /= reach; y /= reach; }
-  $('marker').style.transform =
+  node.style.transform =
     `translate(${(x * 0.5 + 0.5) * innerWidth}px, ${(0.5 - y * 0.5) * innerHeight}px) translate(-50%, -50%)`;
-  $('distance').textContent = `${Math.round(world.targetRing.position.distanceTo(pos))} m`;
 }
 
 // Himmelsrichtung im Uhrzeigersinn ab Uptown (+x), Osten ist +z
@@ -962,6 +1040,7 @@ function step(real) {
       lift.reset(); // Fahrkorb wartet wieder oben auf dem Deck
     }
     const hits = player.update(dt, readInput(), look) + deck.update(real, dt);
+    missions.update(dt);
     sentry.collide();
     if (sentry.out && !sentry.busy && player.suited) { // Absturz ohne Anzug: er kommt von selbst
       sentry.clear();
@@ -1042,7 +1121,7 @@ let mapWait = 0;
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
-  if (map.open && !room.online) return;
+  if ((map.open || board.open) && !room.online) return;
   step(dt);
   if (map.open) { // Mitspieler warten nicht: Karte zeigt sie live
     if ((mapWait += dt) > 0.2) { mapWait = 0; map.drawBig(); }
@@ -1052,4 +1131,4 @@ renderer.setAnimationLoop(() => {
 });
 
 // Zugriff für die Browser-Konsole, z. B. game.player.energy = 100
-window.game = { sentry, terminal, dresser, rig, stands, cores, room, crew, map, lift, launch, player, deck, station, effects, sound, world, look, camera, keys, step, render: () => renderer.render(scene, camera) };
+window.game = { missions, board, sentry, terminal, dresser, rig, stands, cores, room, crew, map, lift, launch, player, deck, station, effects, sound, world, look, camera, keys, step, render: () => renderer.render(scene, camera) };

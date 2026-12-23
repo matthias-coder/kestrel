@@ -215,6 +215,20 @@ export class Sound {
       case 'hit':
         this.hiss('bandpass', 2400, 240, 0.4, 0.6);
         break;
+      case 'cheer':
+        [523, 659, 784, 1047].forEach((f, i) => this.sweep('triangle', f, f * 1.003, i === 3 ? 0.7 : 0.18, 0.26, i * 0.1));
+        break;
+      case 'fail':
+        this.sweep('triangle', 392, 370, 0.25, 0.25);
+        this.sweep('triangle', 294, 208, 0.6, 0.25, 0.2);
+        break;
+      case 'meow':
+        this.sweep('sawtooth', 520, 880, 0.16, 0.05);
+        this.sweep('sawtooth', 880, 430, 0.42, 0.05, 0.14);
+        break;
+      case 'bark':
+        for (const d of [0, 0.22]) { this.sweep('sawtooth', 420, 170, 0.11, 0.14, d); this.hiss('bandpass', 900, 400, 0.09, 0.2, d); }
+        break;
       case 'ring':
         this.sweep('triangle', 660, 665, 0.25, 0.22);
         this.sweep('triangle', 990, 995, 0.4, 0.22, 0.09);

@@ -515,8 +515,10 @@ export function buildCity(world, reserved) {
   for (let i = 0; i < 16; i++) trees.push([LIBERTY.x + Math.cos(i * 0.39) * 25, LIBERTY.z + Math.sin(i * 0.39) * 25]);
   const crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: 1 }), trees.length);
   const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.2, 0.28, 1, 5), std(0x5d4636), trees.length);
+  const spots = []; // für die Katzen: Stamm und Wipfel
   trees.forEach(([x, z], i) => {
     const s = 1.6 + random() * 1.7;
+    spots.push({ x, z, top: GROUND + 1.6 + s * 2.02 });
     dummy.rotation.set(0, random() * 6, 0);
     dummy.scale.set(s, s * 1.2, s);
     dummy.position.set(x, GROUND + 1.6 + s, z);
@@ -551,5 +553,5 @@ export function buildCity(world, reserved) {
     screens.forEach((s, i) => { s.map.offset.y = (time * 0.05 * (i + 1)) % 1; });
   };
   update(0);
-  return { group, plan, update };
+  return { group, plan, update, trees: spots };
 }

@@ -37,10 +37,75 @@
   #roomOpen { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
   #roomOpen strong { font-size: 34px; line-height: 1; letter-spacing: .08em; color: var(--glow); user-select: all; }
   @media (max-width: 860px) { #start { justify-content: flex-start; overflow-y: auto; } #room { position: static; width: min(330px, 100%); } }
-  #crew { position: absolute; top: 392px; left: 20px; min-width: 158px; padding: 8px 14px; background: rgb(20 24 48 / .62); font-size: 14px; }
+  /* Linke Spalte unter den Tasten: laufender Einsatz, darunter der Raum */
+  #side { position: absolute; top: 392px; left: 20px; display: grid; gap: 8px; justify-items: start; }
+  #quest { --c: var(--glow); position: relative; display: grid; grid-template-columns: auto 1fr; column-gap: 10px; width: 224px; padding: 8px 12px 10px 14px; border-radius: 0; background: rgb(20 24 48 / .78); color: var(--bone); text-align: left; font-size: 13.5px; font-weight: 500; line-height: 1.3; pointer-events: auto;
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 11px), calc(100% - 11px) 100%, 0 100%); }
+  #quest:hover { background: rgb(40 47 88 / .92); }
+  #quest::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--c); }
+  #questIcon { grid-row: span 3; align-self: start; margin-top: 2px; }
+  .quest-icon { display: grid; place-items: center; width: 32px; height: 32px; background: var(--c); clip-path: polygon(0 24%, 24% 0, 100% 0, 100% 76%, 76% 100%, 0 100%); }
+  .quest-icon svg { width: 21px; fill: #12162c; }
+  #questTitle { font-size: 14.5px; }
+  #quest:not(:has(#questIcon[hidden])) > :not(#questIcon) { grid-column: 2; }
+  #quest:has(#questIcon[hidden]) > * { grid-column: 1 / -1; }
+  #questInfo { font-weight: 700; color: var(--c); }
+  #questInfo:empty { display: none; }
+  #quest.hurry #questInfo { color: #ff8a7a; }
+  #questBar { height: 5px; margin-top: 5px; background: rgb(255 255 255 / .16); }
+  #questBar i { display: block; height: 100%; background: var(--c); transition: width .2s; }
+  #quest small { font-size: 13px; }
+  #quest small kbd { margin-right: 6px; font-size: 12px; padding: 0 6px; }
+  #questMarker { position: absolute; top: 0; left: 0; padding: 3px 10px; background: var(--c); color: #12162c; font-weight: 700; clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
+  #hud.dressing :is(#quest, #questMarker) { display: none; }
+  #hud.inside #side { top: 24%; left: 7%; }
+  @media (max-height: 710px) and (min-width: 1300px) { #side { top: 20px; left: auto; right: 286px; } }
+  @media (max-height: 710px) and (max-width: 1299px) { #hotkeys { display: none; } #side { top: 158px; } }
+
+  /* Einsatzzentrale */
+  #board { position: fixed; inset: 0; display: grid; grid-template: auto minmax(0, 1fr) / minmax(250px, 340px) minmax(0, 760px); justify-content: center; gap: 18px 26px; padding: 34px 28px 28px; background: rgb(11 14 30 / .86); backdrop-filter: blur(10px); }
+  #board header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 22px; }
+  #board h2 { font-size: 44px; line-height: 1; font-weight: 800; letter-spacing: -.02em; }
+  #board header p { flex: 1; font-size: 16px; }
+  #board button { border-radius: 0; }
+  #board button:focus-visible { outline: 2px solid var(--bone); outline-offset: 2px; }
+  #board .quiet { padding: 14px 20px; font-size: 16px; background: rgb(255 255 255 / .12); color: var(--bone); }
+  #board .quiet:hover { background: rgb(255 255 255 / .22); }
+  .offers { overflow: hidden auto; display: flex; flex-direction: column; gap: 6px; padding: 3px 18px 3px 3px; scrollbar-width: thin; scrollbar-color: rgb(244 239 228 / .4) transparent; }
+  #board .offers button { flex: none; display: grid; grid-template-columns: auto 1fr; gap: 1px 13px; padding: 10px 28px 10px 10px; background: rgb(36 42 78 / .85); color: var(--bone); text-align: left; font-size: 14px; font-weight: 500; line-height: 1.3;
+    clip-path: polygon(0 0, calc(100% - 17px) 0, 100% 50%, calc(100% - 17px) 100%, 0 100%); transition: background .15s, margin .15s; }
+  #board .offers .quest-icon { grid-row: span 2; width: 42px; height: 42px; align-self: center; }
+  .offers .quest-icon svg { width: 28px; }
+  .offers b { font-size: 16px; }
+  #board .offers button:hover { background: rgb(57 65 115 / .95); }
+  #board .offers [aria-pressed=true], #board .offers [aria-pressed=true]:hover { margin: 0 -14px 0 14px; background: var(--c); color: #12162c; }
+  .offers [aria-pressed=true] .quest-icon { background: #12162c; }
+  .offers [aria-pressed=true] .quest-icon svg { fill: var(--c); }
+  #board article { --c: var(--glow); align-self: start; max-height: 100%; overflow: hidden auto; display: grid; background: #171c39; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 28px), calc(100% - 28px) 100%, 0 100%); }
+  .spot { position: relative; height: clamp(150px, 30vh, 270px); border-bottom: 5px solid var(--c); }
+  .spot canvas { position: absolute; width: 100%; height: 100%; }
+  .spot span { position: absolute; left: 0; bottom: 0; padding: 7px 20px 6px 26px; background: var(--c); color: #12162c; font-weight: 700; clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 100%, 0 100%); }
+  .story { display: grid; gap: 16px; padding: 22px 26px 26px; }
+  .title { display: grid; grid-template-columns: auto 1fr; gap: 0 16px; align-items: center; }
+  .title .quest-icon { grid-row: span 2; width: 58px; height: 58px; }
+  .title .quest-icon svg { width: 38px; }
+  .story h3 { font-size: 32px; line-height: 1.08; font-weight: 800; letter-spacing: -.02em; }
+  .title > span:last-child { color: var(--c); font-weight: 600; }
+  .story p { max-width: 58ch; font-size: 16px; }
+  .story ol { display: grid; gap: 4px; padding-left: 22px; }
+  .story li::marker { color: var(--c); font-weight: 700; }
+  .story dl { display: flex; flex-wrap: wrap; gap: 10px 30px; }
+  .story dt { font-size: 13px; font-weight: 500; color: var(--bone); opacity: .8; }
+  .story dd { font-size: 17px; font-weight: 700; }
+  .actions { display: flex; gap: 10px; }
+  #board .go { padding: 17px 38px; background: var(--c); color: #12162c; clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%); }
+  #board .go:hover { background: color-mix(in srgb, var(--c) 70%, white); }
+  @media (max-width: 760px) { #board { grid-template: auto auto minmax(0, 1fr) / 1fr; padding: 16px; } .offers { flex-direction: row; overflow: auto hidden; } #board .offers [aria-pressed=true] { margin: 0; } }
+
+  #crew { min-width: 158px; padding: 8px 14px; background: rgb(20 24 48 / .62); font-size: 14px; }
   #crew ul { list-style: none; padding: 0; }
   #crew li::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: var(--dot); }
-  @media (max-height: 720px) { #crew ul { display: none; } }
+  @media (max-height: 860px) { #crew ul { display: none; } }
   @media (max-height: 640px) { #crew { display: none; } }
   #hud.inside #crew, #hud.dressing #crew { display: none; }
 
@@ -92,7 +157,7 @@
   #map .tools [data-map=close] { background: var(--glow); color: var(--ink); }
   #map ul { position: absolute; left: 20px; bottom: 20px; display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 10px 16px; border-radius: 8px; background: var(--ink); list-style: none; font-size: 14px; pointer-events: none; }
   #map li::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 8px; border-radius: 50%; background: var(--dot); }
-  #map .you { --dot: #fff; } #map .home { --dot: #9ff5d8; } #map .place { --dot: #ffc27a; } #map .drone { --dot: #ff7ad9; } #map .mate { --dot: #6fe6ff; }
+  #map .you { --dot: #fff; } #map .home { --dot: #9ff5d8; } #map .place { --dot: #ffc27a; } #map .drone { --dot: #ff7ad9; } #map .mate { --dot: #6fe6ff; } #map .quest { --dot: #ff8a3c; } #map .quest::before { border-radius: 0; }
   #map .ring::before { background: none; box-shadow: inset 0 0 0 3px var(--glow); }
   #map .home::before { border-radius: 0; transform: rotate(45deg) scale(.85); }
 
@@ -241,7 +306,13 @@
       <li><kbd>V</kbd>Helmsicht</li>
       <li id="keyNano"><kbd>N</kbd>Anzug ablegen</li>
     </ul>
-    <div id="crew" hidden>Raum <b id="crewCode"></b><ul id="crewList"></ul></div>
+    <div id="questMarker" hidden></div>
+    <div id="side">
+      <button id="quest" type="button" tabindex="-1">
+        <span id="questIcon"></span><b id="questTitle"></b><span id="questTask"></span><span id="questInfo"></span><span id="questBar" hidden><i></i></span><small><kbd>J</kbd>Einsatzzentrale</small>
+      </button>
+      <div id="crew" hidden>Raum <b id="crewCode"></b><ul id="crewList"></ul></div>
+    </div>
     <button id="minimap-frame" type="button" tabindex="-1" aria-label="Große Karte öffnen"><canvas id="minimap"></canvas><span><kbd>K</kbd>Karte</span></button>
     <div id="abilities">
       <div id="ability0"><kbd>1</kbd><span></span><i></i></div>
@@ -259,15 +330,16 @@
       <button type="button" data-map="me">Mein Standort</button>
       <button type="button" data-map="close">Schließen</button>
     </div>
-    <ul><li class="you">Du</li><li class="ring">Nächster Ring</li><li class="home">Turm mit Anzughalle</li><li class="place">Wahrzeichen</li><li class="drone">Drohne</li><li class="mate">Mitspieler</li></ul>
+    <ul><li class="you">Du</li><li class="ring">Nächster Ring</li><li class="home">Turm mit Anzughalle</li><li class="place">Wahrzeichen</li><li class="drone">Drohne</li><li class="mate">Mitspieler</li><li class="quest">Dein Einsatz</li></ul>
   </section>
 
+  <section id="board" role="dialog" aria-label="Einsatzzentrale" hidden></section>
   <aside id="station" aria-label="Werkstatt" hidden></aside>
   <section id="terminal" role="dialog" aria-label="Anzug-Terminal" hidden></section>
 
   <main id="start">
     <h1>Kestrel</h1>
-    <p>Wähl in der Halle unter dem Turm deinen Anzug, flieg den Ringkurs durch New York und hol die Drohnen vom Himmel.</p>
+    <p>Wähl in der Halle unter dem Turm deinen Anzug, flieg durch New York und hilf, wo du gebraucht wirst.</p>
     <dl>
       <dt>Maus</dt><dd>Blick- und Flugrichtung</dd>
       <dt>W A S D</dt><dd>Laufen und fliegen</dd>
@@ -281,6 +353,7 @@
       <dt>N</dt><dd>Aussteigen, Anzug rufen, einsteigen</dd>
       <dt>1 / 2</dt><dd>Fähigkeiten</dd>
       <dt>E</dt><dd>Terminal, Nano-Reaktor, Werkstatt, Aufzug</dd>
+      <dt>J</dt><dd>Einsatzzentrale</dd>
       <dt>K</dt><dd>Große Karte</dd>
       <dt>M</dt><dd>Ton an / aus</dd>
       <dt>R / Esc</dt><dd>Neustart / Maus freigeben</dd>

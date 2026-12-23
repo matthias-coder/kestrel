@@ -39,6 +39,7 @@ export class World {
     this.boxes = []; // gedrehte Quader mit Kollision
     this.rings = [];
     this.drones = [];
+    this.foes = []; // treffbare Ziele des laufenden Einsatzes, siehe missions.js
     this.sparks = [];
 
     this.buildSky();
@@ -367,6 +368,12 @@ export class World {
 
   // Trifft ein Puls etwas? Liefert 'drone', 'solid' oder null
   hitTest(point, reach = 0) {
+    for (const foe of this.foes) {
+      if (foe.hp > 0 && foe.group.position.distanceTo(point) < foe.radius + reach * 0.4) {
+        foe.strike(1);
+        return 'target';
+      }
+    }
     for (const drone of this.drones) {
       if (drone.respawn <= 0 && drone.group.position.distanceTo(point) < DRONE_HIT_RADIUS + reach) {
         this.destroyDrone(drone);
@@ -461,7 +468,11 @@ export class World {
     }
   }
 
+  // Alles, was Zielerfassung und Fähigkeiten treffen können
+  get targets() { return this.foes.length ? [...this.foes, ...this.drones] : this.drones; }
+
   destroyDrone(drone) {
+    if (drone.strike) { drone.strike(2); return; }
     drone.respawn = DRONE_RESPAWN;
     drone.group.visible = false;
     for (let i = 0; i < 14; i++) {

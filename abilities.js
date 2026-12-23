@@ -69,10 +69,10 @@ export class AbilityDeck {
 
   swarm(direction) {
     const { position, suit } = this.player;
-    const targets = this.world.drones
+    const targets = this.world.targets
       .filter(d => d.respawn <= 0 && d.group.position.distanceTo(position) < SWARM_RANGE)
       .sort((a, b) => a.group.position.distanceTo(position) - b.group.position.distanceTo(position));
-    if (!targets.length) { this.say('Keine Drohne in Reichweite'); return false; }
+    if (!targets.length) { this.say('Kein Ziel in Reichweite'); return false; }
     const free = this.missiles.filter(m => m.life <= 0).slice(0, SWARM_COUNT);
     free.forEach((m, i) => {
       m.target = targets[i % targets.length];
@@ -92,7 +92,7 @@ export class AbilityDeck {
     const center = this.player.position;
     this.effects.nova(center, NOVA_RADIUS, this.player.suit.glow);
     this.sound.play('launch');
-    for (const drone of this.world.drones) {
+    for (const drone of this.world.targets) {
       if (drone.respawn <= 0 && drone.group.position.distanceTo(center) < NOVA_RADIUS) this.destroy(drone);
     }
     return true;
@@ -104,7 +104,7 @@ export class AbilityDeck {
 
   destroy(drone) {
     this.world.destroyDrone(drone);
-    this.kills++;
+    if (!drone.strike) this.kills++;
   }
 
   // real = echte Zeit, dt = eventuell verlangsamte Spielzeit. Liefert neue Abschüsse.
@@ -122,7 +122,7 @@ export class AbilityDeck {
       m.life -= dt;
       if (m.target.respawn > 0) {
         // Ziel schon weg: nächstes suchen
-        m.target = this.world.drones.filter(d => d.respawn <= 0)
+        m.target = this.world.targets.filter(d => d.respawn <= 0)
           .sort((a, b) => a.group.position.distanceTo(m.mesh.position) - b.group.position.distanceTo(m.mesh.position))[0] ?? m.target;
       }
       const goal = m.target.group.position;
@@ -131,7 +131,7 @@ export class AbilityDeck {
       m.mesh.position.addScaledVector(m.velocity, dt);
       m.mesh.lookAt(this.steer.copy(m.mesh.position).add(m.velocity));
       this.effects.spark(m.mesh.position);
-      if (m.target.respawn <= 0 && m.mesh.position.distanceTo(goal) < 3.5) {
+      if (m.target.respawn <= 0 && m.mesh.position.distanceTo(goal) < Math.max(3.5, m.target.radius ?? 0)) {
         this.destroy(m.target);
         m.life = 0;
       }

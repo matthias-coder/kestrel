@@ -8,7 +8,7 @@ const MINI_RANGE = 190; // Meter von der Mitte bis zum seitlichen Rand
 
 export class CityMap {
   constructor(mini, dialog, { world, player, onClose }) {
-    Object.assign(this, { mini, dialog, world, player, onClose, open: false, crew: () => [] });
+    Object.assign(this, { mini, dialog, world, player, onClose, open: false, crew: () => [], quest: () => null });
     this.big = dialog.querySelector('canvas');
     this.view = { x: 0, z: 0, scale: 1 };
 
@@ -122,6 +122,20 @@ export class CityMap {
     ctx.strokeStyle = '#d2ff4a';
     ctx.lineWidth = size * 0.45;
     ctx.stroke();
+    const quest = this.quest();
+    if (quest) {
+      const p = at(quest.target.x, quest.target.z, true);
+      const from = at(player.position.x, player.position.z);
+      ctx.beginPath();
+      ctx.moveTo(from.x, from.y);
+      ctx.lineTo(p.x, p.y);
+      ctx.setLineDash([size * 0.8, size * 0.8]);
+      ctx.strokeStyle = quest.color;
+      ctx.lineWidth = size * 0.3;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      this.pin(ctx, p, quest, size * 1.9);
+    }
     for (const mate of this.crew()) {
       const p = at(mate.position.x, mate.position.z, true);
       ctx.beginPath();
@@ -157,6 +171,74 @@ export class CityMap {
     ctx.stroke();
     ctx.fill();
     ctx.restore();
+  }
+
+  // Farbiges Schild mit dem Zeichen des Einsatzes
+  pin(ctx, p, { color, icon }, r) {
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.beginPath();
+    ctx.moveTo(-r, -r * 0.55);
+    ctx.lineTo(-r * 0.55, -r);
+    ctx.lineTo(r, -r);
+    ctx.lineTo(r, r * 0.55);
+    ctx.lineTo(r * 0.55, r);
+    ctx.lineTo(-r, r);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.strokeStyle = '#12162c';
+    ctx.lineWidth = r * 0.36;
+    ctx.stroke();
+    ctx.fill();
+    ctx.scale(r / 16, r / 16);
+    ctx.translate(-12, -12);
+    ctx.fillStyle = '#12162c';
+    ctx.fill(new Path2D(icon), 'evenodd');
+    ctx.restore();
+  }
+
+  // Kartenausschnitt für die Einsatzzentrale: Ort in der Mitte, dazu die eigene Richtung
+  drawSpot(canvas, offer) {
+    const { ctx, w, h } = this.prepare(canvas);
+    if (!w) return;
+    const { from, to } = offer.plan;
+    const k = this.sheetScale;
+    const mid = to ? { x: (from.x + to.x) / 2, z: (from.z + to.z) / 2 } : from;
+    const scale = to ? Math.min(1.5, (w - 110) / Math.max(1, Math.abs(from.x - to.x)), (h - 110) / Math.max(1, Math.abs(from.z - to.z))) : 1.5;
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+    ctx.scale(scale / k, scale / k);
+    ctx.drawImage(this.sheet, -this.sheet.width / 2 - mid.x * k, -this.sheet.height / 2 - mid.z * k);
+    ctx.restore();
+    const at = p => ({ x: w / 2 + (p.x - mid.x) * scale, y: h / 2 + (p.z - mid.z) * scale });
+    const a = at(from);
+    if (to) {
+      const b = at(to);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.setLineDash([8, 7]);
+      ctx.strokeStyle = offer.color;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 8, 0, Math.PI * 2);
+      ctx.fillStyle = '#12162c';
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    }
+    ctx.strokeStyle = offer.color;
+    ctx.lineWidth = 2;
+    for (const r of [34, 52]) {
+      ctx.globalAlpha = r === 34 ? 0.8 : 0.35;
+      ctx.beginPath();
+      ctx.arc(a.x, a.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    this.pin(ctx, a, offer, 17);
   }
 
   prepare(canvas) {
@@ -243,6 +325,8 @@ export class CityMap {
       if (close || Math.abs(p.z) > 200) text(p.name, p.x, p.z, 13, '#ffd9a6', 16, 600);
     }
     this.drawLive(ctx, at, 8);
+    const quest = this.quest();
+    if (quest) text(quest.title, quest.target.x, quest.target.z, 15, quest.color, -28);
     for (const home of HOMES) text(home.name, home.x, home.z, 14, '#ffd59a', 20);
   }
 
