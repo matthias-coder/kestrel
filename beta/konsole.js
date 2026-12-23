@@ -1,4 +1,5 @@
 // konsole.js – Fenster der Entwicklerkonsole: Eingabe, Ausgabe, Spielerliste. Wer hinein darf, regelt ausweis.js, was die Befehle tun, befehle.js
+import { shortKey } from './ausweis.js';
 
 const LINES = 120;
 
@@ -52,12 +53,12 @@ export class Konsole {
     const { known, here } = this.pass;
     const online = new Set(here.values());
     const word = this.search.value.trim().toLowerCase();
-    const rows = known.filter(p => p.name.toLowerCase().includes(word) || p.key.slice(-6).toLowerCase().includes(word)).sort((a, b) => online.has(b.key) - online.has(a.key) || b.seen - a.seen).map(player => {
+    const rows = known.filter(p => p.name.toLowerCase().includes(word) || shortKey(p.key).toLowerCase().includes(word)).sort((a, b) => online.has(b.key) - online.has(a.key) || b.seen - a.seen).map(player => {
       const there = online.has(player.key);
       const when = there ? 'im Raum' : `zuletzt ${new Date(player.seen).toLocaleDateString('de-DE')}`;
       return element('div', { className: there ? 'here' : '' },
         element('b', { textContent: player.name }),
-        element('small', { textContent: `${player.key.slice(-6)}, ${when}` }), // Namen kann jeder frei wählen, das Ende der Kennung nicht
+        element('small', { textContent: `${shortKey(player.key)}, ${when}${this.pass.isBlocked(player.key) ? ', gesperrt' : ''}` }), // Namen kann jeder frei wählen, das Ende der Kennung nicht
         element('button', { type: 'button', className: player.allowed ? 'on' : '', textContent: player.allowed ? 'Entziehen' : 'Freischalten', onclick: () => this.pass.allow(player, !player.allowed) }));
     });
     this.search.hidden = !known.length;

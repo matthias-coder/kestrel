@@ -265,6 +265,16 @@ await check('Konsole: Spieler registrieren, freischalten, entziehen', async () =
   const before = await ben.evaluate(() => { game.konsole.run('gott'); return game.pass.allowed; });
   await ada.evaluate(() => game.konsole.list.querySelector('button').click());
   const given = await ben.evaluate(() => until(() => game.pass.allowed));
+  // Sperrliste schlägt eine gültige Freigabe
+  const blocked = await ben.evaluate(async () => {
+    const { pass } = game;
+    pass.blocked = [pass.key.slice(-6)];
+    await pass.check();
+    const shut = !pass.allowed;
+    pass.blocked = [];
+    await pass.check();
+    return [shut, pass.allowed];
+  });
   // Fremde Unterschrift und wiederholte alte Freigabe
   const forged = await ben.evaluate(`(async () => {
     const { pass } = game;
@@ -275,7 +285,7 @@ await check('Konsole: Spieler registrieren, freischalten, entziehen', async () =
   const taken = await ben.evaluate(() => until(() => !game.pass.allowed));
   const replay = await ben.evaluate(async () => { await game.pass.receive(0, 'Ada', { k: 'grant', ...old }); return game.pass.allowed; });
   await ada.evaluate(() => game.konsole.close());
-  return same([listed, row, before, given, forged, taken, replay], [[['Ben', false]], [1, 1, 0, 1], false, true, false, true, false]);
+  return same([listed, row, before, given, blocked, forged, taken, replay], [[['Ben', false]], [1, 1, 0, 1], false, true, [true, true], false, true, false]);
 });
 
 await check('Gegangen: Kuppel und Strahl bleiben nicht zurück', async () => {

@@ -6,6 +6,11 @@
 // Öffentliche Kennung des Entwicklers. Er findet sie mit F2; sie ist nicht geheim
 export const OWNER = '';
 
+// Gesperrt, auch ohne Treffen im Raum: die sechs Zeichen, die in der Spielerliste hinter dem Namen stehen
+export const BLOCKED = [];
+
+export const shortKey = key => key.slice(-6);
+
 const MAX_KNOWN = 200;
 const GRANT_STORE = 'kestrel-beta-dev-freigabe';
 const LIST_STORE = 'kestrel-beta-dev-spieler';
@@ -37,7 +42,7 @@ function database(mode, action) {
 export class Pass {
   // send verschickt eine Nachricht im Raum, changed meldet neue Rechte oder eine neue Liste
   constructor({ send, changed }) {
-    Object.assign(this, { send, changed, owner: OWNER, keys: null, key: null, allowed: false, here: new Map() });
+    Object.assign(this, { send, changed, owner: OWNER, blocked: BLOCKED, keys: null, key: null, allowed: false, here: new Map() });
     const list = read(LIST_STORE);
     // Jede Kennung nur einmal
     this.known = Array.isArray(list) ? list.filter((p, i) => isKey(p?.key) && typeof p.name === 'string' && list.findIndex(o => o?.key === p.key) === i) : [];
@@ -62,6 +67,8 @@ export class Pass {
 
   get isOwner() { return this.key !== null && this.key === this.owner; }
 
+  isBlocked(key) { return this.blocked.includes(shortKey(key)); }
+
   async genuine(grant) {
     if (!isKey(this.owner) || grant?.to !== this.key || typeof grant.allowed !== 'boolean' || !Number.isFinite(grant.at) || typeof grant.sig !== 'string') return false;
     try {
@@ -72,7 +79,7 @@ export class Pass {
 
   async check() {
     const grant = read(GRANT_STORE);
-    this.allowed = this.isOwner || (await this.genuine(grant) && grant.allowed);
+    this.allowed = this.isOwner || (await this.genuine(grant) && grant.allowed && !this.isBlocked(this.key));
     this.changed();
   }
 
