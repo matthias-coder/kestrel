@@ -97,7 +97,7 @@ Alle drei Ults lassen sich freischalten, keine sperrt eine andere. Pro Anzug lie
 
 ## Anzug-Integrität
 
-- 0 bis 100. Ein Schuss kostet 12 Integrität, nicht mehr 10 Energie **(E)**.
+- 0 bis 100. Ein Schuss kostet 6,25 Integrität: 15 Treffer hält man ohne Skills aus, der 16. tötet (Wunsch von Matthias).
 - Nach 6 s ohne Treffer kommen 8 pro Sekunde zurück **(E)**.
 - Bei 0 stirbst du (Wunsch von Matthias): Explosion, laufender Einsatz gescheitert, nach 3 s zurück am Start mit voller Integrität. XP, Level und Ult-Ladung bleiben. Einen Systemausfall gibt es nicht.
 - Titanpanzer und Verstärkte Hülle heben den Höchstwert um je 50 auf bis zu 200, Selbstheilung verdoppelt die Regeneration, Schnelle Erholung startet sie nach 3 statt 6 s.

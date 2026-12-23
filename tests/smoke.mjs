@@ -344,7 +344,7 @@ await page.evaluate(() => {
 await check('Treffer kosten Integrität statt Energie', () => {
   fresh();
   shootMe();
-  return same([game.player.vigor.value, game.player.energy], [88, 100]);
+  return same([game.player.vigor.value, game.player.energy], [93.75, 100]);
 });
 
 await check('Rolle und Halle schützen', () => {
@@ -366,7 +366,7 @@ await check('Integrität 0: Tod, Einsatz gescheitert, nach 3 s zurück am Start'
   missions.accept(missions.offers.find(o => o.type === 'boss'));
   world.lapRunning = false;
   ults.charge = 60;
-  shootMe(8);
+  shootMe(15);
   step(0.02);
   const seen = [player.vigor.value, !!missions.active, document.querySelector('#death').hidden];
   player.energy = 100;
@@ -383,13 +383,13 @@ await check('Integrität 0: Tod, Einsatz gescheitert, nach 3 s zurück am Start'
   seen.push(player.position.distanceTo(at) < 0.01, player.energy, game.skilltree.open);
   for (let i = 0; i < 20; i++) step(0.05);
   seen.push(player.group.visible, document.querySelector('#death').hidden, player.vigor.value, player.position.distanceTo(at) > 50, progress.xp, ults.charge);
-  return same(seen, [4, true, true, false, false, false, '3', true, 100, false, true, true, 100, true, 13050, 60]);
+  return same(seen, [6.25, true, true, false, false, false, '3', true, 100, false, true, true, 100, true, 13050, 60]);
 });
 
 await check('R beendet das Warten nach dem Tod', () => {
   fresh();
   const { player, step } = game;
-  shootMe(9);
+  shootMe(16);
   step(0.02);
   const gone = !player.group.visible;
   press('KeyR');
@@ -401,7 +401,7 @@ await check('Integritäts-Skills: mehr Höchstwert und schnellere Erholung, auch
   fresh('swarm8', 'pulse', 'plate', 'dash2', 'thrust', 'recover', 'core', 'corefix', 'charge', 'hull', 'magnet', 'magnetfuel', 'mend');
   const { vigor } = game.player;
   const seen = [vigor.max, vigor.value];
-  shootMe(9);
+  shootMe(16);
   seen.push(vigor.value);
   game.step(0.02);
   seen.push(game.player.group.visible);
@@ -410,7 +410,7 @@ await check('Integritäts-Skills: mehr Höchstwert und schnellere Erholung, auch
   vigor.update(1);
   seen.push(vigor.value);
   fresh();
-  return same([...seen, vigor.max, vigor.value], [200, 200, 92, true, 108, 100, 100]);
+  return same([...seen, vigor.max, vigor.value], [200, 200, 100, true, 116, 100, 100]);
 });
 
 await check('Notreparatur heilt 40', () => {
@@ -1073,7 +1073,7 @@ await check('Riesendrohne trifft, wer in Sichtweite stillsteht', () => {
   runMission(6);
   const { value } = player.vigor;
   missions.cancel();
-  return value < 80 || value;
+  return value <= 87.5 || value; // mindestens zwei Treffer
 });
 
 await check('Riesendrohne: ein großer Treffer überspringt keinen Schild', () => {

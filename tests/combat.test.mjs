@@ -2,12 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Armor, DAMAGE, DRONES, droneKinds } from '../beta/combat.js';
 
-test('Treffer kosten 12, der neunte bringt den Anzug auf 0', () => {
+test('15 Treffer hält man aus, der 16. bringt den Anzug auf 0', () => {
   const a = new Armor();
+  for (let i = 0; i < 15; i++) a.hit();
+  assert.equal(a.value, 6.25);
   a.hit();
-  assert.equal(a.value, 88);
-  for (let i = 0; i < 7; i++) a.hit();
-  assert.equal(a.value, 4);
+  assert.equal(a.value, 0);
+  a.tune({ armor: 100 });
+  a.reset();
+  for (let i = 0; i < 31; i++) a.hit();
+  assert.equal(a.value > 0, true);
   a.hit();
   assert.equal(a.value, 0);
 });
@@ -17,7 +21,7 @@ test('Skills: mehr Höchstwert, schnellere und frühere Erholung', () => {
   a.hit(40);
   a.tune({ armor: 100, regrow: 2, rest: 0.5 });
   assert.deepEqual([a.max, a.value], [200, 160]);
-  a.hit();
+  a.hit(12);
   a.update(3);
   a.update(1);
   assert.equal(a.value, 164);
@@ -35,13 +39,13 @@ test('Skills: mehr Höchstwert, schnellere und frühere Erholung', () => {
 
 test('Erholung nach 6 s ohne Treffer, 8 pro Sekunde, höchstens 100', () => {
   const a = new Armor();
-  a.hit(); a.hit(); a.hit();
+  a.hit(12); a.hit(12); a.hit(12);
   a.update(5.9);
   assert.equal(a.value, 64);
   a.update(0.1);
   a.update(1);
   assert.equal(Math.round(a.value), 72);
-  a.hit();
+  a.hit(12);
   a.update(1);
   assert.equal(Math.round(a.value), 60);
   a.update(5);

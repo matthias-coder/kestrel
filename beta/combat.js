@@ -1,7 +1,7 @@
 // combat.js – Regeln für Schaden: Anzug-Integrität und Drohnenarten. Ohne Three.js und Browser, damit sie einzeln testbar sind
 
 const FULL = 100;
-const SHOT = 12;       // so viel kostet ein Schuss
+const SHOT = 6.25;     // so viel kostet ein Schuss: 15 hält man ohne Skills aus, der 16. tötet
 const REST = 6;        // Sekunden ohne Treffer, dann erholt sich der Anzug
 const REGROW = 8;      // pro Sekunde
 const WEAK = 0.35;     // Anteil, unter dem die Anzeige warnt
