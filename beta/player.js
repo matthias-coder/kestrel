@@ -112,6 +112,7 @@ const PIECE_FLIGHT = 0.78;
 // Reihenfolge am Anlegeplatz: Zone, Beginn in Sekunden, Armpaar. Die unteren und oberen Arme arbeiten versetzt
 const STEPS = [['shin', 0.9, 'low'], ['chest', 1.45, 'high'], ['thigh', 2.0, 'low'], ['arm', 2.65, 'high'], ['hip', 3.1, 'low'], ['forearm', 3.85, 'high'], ['helmet', 5.05, 'high'], ['visor', 5.7, 'high']];
 const SUIT_TIME = 6.8;
+const RUSH_TIME = 1.2; // so schnell wächst der Nano-Anzug im freien Fall
 
 // Kratzer und Körnung für Glanz und Relief der Platten
 function wearTexture() {
@@ -787,21 +788,22 @@ export class Player {
     return groups;
   }
 
-  // reverse = Anzug zieht sich in den Kern zurück
+  // reverse = Anzug zieht sich in den Kern zurück. Im Sturz geht es schneller, und der Fall läuft weiter
   startNano(reverse) {
-    this.velocity.set(0, 0, 0);
+    const rush = !reverse && this.peak !== null;
+    if (!rush) this.velocity.set(0, 0, 0);
     this.suited = false;
     this.maskOpen = false;
     this.showPieces(true);
     this.nano.nanoFront.value = reverse ? NANO_REACH : 0;
-    this.suitUp = { time: 0, end: reverse ? 2 : 3.6, nano: true, reverse, begun: false };
+    this.suitUp = { time: 0, end: rush ? RUSH_TIME : reverse ? 2 : 3.6, nano: true, reverse, rush, begun: false };
   }
 
   updateNano() {
-    const { time, end, reverse } = this.suitUp;
-    const start = 0.7;
+    const { time, end, reverse, rush } = this.suitUp;
+    const start = rush ? 0.1 : 0.7;
     this.core.getWorldPosition(this.nano.nanoCore.value);
-    const grown = smoothstep(time, start, end - 0.3);
+    const grown = smoothstep(time, start, rush ? end : end - 0.3);
     const front = (reverse ? 1 - grown : grown) * NANO_REACH;
     this.nano.nanoFront.value = front;
     if (time >= start) {
@@ -851,6 +853,10 @@ export class Player {
   }
 
   finishSuitUp() {
+    if (this.peak !== null && this.velocity.y < -8) { // Triebwerke fangen den Sturz ab, statt dass er in der Luft stehen bleibt
+      this.flying = true;
+      this.emit('rocket');
+    }
     this.peak = null;
     this.suitUp = null;
     this.nano.nanoFront.value = 1000;
@@ -1320,8 +1326,8 @@ export class Player {
         const panic = smoothstep(this.peak - this.position.y, 2, 6);
         for (const i of [0, 1]) goal['armX' + i] += Math.sin(t * 13 + i * 2.4) * 1.1 * panic;
       }
-      mix('suitUp', this.suitUp ? 1 : 0);
-      if (this.suitUp?.nano) mix('core', 1 - smoothstep(this.suitUp.time, 0.85, 1.2));
+      mix('suitUp', this.suitUp && !this.suitUp.rush ? 1 : 0);
+      if (this.suitUp?.nano && !this.suitUp.rush) mix('core', 1 - smoothstep(this.suitUp.time, 0.85, 1.2));
       mix('crouch', this.charge > 0 ? 1 : 0);
       mix('land', this.charge > 0 ? 0 : smoothstep(this.landTime, 0, 0.35) * (moving ? 0.35 : 1));
       mix('hero', this.charge > 0 ? 0 : smoothstep(this.heroTime, 0, 0.7));
@@ -1402,7 +1408,7 @@ export class Player {
       this.legs[i].ankle.rotation.x = clamp(j['ankle' + i], -1.3, 0.8);
     }
 
-    if (this.suitUp?.nano && !this.suitUp.reverse) {
+    if (this.suitUp?.nano && !this.suitUp.reverse && !this.suitUp.rush) {
       this.reachForCore(smoothstep(this.suitUp.time, 0.05, 0.45) * (1 - smoothstep(this.suitUp.time, 0.95, 1.35)));
     }
     this.legs.forEach(({ hip }, i) => {

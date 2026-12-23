@@ -422,18 +422,75 @@ await check('Ohne Anzug: Leertaste springt nur, N legt den Anzug an', () => {
   return same([...seen, player.suited], [true, true, false, false, false, true, 'Nano-Anzug anlegen', true]);
 });
 
-await check('Ohne Anzug: tiefer Sturz ist tödlich, auch N rettet nicht', () => {
+await check('Ohne Anzug: tiefer Sturz ist ohne N tödlich', () => {
   onFoot(40);
   const { player } = game;
   run(0.6);
-  press('KeyN');
   press('Space');
-  const falling = [player.velocity.y < -8, player.suited, !!player.suitUp, player.flying, player.group.visible];
+  const falling = [player.velocity.y < -8, player.suited, !!player.suitUp, player.flying, player.group.visible, text('#promptText')];
   run(2.4);
   const gone = [player.group.visible, document.querySelector('#death').hidden, text('#deathCause')];
   run(3.2);
   return same([falling, gone, [player.group.visible, document.querySelector('#death').hidden, player.fatal]],
-    [[true, false, false, false, true], [false, false, 'Abgestürzt'], [true, true, null]]);
+    [[true, false, false, false, true, 'Anzug rufen'], [false, false, 'Abgestürzt'], [true, true, null]]);
+});
+
+await check('Freier Fall: N legt den Nano-Anzug rechtzeitig an, der Fall läuft dabei weiter', () => {
+  onFoot(60);
+  const { player } = game;
+  run(0.4);
+  press('KeyN');
+  const speed = player.velocity.y;
+  press('Space'); // Überspringen gilt hier nicht
+  run(0.4);
+  const during = [player.suited, !!player.suitUp, player.velocity.y < speed - 5];
+  while (!player.suited && player.group.visible) game.step(0.02);
+  during.push(player.velocity.y < -20); // bremst weich ab
+  run(3);
+  return same([during, player.suited, player.suitUp, player.group.visible, player.position.y >= ground], [[false, true, true, true], true, null, true, true]);
+});
+
+await check('Freier Fall: R beim Anlegen setzt sauber zurück', () => {
+  onFoot(200);
+  const { player } = game;
+  run(0.6);
+  press('KeyN');
+  run(0.3);
+  press('KeyR');
+  run(0.5);
+  return same([player.suited, player.suitUp, player.flying, player.group.visible, player.speed < 1], [true, null, false, true, true]);
+});
+
+await check('Freier Fall: N kurz vor dem Boden kommt zu spät', () => {
+  onFoot(40);
+  const { player } = game;
+  run(1.4);
+  press('KeyN');
+  run(0.8);
+  const gone = [player.group.visible, text('#deathCause')];
+  run(3.2);
+  return same([gone, player.group.visible, player.suitUp], [[false, 'Abgestürzt'], true, null]);
+});
+
+await check('Freier Fall: abgestellter Anzug kommt hinterher, zu spät gerufen stirbt man', () => {
+  const drop = (height, wait) => {
+    onFoot(0, { nano: false });
+    const { player, sentry } = game;
+    player.finishSuitUp();
+    press('KeyN');
+    run(3);
+    player.position.y += height;
+    run(wait);
+    press('KeyN');
+    const called = sentry.catching;
+    run(1.7);
+    return [called, player.group.visible, player.suited, sentry.out, player.carried];
+  };
+  const saved = drop(80, 0.4);
+  const late = drop(30, 1.3);
+  run(3.2);
+  return same([saved, late, [game.player.group.visible, game.player.suited, game.sentry.out, game.sentry.busy]],
+    [[true, true, true, false, false], [true, false, false, true, false], [true, true, false, false]]);
 });
 
 await check('Ohne Anzug: 4 Meter gehen gut, 6 Meter nicht', () => {

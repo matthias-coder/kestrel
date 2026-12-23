@@ -493,7 +493,7 @@ function toggleSentry() {
   if (refusal) toast(refusal);
 }
 
-const onFoot = () => started && !player.flying && player.peak === null && !player.carried && !player.suitUp;
+const onFoot = () => started && !player.flying && player.peak === null && !player.carried && !player.suitUp && !sentry.busy;
 const isNear = (spot, reach) => Math.hypot(spot.x - player.position.x, spot.z - player.position.z) < reach && Math.abs(spot.y - player.position.y) < 1.5;
 const atTerminal = () => onFoot() && isNear(rig.spot, 2.3);
 
@@ -708,7 +708,7 @@ addEventListener('keydown', e => {
     if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) dresser.skip();
     return;
   }
-  if (sentry.busy && !['KeyR', 'KeyM'].includes(e.code)) {
+  if (sentry.busy && !sentry.catching && !['KeyR', 'KeyM'].includes(e.code)) {
     if (GAME_KEYS.has(e.code)) e.preventDefault();
     if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) sentry.skip();
     return;
@@ -727,11 +727,10 @@ addEventListener('keydown', e => {
   }
   if (launch.active && !['KeyV', 'KeyR', 'KeyM'].includes(e.code)) { keys.add(e.code); return; }
   if (launch.ready && !e.repeat && (e.code === 'Space' || e.code === 'KeyE')) { keys.clear(); launch.start(); return; }
-  if (player.suitUp && !e.repeat && (e.code === 'Space' || e.code === 'Enter')) { player.skipSuitUp(); return; }
+  if (player.suitUp && !player.suitUp.rush && !e.repeat && (e.code === 'Space' || e.code === 'Enter')) { player.skipSuitUp(); return; }
   if (!e.repeat && !player.suitUp) {
     if (!player.suited && e.code === 'Space') { player.jump(); return; }
     if (!player.suited && e.code === 'KeyN') {
-      if (player.peak !== null) return; // im Sturz kommt kein Anzug mehr
       if (sentry.out) toggleSentry();
       else if (player.suit.nano) player.startNano(false);
       else toast('Wähle zuerst am Terminal einen Anzug');
@@ -962,11 +961,11 @@ function updateCamera(dt) {
     blendPosition.copy(camera.position);
     blendTurn.copy(camera.quaternion);
     blend = 1;
-  } else if (sentry.busy && sentry.phase !== 'call' && !calm.matches && sentry.placeCamera(camera, pivot, direction, freeDistance)) {
+  } else if (sentry.busy && sentry.phase !== 'call' && !sentry.catching && !calm.matches && sentry.placeCamera(camera, pivot, direction, freeDistance)) {
     blendPosition.copy(camera.position);
     blendTurn.copy(camera.quaternion);
     blend = 1;
-  } else if (started && player.suitUp) placeSuitUpCamera();
+  } else if (started && player.suitUp && !player.suitUp.rush) placeSuitUpCamera();
   else if (station.open) placeStationCamera();
   else if (started && player.helmetView) placeHelmetCamera();
   else if (lift.active) placeLiftCamera();
@@ -1158,17 +1157,18 @@ function updateHud() {
     $('promptText').textContent = action.label;
   }
   const key = $('prompt').querySelector('kbd');
+  const falling = player.peak !== null && !player.suitUp && dead <= 0;
   key.textContent = 'E';
   if ($('prompt').hidden && sentry.out && !sentry.busy) { // sonst nichts in Reichweite: Hinweis auf den Wächter
     $('prompt').hidden = false;
     key.textContent = 'N';
-    $('promptText').textContent = sentry.near ? 'Einsteigen' : 'Anzug rufen';
-  } else if ($('prompt').hidden && !player.suited && player.suit.nano && onFoot() && !dresser.active) {
+    $('promptText').textContent = sentry.near && player.peak === null ? 'Einsteigen' : 'Anzug rufen';
+  } else if ($('prompt').hidden && !player.suited && player.suit.nano && (onFoot() || falling) && !dresser.active) {
     $('prompt').hidden = false;
     key.textContent = 'N';
-    $('promptText').textContent = 'Nano-Anzug anlegen';
+    $('promptText').textContent = falling ? 'Anzug rufen' : 'Nano-Anzug anlegen';
   }
-  $('skip').hidden = !player.suitUp && !dresser.active && !sentry.busy && !(lift.active && lift.stage === 2);
+  $('skip').hidden = !(player.suitUp && !player.suitUp.rush) && !dresser.active && !(sentry.busy && !sentry.catching) && !(lift.active && lift.stage === 2);
   $('marker').style.visibility = world.underground ? 'hidden' : '';
   $('hud').classList.toggle('dressing', !!player.suitUp || dresser.active || sentry.busy);
   $('hud').classList.toggle('bare', !player.suited && !dresser.active && !sentry.busy); // ohne Anzug keine Anzugdaten

@@ -152,7 +152,7 @@ Taste **T** öffnet den Baum; allein pausiert das Spiel wie bei Karte und Einsat
 
 ## Ohne Anzug
 
-- Kein Anzug kommt mehr von selbst. Die Leertaste springt, nur N legt an oder ruft den Anzug. In der Luft geht N nicht.
+- Kein Anzug kommt mehr von selbst. Die Leertaste springt, nur N legt an oder ruft den Anzug. Das geht auch im freien Fall: Der Nano-Anzug wächst dann in 1,2 Sekunden, ein abgestellter Anzug braucht 0,9 bis 1,6 Sekunden. Wer vorher aufschlägt, stirbt. Überspringen geht dabei nicht.
 - Ein Sturz ab 5 Metern oder ins Wasser ist tödlich: gleicher Ablauf wie beim Abschuss, eigene Meldung, keine Explosion. Am flachen Ufer bleibt man stehen.
 
 ## Freunde (Etappe 4)

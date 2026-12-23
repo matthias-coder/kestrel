@@ -20,6 +20,7 @@ export class Sentry {
 
   get out() { return !!this.body; }
   get busy() { return !!this.phase; }
+  get catching() { return this.phase === 'catch'; }
   get near() { return this.out && this.spot.distanceTo(this.player.position) < NEAR; }
 
   // Freier Platz neben einem Punkt; angles in der Reihenfolge, in der gesucht wird
@@ -59,6 +60,7 @@ export class Sentry {
   recall() {
     if (!this.out || this.busy) return null;
     const { player } = this;
+    if (player.peak !== null) { this.dive(); return null; }
     if (this.near) { this.enter(); return null; }
     const room = this.findRoom(player.position, player.heading, [Math.PI, Math.PI * 0.75, -Math.PI * 0.75, Math.PI / 2, -Math.PI / 2, 0]);
     if (!room) return 'Hier kann der Anzug nicht landen';
@@ -72,6 +74,20 @@ export class Sentry {
     this.begin('call');
     this.sound.play('launch', 0.4);
     return null;
+  }
+
+  // Im freien Fall: der Anzug jagt hinterher und schließt sich in der Luft um den Piloten, der dabei weiter fällt
+  dive() {
+    const { player } = this;
+    this.from.copy(this.spot);
+    // Steht er unter der Erde und der Pilot fällt draußen, kommt er von oben
+    if (this.spot.y < -5 !== this.world.underground) this.from.copy(player.position).add(new THREE.Vector3(20, 60, 20));
+    this.turnFrom = this.heading;
+    this.flight = clamp(this.from.distanceTo(player.position) / 150, 0.9, 1.6);
+    this.phase = 'catch';
+    this.time = 0;
+    this.changed();
+    this.sound.play('launch', 0.4);
   }
 
   enter() {
@@ -106,6 +122,7 @@ export class Sentry {
     body.figure.visible = this.world.underground === this.spot.y < -5;
     body.pulse(performance.now() / 1000);
     if (!this.busy) return;
+    if (this.catching && player.dead) { this.end(); return; } // zu spät
     const t = this.time += dt;
     const click = at => {
       if (this.clicked || t < at) return;
@@ -126,6 +143,19 @@ export class Sentry {
       player.heading = this.turnFrom + this.turnBy * smoothstep(t, 0, 0.6);
       click(1.05);
       if (t >= IN_TIME) this.wear();
+    } else if (this.catching) {
+      const k = clamp(t / this.flight, 0, 1) ** 2; // holt immer schneller auf
+      const { figure } = body;
+      figure.visible = true;
+      figure.position.lerpVectors(this.from, player.position, k);
+      figure.rotation.set(-0.9 * (1 - k), this.turnFrom + wrap(player.heading - this.turnFrom) * k, 0, 'YXZ');
+      body.burn(1);
+      body.open(smoothstep(t, this.flight - 0.4, this.flight - 0.1));
+      if (t < this.flight) return;
+      body.burn(0);
+      this.place(player.position, player.heading);
+      this.sound.play('clamp');
+      this.wear();
     } else {
       const k = smoothstep(t, 0, this.flight);
       const { figure } = body;
@@ -160,6 +190,7 @@ export class Sentry {
 
   // Laufenden Ablauf sofort abschließen
   skip() {
+    if (this.catching) return;
     if (this.phase === 'leave') {
       this.player.position.copy(this.to);
       this.end();
