@@ -1,5 +1,6 @@
 // world.js – Gelände, Himmel, Kollision, Ringkurs und Drohnen; die Stadt selbst steht in city.js
 import * as THREE from 'three';
+import { insideSolid, outline } from './koerper.js';
 import { ULT_CHARGE } from './skills.js';
 import { TOWER, VAULT, buildTower } from './tower.js';
 import { buildHall } from './hall.js';
@@ -13,7 +14,7 @@ import { HORIZON, Sky } from './sky.js';
 const RING_RADIUS = 7;
 const RING_COUNT = COURSE.length;
 const CELL = 40;
-const NOTHING = { boxes: [], towers: [], crowns: [] };
+const NOTHING = { boxes: [], towers: [], crowns: [], solids: [] };
 const NO_CARS = [];
 const DRONE_COUNT = 10;
 const DRONE_RESPAWN = 12;
@@ -60,6 +61,7 @@ export class World {
     this.towers = []; // runde Hitboxen, mit foot und tip auch als Kegel
     this.crowns = []; // Laub: hält nur Pulse auf
     this.boxes = []; // gedrehte Quader mit Kollision
+    this.solids = []; // Körper mit genauem Umriss, siehe koerper.js
     this.rings = [];
     this.drones = []; // Aussehen und Verhalten siehe squad.js
     this.scored = 0;  // Ladung für die Ult aus Treffern, main.js holt sie ab
@@ -161,13 +163,14 @@ export class World {
       for (let i = Math.floor((item.x - reach) / CELL); i <= Math.floor((item.x + reach) / CELL); i++) {
         for (let j = Math.floor((item.z - reach) / CELL); j <= Math.floor((item.z + reach) / CELL); j++) {
           const key = i * 1000 + j;
-          if (!this.cells.has(key)) this.cells.set(key, { boxes: [], towers: [], crowns: [] });
+          if (!this.cells.has(key)) this.cells.set(key, { boxes: [], towers: [], crowns: [], solids: [] });
           this.cells.get(key)[kind].push(item);
         }
       }
     };
     for (const b of this.boxes) put('boxes', b, Math.hypot(b.hx, b.hz) + 2);
     for (const t of this.towers) put('towers', t, t.radius + 2);
+    for (const s of this.solids) put('solids', s, s.reach + 4);
     for (const c of this.crowns) put('crowns', c, c.radius);
   }
 
@@ -261,9 +264,10 @@ export class World {
       return p.y < VAULT.floor || p.y > VAULT.ceiling - 0.2 || Math.abs(q.x) > this.hallWidth(p.y) || q.z < VAULT.front || q.z > VAULT.back
         || this.near(p.x, p.z).boxes.some(b => p.y < b.top && p.y > b.bottom && this.insideBox(b, p.x, p.z));
     }
-    const { boxes, towers } = this.near(p.x, p.z);
+    const { boxes, towers, solids } = this.near(p.x, p.z);
     return p.y < heightAt(p.x, p.z)
       || towers.some(t => insideRound(t, p))
+      || solids.some(s => insideSolid(s, p))
       || boxes.some(b => p.y < b.top && p.y > b.bottom && this.insideBox(b, p.x, p.z));
   }
 
@@ -271,7 +275,8 @@ export class World {
   floorAt(x, z, y = Infinity) {
     const h = heightAt(x, z);
     let floor = this.inVault(x, y, z) ? VAULT.floor : h < 0 ? WATER_HOVER : h;
-    const { boxes, towers } = this.near(x, z);
+    const { boxes, towers, solids } = this.near(x, z);
+    for (const s of solids) if (s.top > floor && y >= s.top - 1 && outline(s, x, z, s.top)) floor = s.top;
     for (const t of towers) {
       if (y >= t.top - 1 && Math.hypot(x - t.x, z - t.z) < (t.tip ?? t.radius)) floor = Math.max(floor, t.top);
     }
@@ -306,6 +311,7 @@ export class World {
         velocity.z -= nz * into;
       }
     }
+    for (const s of this.near(position.x, position.z).solids) this.collideSolid(s, position, velocity, bodyRadius);
     const { cars } = this;
     for (const b of cars.length ? [...boxes, ...cars] : boxes) {
       const head = position.y + 1.9;
@@ -339,6 +345,36 @@ export class World {
     if (position.y > this.ceiling) {
       position.y = this.ceiling;
       velocity.y = Math.min(velocity.y, 0);
+    }
+  }
+
+  // Körper mit genauem Umriss: auf dem kürzesten Weg hinaus, zur Seite oder nach unten
+  collideSolid(solid, position, velocity, bodyRadius) {
+    const head = position.y + 1.9;
+    if (position.y >= solid.top - 1 || head <= solid.bottom) return;
+    const touch = y => outline(solid, position.x, position.z, THREE.MathUtils.clamp(y, solid.bottom, solid.top), bodyRadius);
+    const [a, b] = [touch(position.y), touch(head)];
+    const hit = !a || (b && b.d < a.d) ? b : a;
+    if (!hit) return;
+    const push = bodyRadius - hit.d;
+    if (head - solid.bottom < (velocity.y > 0 ? 1.7 : Math.min(1.7, push))) {
+      position.y = solid.bottom - 1.9;
+      velocity.y = Math.min(velocity.y, 0);
+      return;
+    }
+    // Flache Unterseite, etwa am Kiel: ein Stück nach unten ist kürzer als weit zur Seite
+    for (let k = 0.3; k < Math.min(push, 2); k += 0.3) {
+      if (head - k > solid.bottom && (touch(head - k) || touch(position.y - k))) continue;
+      position.y -= k;
+      velocity.y = Math.min(velocity.y, 0);
+      return;
+    }
+    position.x += hit.nx * push;
+    position.z += hit.nz * push;
+    const into = velocity.x * hit.nx + velocity.z * hit.nz;
+    if (into < 0) {
+      velocity.x -= hit.nx * into;
+      velocity.z -= hit.nz * into;
     }
   }
 
@@ -409,7 +445,14 @@ export class World {
   surfaceNormal(point) {
     const up = new THREE.Vector3(0, 1, 0);
 
-    const { boxes, towers } = this.near(point.x, point.z);
+    const { boxes, towers, solids } = this.near(point.x, point.z);
+    for (const s of solids) {
+      if (!insideSolid(s, point)) continue;
+      const { d, nx, nz } = outline(s, point.x, point.z, point.y);
+      if (s.top - point.y < -d) return up;
+      if (point.y - s.bottom < -d) return up.negate();
+      return new THREE.Vector3(nx, 0, nz);
+    }
     for (const b of boxes) {
       if (point.y >= b.top || point.y <= b.bottom || !this.insideBox(b, point.x, point.z)) continue;
       const p = this.toBox(b, point.x, point.z);

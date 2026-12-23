@@ -777,7 +777,7 @@ await check('Flugzeugträger: landen, Turbinen fest, Drohnen fliegen darunter du
   player.position.set(x, y + 3, z);
   run(2);
   const landed = Math.abs(player.position.y - CARRIER.deck) < 0.3 && player.group.visible;
-  const solid = carrierTurbines().every(([a, b]) => world.towers.some(t => Math.hypot(t.x - a, t.z - b) < 1 && world.blocked(player.position.clone().set(a, (t.base + t.top) / 2, b))));
+  const solid = carrierTurbines().every(([a, b]) => world.blocked(player.position.clone().set(a, CARRIER.deck - 13, b)));
   fresh();
   player.position.set(x, y + 1, z);
   const hunter = foeAt('hunter', 30);
@@ -786,6 +786,41 @@ await check('Flugzeugträger: landen, Turbinen fest, Drohnen fliegen darunter du
   let stuck = 0;
   for (let t = 0; t < 12; t += 0.05) { squad.update(0.05, {}); if (world.blocked(hunter.group.position)) stuck++; }
   return same([landed, carrierTurbines().length, solid, stuck], [true, 4, true, 0]);
+});
+
+await check('Flugzeugträger: kein Anflug endet im Schiff oder springt, Fangnetz und Flügel stimmen', () => {
+  fresh();
+  const { player, world } = game;
+  const root = world.carrier.group;
+  const at = (x, y, z) => root.localToWorld(player.position.clone().set(x, y, z));
+  let seed = 11;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const bad = [];
+  const p = player.position.clone();
+  const v = p.clone();
+  for (let i = 0; i < 400; i++) { // Schub mit 84 m/s aus allen Richtungen, in denselben Schritten wie player.js
+    const goal = at((random() * 2 - 1) * 60, random() * 40 - 24, (random() * 2 - 1) * 88);
+    const way = v.clone().set(random() * 2 - 1, random() * 2 - 1, random() * 2 - 1).normalize();
+    p.copy(goal).addScaledVector(way, 100);
+    if (world.blocked(p)) continue;
+    v.copy(way).multiplyScalar(-84);
+    for (let t = 0; t < 420; t++) {
+      const before = p.clone();
+      p.addScaledVector(v, 0.0095);
+      world.collide(p, v, 0.7);
+      p.y = Math.max(p.y, world.floorAt(p.x, p.z, p.y));
+      const jump = before.distanceTo(p);
+      const inPlay = before.y < world.ceiling - 2 && before.y > 4; // Flughöhengrenze und Boden zählen nicht
+      if (inPlay && jump > 3.2) { bad.push(['Sprung', i, +jump.toFixed(1), ...root.worldToLocal(before).toArray().map(Math.round)]); break; }
+    }
+    const chest = p.clone();
+    chest.y += 1;
+    if (world.blocked(chest)) bad.push(['steckt', i, ...root.worldToLocal(chest).toArray().map(Math.round)]);
+  }
+  const floor = (x, y, z) => { const q = at(x, y, z); return +((world.floorAt(q.x, q.z, q.y) - root.position.y) / 1.5).toFixed(1); };
+  // Flügel der Maschine bei (-7, -34): darauf stehen, darunter frei; Netz neben dem Deck
+  const wing = [floor(-4.6, 3, -31.2), floor(-4.6, 0.5, -31.2), world.blocked(at(-4.6, 0.8, -31.2))];
+  return same([bad.slice(0, 6), wing, floor(28.6, 1, 10)], [[], [1.5, 0, false], -1.5]);
 });
 
 await check('Garderobe: Wahl wirkt sofort, wird gespeichert, Anzug kommt zurück', () => {

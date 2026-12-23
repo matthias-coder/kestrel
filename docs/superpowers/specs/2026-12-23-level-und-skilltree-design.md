@@ -198,6 +198,7 @@ Taste **T** öffnet den Baum; allein pausiert das Spiel wie bei Karte und Einsat
 ## Flugzeugträger, Charakter, Koffer
 
 - `carrier.js`: Der Träger „Albatros“ schwebt über dem Hudson. Deck, Turm, Jets und Turbinen sind fest. Drohnen, die tiefer sind, fliegen unter ihm durch (`hang`).
+- `koerper.js`: Hitbox des Trägers. Umrisse in mehreren Höhen, dazwischen überblendet; Rumpf aus denselben Spanten wie das Bild. Unter Flügeln und Galerien ist Platz, das Fangnetz trägt.
 - `charakter.js` hält Auswahl, Prüfung und Speichern, `kleidung.js` baut daraus die Figur, `garderobe.js` das Menü (G zu Fuß oder E am Spiegel). Freunde bekommen den Charakter mit dem Aussehen geschickt.
 - `koffer.js` und der Anzug „Kurier“: N wirft den Koffer hin, man steigt drauf, der Anzug baut sich von den Füßen her auf. Im freien Fall geht es schneller, N faltet ihn wieder zusammen.
 - `cars.js`: Bild doppelt so fein, eigene Karte für Glanz, runde Räder. Lack, Scheiben und Jets spiegeln den Himmel.

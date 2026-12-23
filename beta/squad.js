@@ -1,5 +1,6 @@
 // squad.js – die zehn Drohnen der Stadt: Aussehen je Art, Rundflug, Angriff und Rückzug
 import * as THREE from 'three';
+import { outline } from './koerper.js';
 import { DRONES, droneKinds } from './combat.js';
 import { buildDrone } from './dronemodels.js';
 
@@ -173,8 +174,8 @@ export class Squad {
     // Der Flugzeugträger schwebt: Wer tiefer ist, fliegt darunter durch statt hinein
     let ceiling = world.ceiling;
     const roof = (x, z) => {
-      const { towers, boxes } = world.near(x, z);
-      const over = towers.filter(t => Math.hypot(x - t.x, z - t.z) < t.radius + 2);
+      const { towers, boxes, solids } = world.near(x, z);
+      const over = [...towers.filter(t => Math.hypot(x - t.x, z - t.z) < t.radius + 2), ...solids.filter(s => outline(s, x, z, (s.bottom + s.top) / 2, 3))];
       const hang = [...over, ...boxes.filter(b => b.hang && world.insideBox(b, x, z))].find(o => o.hang > position.y)?.hang;
       if (hang) ceiling = Math.min(ceiling, hang - 4);
       return over.reduce((top, t) => (hang && t.hang ? top : Math.max(top, t.top)), world.floorAt(x, z, hang ?? Infinity)) + CLEARANCE;

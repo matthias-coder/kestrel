@@ -2,6 +2,7 @@
 // Bug zeigt nach -z des Schiffs, x nach Steuerbord, y = 0 ist das Flugdeck
 import * as THREE from 'three';
 import { merge } from './dronemodels.js';
+import { makeSolid } from './koerper.js';
 
 const { PI } = Math;
 export const CARRIER = { name: 'Albatros', x: 40, z: -400, deck: 182, yaw: 1.32 };
@@ -286,13 +287,33 @@ function boxMap(geometry, size) {
 }
 
 // Rumpf aus Querschnitten: oben breit, zum Kiel schmal, Bug spitz und hochgezogen
+// Spanten: z, halbe Breite oben, halbe Breite an der Kante, halbe Kielbreite, Tiefe
+const STATIONS = [
+  [-84, 3, 1.4, 0.3, -9], [-70, 10, 6, 1.6, -19], [-50, 16, 13, 6, -23], [-20, 19, 18, 10, -24],
+  [30, 20, 19, 11, -24], [62, 19, 17, 9, -22], [80, 17, 14, 6, -16], [84, 15, 11, 4, -13],
+];
+
+// Umriss des Rumpfs in Höhe y, aus denselben Spanten wie das Bild
+function hullOutline(y) {
+  const { lerp } = THREE.MathUtils;
+  const at = z => {
+    const i = Math.max(1, STATIONS.findIndex(s => s[0] >= z));
+    const [a, b] = [STATIONS[i - 1], STATIONS[i]];
+    return a.map((v, k) => lerp(v, b[k], (z - a[0]) / (b[0] - a[0])));
+  };
+  const deep = Array.from({ length: 337 }, (_, i) => -84 + i / 2).filter(z => at(z)[4] <= y + 1e-6);
+  const right = Array.from({ length: 17 }, (_, i) => {
+    const z = lerp(deep[0], deep.at(-1), i / 16);
+    const [, top, edge, keel, depth] = at(z);
+    const bend = depth * 0.55;
+    return [y > bend ? lerp(edge, top, (y - bend) / (-1.4 - bend)) : lerp(keel, edge, (y - depth) / (bend - depth)), z];
+  });
+  return [...right, ...right.map(([x, z]) => [-x, z]).reverse()];
+}
+
 function hullGeometry() {
-  const stations = [ // z, halbe Breite oben, halbe Breite an der Kante, halbe Kielbreite, Tiefe
-    [-84, 3, 1.4, 0.3, -9], [-70, 10, 6, 1.6, -19], [-50, 16, 13, 6, -23], [-20, 19, 18, 10, -24],
-    [30, 20, 19, 11, -24], [62, 19, 17, 9, -22], [80, 17, 14, 6, -16], [84, 15, 11, 4, -13],
-  ];
   const ring = ([z, top, edge, keel, depth]) => [[top, -1.4], [edge, depth * 0.55], [keel, depth], [-keel, depth], [-edge, depth * 0.55], [-top, -1.4]].map(([x, y]) => [x, y, z]);
-  const rings = stations.map(ring);
+  const rings = STATIONS.map(ring);
   const points = [];
   const quad = (a, b, c, d) => points.push(...a, ...b, ...c, ...a, ...c, ...d);
   for (let i = 1; i < rings.length; i++) for (let k = 0; k < 5; k++) quad(rings[i - 1][k], rings[i][k], rings[i][k + 1], rings[i - 1][k + 1]);
@@ -348,6 +369,21 @@ export function buildCarrier(world) {
     world.boxes.push({ x: wx, z: wz, angle: CARRIER.yaw + turn, hx: hx * SIZE, hz: hz * SIZE, bottom: CARRIER.deck + bottom * SIZE, hang: LOW, top: CARRIER.deck + top * SIZE });
   };
 
+  // Genauer Umriss: rings = [[Höhe, Punkte, Loch], …] von unten nach oben, frame legt ihn aufs Schiff
+  const solid = (rings, frame = p => p) => world.solids.push(makeSolid(rings.map(([y, points, hole]) => ({
+    y: CARRIER.deck + y * SIZE, hole: hole && hole * SIZE, points: points.map(p => toWorld(...frame(p))),
+  })), { hang: LOW }));
+  // Schräge Strebe als Treppe aus kleinen Quadern
+  const strut = (a, b, w, steps) => {
+    const turn = Math.atan2(b[0] - a[0], b[2] - a[2]);
+    const half = Math.hypot(b[0] - a[0], b[2] - a[2]) / steps / 2;
+    const rise = Math.abs(b[1] - a[1]) / steps / 2;
+    for (let i = 0; i < steps; i++) {
+      const [x, y, z] = a.map((v, k) => v + (b[k] - v) * (i + 0.5) / steps);
+      block(x, z, w / 2, half, y - rise - w / 2, y + rise + w / 2, turn);
+    }
+  };
+
   // ---------- Rumpf und Deck ----------
   lots.hull.push(boxMap(hullGeometry(), PLATES));
   const shape = new THREE.Shape(OUTLINE.map(([x, z]) => new THREE.Vector2(x, -z)));
@@ -363,9 +399,11 @@ export function buildCarrier(world) {
   // Streben unter dem Überhang, Hangartore mit warmem Licht
   for (const s of [-1, 1]) {
     for (let z = -44; z <= 72; z += 9) beam('dark', [s * 17.5, -9, z], [s * (s < 0 && z > 0 ? 28 : 23), -1.7, z], 0.5, 0.9);
+    for (let z = -44; z <= 72; z += 9) strut([s * 17.5, -9, z], [s * (s < 0 && z > 0 ? 28 : 23), -1.7, z], 0.6, 4);
     for (const z of [-14, 62]) {
       box('dark', 0.5, 7, 15, s * 19.6, -5.6, z);
       box('warm', 0.2, 5.2, 12.5, s * 19.85, -5.8, z);
+      block(s * 19.6, z, 0.35, 7.5, -9.1, -2.1);
       for (let k = -2; k <= 2; k++) box('dark', 0.3, 5.4, 0.25, s * 19.95, -5.8, z + k * 2.5);
     }
     // Leuchtband und Rohre an der Bordwand
@@ -378,6 +416,11 @@ export function buildCarrier(world) {
     tube('dark', 4, 4.6, 9, 20, s * 9.5, -8, 86, PI / 2);
     tube('ice', 2.9, 2.9, 0.3, 24, s * 9.5, -8, 90.6, PI / 2);
     put('steel', new THREE.TorusGeometry(4.4, 0.45, 8, 28), s * 9.5, -8, 90.4);
+    solid(Array.from({ length: 9 }, (_, i) => { // liegendes Rohr, Scheibe für Scheibe
+      const a = (i / 8 - 0.5) * PI;
+      const w = Math.max(0.2, Math.cos(a) * 4.6);
+      return [-8 + Math.sin(a) * 4.6, [[s * 9.5 - w, 81], [s * 9.5 + w, 81], [s * 9.5 + w, 90.7], [s * 9.5 - w, 90.7]]];
+    }));
   }
   // Decklichter und Reling
   OUTLINE.forEach(([x, z], i) => {
@@ -389,10 +432,11 @@ export function buildCarrier(world) {
     beam('dark', [x * 1.05, -1.6, z * 1.012], [nx * 1.05, -1.6, nz * 1.012], 2.2, 0.15); // Fangnetz
   });
 
-  // Quader unter dem Deck, der Breite nach gestuft
-  for (const [x, z, hx, hz] of [[0, -73, 13, 15], [0, -43, 20, 15], [-2.5, 4, 27.5, 32], [-3, 47, 26.5, 12], [-2, 73, 23, 15]]) block(x, z, hx, hz, -1.8, 0);
-  for (const [z, hx, hz, bottom] of [[-66, 9, 16, -18], [-20, 18, 30, -24], [40, 19, 30, -24], [77, 15, 7, -15]]) block(0, z, hx, hz, bottom, -1.6);
-  block(0, 8, 4.5, 59, -26.3, -23);
+  solid([[-1.52, OUTLINE], [0, OUTLINE]]);
+  const net = OUTLINE.map(([x, z]) => [x * 1.05 + Math.sign(x) * 1.1, z * 1.012 + (Math.abs(z) === HALF ? Math.sign(z) * 1.1 : 0)]);
+  solid([[-1.7, net], [-1.5, net]]); // das Fangnetz trägt
+  solid([-23.9, -23, -21, -19, -16, -13, -9, -5, -1.4].map(y => [y, hullOutline(y)]));
+  block(0, 8, 4.5, 59, -26.15, -22.65);
 
   // ---------- Kommandoturm an Steuerbord ----------
   const T = [21, 18];
@@ -418,10 +462,14 @@ export function buildCarrier(world) {
   put('steel', new THREE.SphereGeometry(1.7, 18, 12), T[0], 12.8, T[1] + 7);
   tube('dark', 1.4, 2, 5, 12, T[0], 13.2, T[1] + 10.2 - 1, 0.25);
   box('red', 0.5, 0.5, 0.5, T[0], 34.8, T[1] - 1);
-  block(T[0], T[1], 4, 12, 0, 7);
-  block(T[0], T[1] - 1, 4.7, 10.5, 7, 11.35);
-  block(T[0], T[1] - 2, 4.3, 7.5, 11, 16.65);
-  block(T[0], T[1] - 2, 2.5, 4, 16, 19.6);
+  // [Mitte x, Mitte z, halbe Breite, halbe Länge, unten, oben], jedes Stockwerk und jede Galerie für sich
+  for (const [x, z, ...size] of [
+    [0, 0, 4, 12, 0, 7], [0, -1, 3.5, 9, 7, 11], [-0.3, -1, 4.7, 10.5, 10.85, 11.35], [0, -2, 3.2, 6.5, 11.3, 16.3],
+    [-0.4, -2, 4.3, 7.5, 16.15, 16.65], [0, -2, 2.5, 4, 16.6, 19.6], [0, -1, 0.45, 0.45, 19.5, 34.5],
+  ]) block(T[0] + x, T[1] + z, ...size);
+  const circle = (r, x = 0, z = 0, n = 32) => Array.from({ length: n }, (_, i) => [x + Math.sin(i / n * PI * 2) * r, z + Math.cos(i / n * PI * 2) * r]);
+  solid([[11.2, 0.6], [12, 1.5], [12.8, 1.7], [13.6, 1.5], [14.5, 0.3]].map(([y, w]) => [y, circle(w, T[0], T[1] + 7, 16)]));
+  solid([[10.75, 2, -0.6], [15.65, 1.4, 0.6]].map(([y, w, z]) => [y, circle(w, T[0], T[1] + 9.2 + z, 16)])); // Schornstein
   // Schiffsnummer am Turm
   const number = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: drawing(512, 256, (ctx, w, h) => {
     ctx.fillStyle = '#eef3f8';
@@ -500,8 +548,18 @@ export function buildCarrier(world) {
     }
     add('dark', new THREE.CylinderGeometry(0.28, 0.28, 0.2, 12).rotateZ(PI / 2).translate(0, 0.28, -4));
     add('steel', new THREE.BoxGeometry(0.12, 1.3, 0.12).translate(0, 0.9, -4));
-    block(x, z, 1.7 * P, 6.8 * P, 0, 2.9 * P, turn);
-    block(x + Math.sin(turn) * 2.8 * P, z + Math.cos(turn) * 2.8 * P, 5.2 * P, 1.8 * P, 1.2 * P, 1.95 * P, turn);
+    // Hitbox in den Maßen des Flugzeugs: unter den Flügeln kann man durchgehen, auf ihnen stehen
+    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+    const jet = rings => solid(rings.map(([y, points]) => [y * P, points]), ([a, b]) => [x + (a * cos + b * sin) * P, z + (b * cos - a * sin) * P]);
+    const both = half => [...half, ...half.map(([a, b]) => [-a, b]).reverse()];
+    const mirror = (points, s) => points.map(([a, b]) => [a * s, b]);
+    const [belly, waist] = [both([[0.05, -6], [0.6, -4], [1.2, -2], [1.2, 2.7], [0.6, 6.8]]), both([[0.05, -7.4], [0.8, -4], [1.53, -2.1], [1.53, 2.9], [1.05, 6.85]])];
+    jet([[1.05, belly], [1.6, waist], [2.15, waist], [2.75, belly]]);
+    jet([[2.6, both([[0.25, -5.3], [0.52, -4], [0.52, -1.8], [0.25, -0.5]])], [3.1, both([[0.1, -4], [0.2, -3.4], [0.2, -2.4], [0.1, -1.8]])]]);
+    for (const s of [-1, 1]) {
+      for (const [y, thick, points] of [[1.75, 0.16, [[0.8, -1.8], [5.45, 3.2], [5.45, 4.6], [0.8, 4.2]]], [1.85, 0.12, [[0.6, 4.2], [2.7, 6.2], [2.7, 7], [0.6, 6.4]]]]) jet([[y, mirror(points, s)], [y + thick, mirror(points, s)]]);
+      jet([[2.4, 0.68, 3.9, 6.3], [4.7, 1.34, 5.8, 6.8]].map(([y, a, from, to]) => [y, mirror([[a, from], [a + 0.2, from], [a + 0.2, to], [a, to]], s)]));
+    }
   };
   plane(-7, -34, 0);
   plane(8, -36, 0);
@@ -517,13 +575,15 @@ export function buildCarrier(world) {
     box('accent', 2.4, 0.7, 1.5, x, 0.75, z);
     box('dark', 1, 0.7, 1.3, x + 0.5, 1.4, z);
     for (const a of [-0.8, 0.8]) for (const b of [-0.7, 0.7]) tube('dark', 0.32, 0.32, 0.25, 10, x + a, 0.32, z + b, PI / 2);
-    block(x, z, 1.3, 0.9, 0, 1.7);
+    block(x, z, 1.2, 0.8, 0, 1.1);
+    block(x + 0.5, z, 0.5, 0.65, 1, 1.75);
   }
   for (let i = 0; i < 12; i++) {
     const [x, z, s] = [22.6 + random() * 1.4, 33 + (i % 6) * 1.5, 0.9 + random() * 0.4];
-    box(i % 3 ? 'dark' : 'accent', s, s, s, x, s / 2 + (i > 8 ? 1 : 0), z, 0, random());
+    const [low, turn] = [i > 8 ? 1 : 0, random()];
+    box(i % 3 ? 'dark' : 'accent', s, s, s, x, s / 2 + low, z, 0, turn);
+    block(x, z, s / 2, s / 2, low, low + s, turn);
   }
-  block(23.3, 36.7, 1.4, 4.8, 0, 1.3);
 
   // ---------- Vier Turbinen ----------
   const R = TURBINE.radius;
@@ -614,10 +674,16 @@ export function buildCarrier(world) {
       beam('dark', [s * 16, -17, tz + e * 3], [s * (TURBINE.x - R - 1), y - 3, tz + e * 3], 1.3);
     }
     box('ice', 12, 0.2, 0.5, s * 25.5, -4.9, tz);
-    block(s * 25, tz, 8.5, 7, -11, -4.6);
-    const [wx, wz] = toWorld(x, tz);
-    // Das Gitter trägt, deshalb ist der ganze Ring fest
-    world.towers.push({ x: wx, z: wz, radius: (R + 2) * SIZE, base: CARRIER.deck + (y - 6.2) * SIZE, top: CARRIER.deck + (y + 5.7) * SIZE, hang: LOW });
+    for (const e of [-1, 1]) {
+      block(s * 24.25, tz + e * 4.6, 7.4, 2, -10.4, -5.2);
+      strut([s * 18, -3.4, tz + e * 8], [s * (TURBINE.x - R * 0.9), y + 3, tz + e * 8.6], 0.7, 4);
+      strut([s * 16, -17, tz + e * 3], [s * (TURBINE.x - R - 1), y - 3, tz + e * 3], 1.3, 4);
+    }
+    // Das Gitter trägt, deshalb ist der Ring innen fest; darüber steht die Lippe, in der Mitte die Nabe
+    const ring = (h, r, hole) => [y + h, circle(r, x, tz), hole];
+    solid([ring(-6.1, R + 0.4), ring(-4, R + 1.5), ring(-2, R + 1.9), ring(3, R + 2.1), ring(5.6, R + 1.5)]);
+    solid([ring(5.5, R + 1.5, R - 1.5), ring(6.1, R + 1, R - 1.2), ring(6.45, R + 0.3, R - 0.3)]);
+    solid([ring(5.5, 2), ring(6, 1.4), ring(6.45, 0.3)]);
 
     for (const [geometry, h, way] of [[upper, 2.4, 1], [lower, -1, -1]]) {
       const rotor = new THREE.Mesh(geometry, bladeMaterial);
