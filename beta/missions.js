@@ -844,7 +844,7 @@ export class Missions {
   }
 
   // lead: 0 zielt auf die jetzige Stelle, 1 dorthin, wo die Figur beim Einschlag wäre
-  bolt(from, speed = 30, side = 0, lead = 0) {
+  bolt(from, speed = 30, side = 0, lead = 0, silent = false) {
     const b = this.bolts.find(o => o.life <= 0);
     if (!b) return;
     const { position, velocity } = this.player;
@@ -852,7 +852,7 @@ export class Missions {
     b.velocity.set(position.x, position.y + 1.1, position.z).addScaledVector(velocity, position.distanceTo(from) / speed * lead).sub(from).setLength(speed).applyAxisAngle(THREE.Object3D.DEFAULT_UP, side);
     b.life = 5;
     b.mesh.visible = true;
-    this.sound.play('shot');
+    if (!silent) this.sound.playAt('shot', clamp(1 - position.distanceTo(from) / 140, 0.15, 0.8));
   }
 
   updateBolts(dt) {

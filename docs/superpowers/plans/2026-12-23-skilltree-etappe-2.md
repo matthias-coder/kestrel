@@ -74,4 +74,5 @@
 
 ## Bewusste Abweichungen von der Spec
 
+- Auf dem Landedeck greifen Stadtdrohnen nicht an, die Riesendrohne schon.
 - Sprungschub-Reste und laufende Wirkungen (Zeitlupe, Magnet) laufen beim Ausfall weiter, nur Auslösen ist gesperrt.

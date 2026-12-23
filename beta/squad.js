@@ -9,13 +9,13 @@ const LEASH = 160;       // weiter weg gibt sie auf
 const FIRE_RANGE = 120;
 const FIRST_SHOT = 1.5;  // Sekunden Vorwarnung nach dem Angriffsbeginn
 const BOLT_SPEED = 55;
-const LEAD = 0.6;        // so weit hält sie vor; wer Haken schlägt, wird nicht getroffen
+const LEAD = 0.85;       // so weit hält sie vor; schneller oder mit Haken entkommt man
 const HOME_SPEED = 26;
 const CLEARANCE = 5;     // Abstand zu Dächern
 const BAR = 5;
 
 export class Squad {
-  // bolt(from, tempo, seitenwinkel, vorhalt) feuert auf die Figur
+  // bolt(from, tempo, seitenwinkel, vorhalt, stumm) feuert auf die Figur
   constructor(world, { player, bolt }) {
     Object.assign(this, { world, player, bolt });
     this.spot = new THREE.Vector3();
@@ -23,6 +23,7 @@ export class Squad {
     this.way = new THREE.Vector3();
     for (const drone of world.drones) {
       drone.velocity = new THREE.Vector3();
+      drone.offset = new THREE.Vector3();
       drone.bar = this.makeBar();
       this.dress(drone, 'scout');
     }
@@ -65,7 +66,13 @@ export class Squad {
   reset() { this.world.drones.forEach(drone => this.renew(drone)); }
 
   setLevel(level) {
-    droneKinds(level).forEach((kind, i) => { if (this.world.drones[i].kind !== kind) this.dress(this.world.drones[i], kind); });
+    droneKinds(level).forEach((kind, i) => {
+      const drone = this.world.drones[i];
+      if (drone.kind === kind) return;
+      const { respawn } = drone;
+      this.dress(drone, kind);
+      if (respawn > 0) Object.assign(drone, { respawn }).group.visible = false; // gerade zerstört: kommt erst später als neue Art
+    });
   }
 
   // peace: niemand greift an. hold: Angreifer bleiben dran, schießen aber nicht
@@ -92,7 +99,15 @@ export class Squad {
       if (drone.mode === 'attack') this.attack(drone, spec, dt, hold);
       else if (drone.mode === 'return') {
         this.fly(drone, this.spot, HOME_SPEED, dt);
-        if (group.position.distanceTo(this.spot) < 3) drone.mode = 'patrol';
+        if (group.position.distanceTo(this.spot) < 5) {
+          drone.mode = 'join';
+          drone.offset.copy(group.position).sub(this.spot);
+        }
+      }
+      if (drone.mode === 'join') { // das letzte Stück weich in die Runde gleiten
+        group.position.copy(this.spot).add(drone.offset.multiplyScalar(Math.exp(-3 * dt)));
+        group.rotation.set(0, turn, 0);
+        if (drone.offset.length() < 0.1) drone.mode = 'patrol';
       }
       if (drone.mode === 'patrol') {
         group.position.copy(this.spot);
@@ -135,7 +150,7 @@ export class Squad {
     if ((drone.reload -= dt) > 0) return;
     if (group.position.distanceTo(position) > FIRE_RANGE || !this.clear(group.position, position)) { drone.reload = 0.3; return; }
     drone.reload = spec.reload;
-    for (let i = 0; i < spec.fan; i++) this.bolt(group.position, BOLT_SPEED, (i - (spec.fan - 1) / 2) * 0.09, LEAD);
+    for (let i = 0; i < spec.fan; i++) this.bolt(group.position, BOLT_SPEED, (i - (spec.fan - 1) / 2) * 0.09, LEAD, i > 0);
   }
 
   // Freie Sicht vom Geschütz zur Brust?
@@ -151,7 +166,9 @@ export class Squad {
   fly(drone, goal, speed, dt) {
     const { world } = this;
     const { velocity, group: { position } } = drone;
-    const roof = (x, z) => world.floorAt(x, z) + CLEARANCE;
+    // Kegeltürme zählt floorAt nur an der Spitze, am Fuß sind sie breiter
+    const roof = (x, z) => world.near(x, z).towers.reduce(
+      (top, t) => (Math.hypot(x - t.x, z - t.z) < t.radius + 2 ? Math.max(top, t.top) : top), world.floorAt(x, z)) + CLEARANCE;
     const low = Math.max(roof(position.x, position.z), roof(position.x + velocity.x * 0.7, position.z + velocity.z * 0.7));
     const wish = new THREE.Vector3(goal.x, clamp(goal.y, low, Math.max(low, world.ceiling)), goal.z).sub(position).multiplyScalar(1.5).clampLength(0, speed);
     velocity.lerp(wish, 1 - Math.exp(-2.5 * dt));

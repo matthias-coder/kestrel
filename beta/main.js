@@ -137,13 +137,18 @@ const map = new CityMap($('minimap'), $('map'), { world, player, onClose: () => 
 
 // ---------- Einsätze in der Stadt ----------
 
-const missions = new Missions(scene, { world, player, effects, sound, say: text => toast(text), shake: amount => { shake = Math.max(shake, amount); }, onWin: offer => gainXp(XP.mission[offer.level]), safe: sheltered, onHit: () => { hurt = 1; } });
+const missions = new Missions(scene, { world, player, effects, sound, say: text => toast(text), shake: amount => { shake = Math.max(shake, amount); }, onWin: offer => gainXp(XP.mission[offer.level]), safe: () => sheltered() || menuOpen(), onHit: () => { hurt = 1; } });
 const squad = new Squad(world, { player, bolt: (...shot) => missions.bolt(...shot) });
 squad.setLevel(progress.level);
 
 // Hier trifft kein Schuss: Halle, Turm, Aufzug, Startstrecke, An- und Ablegen, ohne Anzug
 function sheltered() {
   return world.underground || !player.suited || player.carried || !!player.suitUp || lift.active || launch.active || dresser.active || sentry.busy;
+}
+// Auf dem Landedeck lassen einen die Stadtdrohnen in Ruhe, die Riesendrohne nicht
+function onDeck() {
+  const { x, y, z } = player.position;
+  return Math.hypot(x - TOWER.x, z - TOWER.z) < 14 && y > TOWER.deck - 1 && y < TOWER.deck + 9;
 }
 const menuOpen = () => map.open || board.open || skilltree.open || station.open || terminal.open;
 map.quest = () => missions.active;
@@ -1254,7 +1259,7 @@ function step(real) {
     look.yaw = player.heading + Math.PI + 0.45 + Math.sin(performance.now() / 4000) * 0.25;
     player.update(dt, { forward: 0, right: 0, up: 0, boost: false }, look);
   }
-  squad.update(dt, { peace: !started || sheltered() || menuOpen(), hold: player.vigor.safe });
+  squad.update(dt, { peace: !started || sheltered() || onDeck() || menuOpen(), hold: player.vigor.safe });
   world.update(dt, player.position, started && !player.flying && !player.carried);
   const { x, y, z } = player.position;
   world.setUnderground(world.inVault(x, y, z) || (lift.active && y < TOWER.deck - 5) || (launch.active && !launch.high));

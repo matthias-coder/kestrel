@@ -79,6 +79,7 @@ async function open() {
     window.text = selector => document.querySelector(selector).textContent;
     window.beginner = () => { fresh(); game.progress.xp = 0; game.applyProgress(); };
     window.SAVE = 'kestrel-beta-skills-v1';
+    import('./tower.js').then(({ TOWER }) => { window.TOWER_AT = TOWER; });
     window.same = (a, b) => JSON.stringify(a) === JSON.stringify(b) || a;
   });
 }
@@ -502,6 +503,67 @@ await check('Häuser halten Schüsse auf, Drohnen fliegen nicht hindurch', () =>
   let inside = 0;
   for (let t = 0; t < 15; t += 0.05) { squad.update(0.05, {}); if (world.blocked(hunter.group.position)) inside++; }
   return same([blind, inside, hunter.mode], [false, 0, 'attack']);
+});
+
+await check('Drohnen umfliegen auch runde Türme', () => {
+  const { squad, world, player } = game;
+  const inside = [];
+  for (const tower of world.towers.filter(t => t.top > 60)) for (const way of [0, 1.6, 3.1, 4.7]) {
+    fresh();
+    const [dx, dz] = [Math.sin(way), Math.cos(way)];
+    const reach = tower.radius + 38;
+    const y = Math.min(tower.top - 25, 70);
+    player.position.set(tower.x + dx * reach, y, tower.z + dz * reach);
+    const hunter = foeAt('hunter', 30);
+    hunter.group.position.set(tower.x - dx * reach, y, tower.z - dz * reach);
+    if (world.blocked(hunter.group.position)) continue;
+    hunter.mode = 'attack';
+    let stuck = 0;
+    for (let t = 0; t < 8; t += 0.05) { squad.update(0.05, {}); if (world.blocked(hunter.group.position)) stuck++; }
+    if (stuck) inside.push([Math.round(tower.x), Math.round(tower.z), way, stuck]);
+  }
+  return same(inside, []);
+});
+
+await check('Offenes Menü schützt vor Schüssen, die schon fliegen', () => {
+  fresh();
+  press('KeyT');
+  shootMe();
+  press('KeyT');
+  return same(game.player.vigor.value, 100);
+});
+
+await check('Auf dem Landedeck greift keine Stadtdrohne an', () => {
+  fresh();
+  const { player } = game;
+  const attacked = up => {
+    player.position.set(TOWER_AT.x, TOWER_AT.deck + up, TOWER_AT.z);
+    const hunter = foeAt('hunter', 50);
+    game.step(0);
+    return hunter.mode === 'attack';
+  };
+  return same([attacked(2), attacked(40)], [false, true]);
+});
+
+await check('Abschuss mit Aufstieg: Drohne kommt nicht sofort zurück', () => {
+  beginner();
+  game.progress.xp = 540;
+  const drone = game.world.drones[1];
+  game.world.hurt(drone, 1);
+  game.step(0);
+  const seen = [game.progress.level, drone.kind, drone.respawn > 10, drone.group.visible];
+  game.squad.update(13, { peace: true });
+  return same([...seen, drone.group.visible, drone.hp], [5, 'hunter', true, false, true, 3]);
+});
+
+await check('Heimkehrer finden zurück in ihre Runde', () => {
+  fresh();
+  const hunter = foeAt('hunter', 50);
+  const { squad, world } = game;
+  hunter.group.position.y += 40;
+  hunter.mode = 'return';
+  for (let t = 0; t < 20; t += 0.05) { world.time += 0.05; squad.update(0.05, { peace: true }); }
+  return same(hunter.mode, 'patrol');
 });
 
 await check('Lebensbalken nur bei Angeschlagenen', () => {
