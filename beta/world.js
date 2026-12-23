@@ -6,6 +6,7 @@ import { buildHall } from './hall.js';
 import { buildTunnel } from './launch.js';
 import { terrainMaterial, waterMaterial } from './surfaces.js';
 import { BOUNDS, COURSE, buildCity, cityHeight, inland } from './city.js';
+import { HORIZON, Sky } from './sky.js';
 
 
 const RING_RADIUS = 7;
@@ -82,35 +83,14 @@ export class World {
   // ---------- Aufbau ----------
 
   buildSky() {
-    const horizon = 0xf2b8a0;
-    this.scene.background = new THREE.Color(horizon);
-    this.scene.fog = new THREE.Fog(horizon, 260, 1250);
-
-    const canvas = document.createElement('canvas');
-    canvas.width = 4;
-    canvas.height = 256;
-    const ctx = canvas.getContext('2d');
-    const gradient = ctx.createLinearGradient(0, 0, 0, 256);
-    gradient.addColorStop(0, '#27305e');
-    gradient.addColorStop(0.28, '#6a5b8f');
-    gradient.addColorStop(0.44, '#d98f94');
-    gradient.addColorStop(0.5, '#f2b8a0');
-    gradient.addColorStop(1, '#f2b8a0');
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, 4, 256);
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    this.sky = new THREE.Mesh(
-      new THREE.SphereGeometry(900, 24, 24),
-      new THREE.MeshBasicMaterial({ map: texture, side: THREE.BackSide, fog: false, depthWrite: false })
-    );
-    this.sky.renderOrder = -1;
-    this.scene.add(this.sky);
+    this.scene.background = new THREE.Color(HORIZON);
+    this.scene.fog = new THREE.Fog(HORIZON, 260, 1250);
+    this.sunOffset = new THREE.Vector3(80, 75, 5);
+    this.sky = new Sky(this.scene, this.sunOffset);
 
     this.fill = new THREE.HemisphereLight(0xcfd6ff, 0x5a5048, 1.5);
     this.scene.add(this.fill);
     this.sun = new THREE.DirectionalLight(0xffdfc0, 2.6);
-    this.sunOffset = new THREE.Vector3(80, 75, 5);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     const cam = this.sun.shadow.camera;
@@ -258,7 +238,7 @@ export class World {
     this.sun.intensity = on ? 0 : 2.6;
     this.fill.intensity = on ? 0.75 : 1.5;
     const { fog } = this.scene; // dunkler Dunst in der Halle
-    fog.color.setHex(on ? 0x0d1119 : 0xf2b8a0);
+    fog.color.setHex(on ? 0x0d1119 : HORIZON);
     fog.near = on ? 18 : 260;
     fog.far = on ? 150 : 1250;
     for (const mesh of this.landscape) mesh.visible = !on;
@@ -528,7 +508,7 @@ export class World {
     this.targetRing.scale.setScalar(1 + Math.sin(this.time * 4) * 0.04);
 
     // Himmel und Schattenbereich wandern mit der Figur
-    this.sky.position.set(focus.x, 0, focus.z);
+    this.sky.mesh.position.copy(focus);
     this.sun.target.position.copy(focus);
     this.sun.position.copy(focus).add(this.sunOffset);
   }

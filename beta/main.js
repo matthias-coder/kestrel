@@ -55,7 +55,7 @@ let environment;
 {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const studio = new THREE.Scene();
-  studio.add(new THREE.Mesh(new THREE.SphereGeometry(50, 24, 24), new THREE.MeshBasicMaterial({ map: world.sky.material.map, side: THREE.BackSide })));
+  studio.add(new THREE.Mesh(new THREE.SphereGeometry(50, 24, 24), world.sky.material));
   const lamp = new THREE.Mesh(new THREE.SphereGeometry(7, 16, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(14, 11, 8) }));
   lamp.position.copy(world.sunOffset).setLength(40);
   studio.add(lamp);
@@ -1474,7 +1474,7 @@ const dev = new DevTools({
 });
 // Zugriff für die Browser-Konsole, z. B. game.player.energy = 100; nur mit Freigabe oder beim Testen auf dem eigenen Rechner
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
-const access = { dev, ults, squad, skilltree, progress, applyProgress, gainXp, missions, board, sentry, terminal, dresser, rig, stands, cores, room, crew, map, lift, launch, player, deck, station, effects, sound, world, look, camera, keys, step, render: () => renderer.render(scene, camera) };
+const access = { dev, renderer, ults, squad, skilltree, progress, applyProgress, gainXp, missions, board, sentry, terminal, dresser, rig, stands, cores, room, crew, map, lift, launch, player, deck, station, effects, sound, world, look, camera, keys, step, render: draw };
 const pass = new Pass({
   send: message => room.send(message),
   changed() {
@@ -1497,6 +1497,12 @@ function openKonsole() {
   konsole.show();
 }
 
+// Wolken weiterrechnen, dann das Bild. Die ersten entstehen schon, während man noch in der Halle steht
+function draw() {
+  if (!world.underground || world.sky.ready < 2) world.sky.update(renderer, world.time);
+  renderer.render(scene, camera);
+}
+
 let mapWait = 0;
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
@@ -1512,7 +1518,7 @@ renderer.setAnimationLoop(() => {
     if ((mapWait += dt) > 0.2) { mapWait = 0; map.drawBig(); }
     return;
   }
-  renderer.render(scene, camera);
+  draw();
 });
 
 if (LOCAL) window.game = Object.assign(access, { konsole, pass });

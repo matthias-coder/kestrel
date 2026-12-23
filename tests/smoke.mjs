@@ -1625,6 +1625,23 @@ await check('Konsole mit Freigabe: Befehle wirken', async () => {
 await page.keyboard.press('Escape');
 await check('Esc schließt die Konsole', () => !game.konsole.open && document.querySelector('#konsole').hidden);
 
+// ---------- Himmel ----------
+
+await check('Himmel: Wolken und freie Stellen, im Timestop stehen sie', () => {
+  const { world: { sky }, renderer } = game;
+  sky.maps ?? sky.update(renderer, 0);
+  while (!sky.ready && sky.row < 900) sky.update(renderer, 0);
+  const pixels = new Uint8Array(1536 * 400 * 4);
+  renderer.readRenderTargetPixels(sky.maps[0].target, 0, 450, 1536, 400, pixels);
+  const cover = pixels.filter((_, i) => i % 4 === 3);
+  const share = cover.filter(a => a > 200).length / cover.length; // Anteil dichter Wolken
+  const { clock } = sky;
+  sky.update(renderer, sky.last);
+  const still = sky.clock === clock;
+  sky.update(renderer, sky.last + 500); // lange Pause: kein Nachholen
+  return same([share > 0.05 && share < 0.7 || share, still, sky.clock - clock < 0.3], [true, true, true]);
+});
+
 // ---------- Ende ----------
 
 await browser.close();

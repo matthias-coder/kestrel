@@ -189,3 +189,8 @@ Taste **T** öffnet den Baum; allein pausiert das Spiel wie bei Karte und Einsat
 - `OWNER` in `ausweis.js` ist die öffentliche Kennung des Entwicklers. Ohne gültige Kennung hat niemand Zugriff. Verliert er seine Browserdaten, muss hier die neue stehen.
 - `befehle.js`: Befehle wirken nur im eigenen Spiel. Vor dem ersten Eingriff in Level und Skills wird der Stand gesichert (`zurück`).
 - Grenzen: Registriert wird nur, wer mit dem Entwickler in einem Raum ist. Das Spiel läuft im Browser, Quelltextbastler hält das nicht auf. Ein Spieler mit mehreren Geräten erscheint mehrfach (später).
+
+## Himmel
+
+- `sky.js`: Kuppel mit Atmosphäre, Sonne (Richtung wie das Licht) und Schleierwolken; Haufenwolken als räumliches Rauschen, zeilenweise in eine Textur gerechnet, alle 14 s ein neuer Stand, dazwischen überblendet und mit dem Wind verschoben.
+- `HORIZON` ist zugleich die Farbe des Dunstes. Im Timestop stehen die Wolken, in der Halle ruht die Berechnung.
