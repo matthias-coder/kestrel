@@ -122,6 +122,8 @@ if (SHOTS) {
 
 await check('alter Stand: Gesperrtes ist weg', () => same(game.player.mods[1].abilities, ['dash', 'swarm', null]));
 
+await check('alter Stand ist auch im Speicher bereinigt', () => same(JSON.parse(localStorage.getItem('kestrel-beta-mods-v1'))[1].abilities, ['dash', 'swarm', null]));
+
 await check('Suchpulse: fünf, mit Großem Schwarm acht', () => {
   const count = (...skills) => {
     fresh(...skills);
@@ -467,6 +469,53 @@ await step('Baum und Details überlappen in keiner Fenstergröße', async () => 
   await page.setViewportSize({ width: 1000, height: 640 });
   await setup();
   return !bad.length || bad;
+});
+
+await step('Eingabetaste gedrückt halten belegt keine Taste um', async () => {
+  await setup();
+  await page.evaluate(() => { game.player.mods[0].abilities = ['dash', 'swarm', null]; game.applyProgress(); });
+  await page.keyboard.press('t');
+  await node('nova').focus();
+  for (let i = 0; i < 5; i++) await page.keyboard.down('Enter'); // ab dem zweiten Mal Wiederholung
+  await page.keyboard.up('Enter');
+  const held = await page.evaluate(() => [game.progress.has('nova'), ...game.player.suit.abilities]);
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  const pressed = await page.evaluate(() => [game.progress.has('nova'), ...game.player.suit.abilities]);
+  return JSON.stringify([held, pressed]) === '[[false,"dash","swarm",null],[true,"dash","swarm","nova"]]' || [held, pressed];
+});
+
+await check('Balken in der Werkstatt bleiben im Rahmen', () => {
+  const { station, player } = game;
+  game.skilltree.close();
+  station.show('Test', player.mods[0], [{ label: 'Ausdauer', value: 1.36, text: '9.5 s' }]);
+  const { width } = document.querySelector('#station .stats i').style;
+  station.close();
+  return same(width, '100%');
+});
+
+await check('Anzug-Terminal rechnet gekaufte Passive mit', () => {
+  const sheet = (...skills) => {
+    fresh(...skills);
+    game.player.undress();
+    press('KeyR');
+    press('KeyE');
+    const values = [...document.querySelectorAll('#terminal .sheet dd span')].map(node => node.textContent).join();
+    press('Escape');
+    return values;
+  };
+  const [before, after] = [sheet(), sheet('dash2', 'thrust')];
+  return (before && before !== after) || [before, after];
+});
+
+await check('Punkte werden nur angepriesen, wenn es etwas zu kaufen gibt', () => {
+  const hint = (...skills) => { fresh(...skills); game.step(0); return text('#treeHint'); };
+  const all = ['swarm8', 'nova', 'nova90', 'pulse', 'dash2', 'slow', 'slowfree', 'thrust', 'core', 'magnet', 'magnetfuel', 'charge'];
+  const seen = [hint(), hint(...all)];
+  press('KeyT');
+  seen.push(text('#skilltree header p'));
+  press('KeyT');
+  return same(seen, ['Skilltree (29)', 'Skilltree', '17 Punkte übrig für spätere Skills']);
 });
 
 await check('Alle zehn Einsatzarten laufen', () => {

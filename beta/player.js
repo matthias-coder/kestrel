@@ -706,6 +706,16 @@ export class Player {
     return (!only || only === form) && not !== form;
   }
 
+  // Anzugwerte samt Passiven aus dem Skilltree
+  tune(values) {
+    const tuning = { ...TUNING, ...values };
+    const { drain, recharge } = this.passives;
+    tuning.boostDrain *= drain;
+    tuning.hyperDrain *= drain;
+    tuning.recharge *= recharge;
+    return tuning;
+  }
+
   setSuit(index) {
     this.suitIndex = index;
     const suit = this.suit = { ...SUITS[index], ...this.mods[index], ...this.paint }; // paint: Sonderlackierung aus dem Keller
@@ -713,11 +723,7 @@ export class Player {
       const { hover, tuck, soles, stoop } = SUITS.find(s => s.id === 'zenit');
       Object.assign(suit, { hover, tuck, soles, stoop });
     }
-    this.tuning = { ...TUNING, ...suit.tuning, ...(suit.nano && FLIGHTS[suit.flight]) };
-    const { drain, recharge } = this.passives;
-    this.tuning.boostDrain *= drain;
-    this.tuning.hyperDrain *= drain;
-    this.tuning.recharge *= recharge;
+    this.tuning = this.tune({ ...suit.tuning, ...(suit.nano && FLIGHTS[suit.flight]) });
     this.pattern.value = suit.pattern ?? 0;
     this.nano.nanoGrain.value.set(...GROWTH[suit.growth ?? 'crystal']);
     this.armor.color.setHex(suit.armor);

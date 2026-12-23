@@ -74,7 +74,7 @@ export class Station {
       element('button', { type: 'button', textContent: 'Fertig', onclick: () => this.close() }));
     const stats = element('dl', { className: 'stats' }, ...this.stats.flatMap(({ label, value, text }) => {
       const bar = element('i');
-      bar.style.width = `${Math.round(value * 100)}%`;
+      bar.style.width = `${Math.round(Math.min(1, value) * 100)}%`;
       return [element('dt', { textContent: label }), element('dd', {}, element('div', {}, bar), element('span', { textContent: text }))];
     }));
     this.root.replaceChildren(element('h2', { textContent: this.name }), stats, tabs, body, foot);

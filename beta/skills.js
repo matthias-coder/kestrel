@@ -134,6 +134,8 @@ export class Progress {
     return this.points < skill.cost ? 'poor' : 'open';
   }
 
+  get canBuy() { return SKILLS.some(({ id }) => this.state(id) === 'open'); }
+
   buy(id) {
     if (this.state(id) !== 'open') return false;
     this.owned.add(id);

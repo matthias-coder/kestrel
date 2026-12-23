@@ -1,7 +1,7 @@
 // main.js – Renderer, Eingabe, Kamera, HUD und Spielschleife
 import * as THREE from 'three';
 import { World } from './world.js';
-import { Player, TUNING, shownSpeed } from './player.js';
+import { Player, shownSpeed } from './player.js';
 import { Effects } from './effects.js';
 import { Sound } from './audio.js';
 import { HelmetHud } from './hud.js';
@@ -123,6 +123,7 @@ const deck = new AbilityDeck(scene, { player, world, effects, sound, say: text =
 
 applyProgress();
 saveProgress(); // alte Einsätze sind damit einmalig angerechnet
+saveMods(player.mods); // sonst kämen alte Belegungen nach einem späteren Kauf zurück
 
 const lift = new Lift(world.tower, player, world, sound);
 const launch = new Launch(world.tower, world.tunnel, player, world, sound);
@@ -464,7 +465,7 @@ function openTerminal() {
   $('hud').hidden = true;
   terminal.show(stands.map(stand => {
     const suit = { ...SUITS[stand.suit], ...player.mods[stand.suit], ...stand.paint };
-    const tuning = { ...TUNING, ...SUITS[stand.suit].tuning };
+    const tuning = player.tune(SUITS[stand.suit].tuning);
     return {
       title: suit.name, name: stand.name, note: suit.note, colors: suit, stats: bars(tuning),
       abilities: suit.abilities.map(id => ABILITIES[id]?.name ?? 'leer'),
@@ -992,7 +993,7 @@ function updateHud() {
   $('time').textContent = formatTime(world.lapTime);
   $('best').textContent = bestLap === null ? '–' : formatTime(bestLap);
 
-  $('treeHint').textContent = progress.points ? `Skilltree (${progress.points})` : 'Skilltree';
+  $('treeHint').textContent = progress.canBuy ? `Skilltree (${progress.points})` : 'Skilltree';
   $('level').textContent = progress.level;
   $('xpBar').firstElementChild.style.transform = `scaleX(${progress.need ? progress.into / progress.need : 1})`;
 

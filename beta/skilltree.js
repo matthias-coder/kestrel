@@ -13,6 +13,7 @@ const points = count => `${count} ${count === 1 ? 'Punkt' : 'Punkte'}`;
 // Platz jeder Stufe im Ast: Spalte 0 bis 2, Reihe 0 bis 4
 const SPOTS = { 1: [1, 0], 2: [0, 1], 3: [1.5, 1], 7: [0, 2], 4: [1, 2], 5: [2, 2], 6: [2, 3], ult: [1, 4] };
 const [COLUMNS, ROWS] = [3, 5];
+const FREE_KEY = '.skill [data-free]'; // leere Tasten zuerst, damit ein schnelles Enter nichts verdrängt
 const ORDER = Object.keys(BRANCHES);
 const placeOf = skill => {
   const [x, y] = SPOTS[skill.step];
@@ -23,6 +24,8 @@ export class SkillTree {
   // suit() liefert { name, slots } des getragenen Anzugs
   constructor(root, { progress, suit, onBuy, onAssign, onReset, onClose }) {
     Object.assign(this, { root, progress, suit, onBuy, onAssign, onReset, onClose, open: false, chosen: SKILLS[0] });
+    // Gehaltene Eingabetaste würde sonst kaufen und gleich darauf eine Taste umbelegen
+    root.addEventListener('keydown', event => { if (event.key === 'Enter' && event.repeat) { event.preventDefault(); event.stopPropagation(); } }, true);
   }
 
   show() {
@@ -68,7 +71,7 @@ export class SkillTree {
     const { progress } = this;
     const head = element('header', {},
       element('h2', { textContent: 'Skilltree' }),
-      element('p', { textContent: progress.points ? `${points(progress.points)} zu verteilen` : 'Punkte gibt es für jeden Aufstieg' }),
+      element('p', { textContent: progress.canBuy ? `${points(progress.points)} zu verteilen` : progress.points ? `${points(progress.points)} übrig für spätere Skills` : 'Punkte gibt es für jeden Aufstieg' }),
       element('button', { type: 'button', className: 'quiet', textContent: 'Schließen', onclick: () => this.close() }));
     const tree = element('div', { className: 'tree' }, ...ORDER.map(branch => this.branch(branch)));
     const scroll = this.root.scrollTop;
@@ -104,7 +107,7 @@ export class SkillTree {
         if (event.key !== 'Enter') return;
         event.preventDefault();
         this.choose(skill); // mit Tab erreichte Knoten sind noch nicht gewählt
-        this.focus('.skill .go:enabled, .skill [data-slot]');
+        this.focus(['.skill .go:enabled', FREE_KEY, '.skill [data-slot]'].find(selector => this.root.querySelector(selector)) ?? `[data-id="${skill.id}"]`);
       },
     }, icon(skill.id), element('span', { textContent: skill.name }));
     button.dataset.id = skill.id;
@@ -133,7 +136,7 @@ export class SkillTree {
       sheet.append(element('button', { type: 'button', className: 'go', disabled: state !== 'open', textContent: text, onclick: () => {
         this.onBuy(skill.id);
         this.render();
-        this.focus(skill.ability ? '[data-slot]' : `[data-id="${skill.id}"]`);
+        this.focus(this.root.querySelector(FREE_KEY) ? FREE_KEY : `[data-id="${skill.id}"]`);
       } }));
     }
     return sheet;
@@ -148,6 +151,7 @@ export class SkillTree {
         this.focus(`[data-slot="${slot}"]`);
       } }, element('kbd', { textContent: slot + 1 }), ABILITIES[id]?.name ?? 'leer');
       button.dataset.slot = slot;
+      if (!id) button.dataset.free = '';
       button.setAttribute('aria-pressed', id === ability);
       return button;
     }));
