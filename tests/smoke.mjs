@@ -22,7 +22,7 @@ const server = createServer(async (request, response) => {
 await new Promise(done => server.listen(0, '127.0.0.1', done));
 
 const browser = await chromium.launch();
-const context = await browser.newContext({ viewport: { width: 1000, height: 640 }, deviceScaleFactor: SHOTS ? 2 : 1 });
+const context = await browser.newContext({ viewport: { width: 1000, height: 640 } });
 if (THREE_FILE) {
   const body = await readFile(THREE_FILE);
   await context.route('https://cdn.jsdelivr.net/npm/three@**', route => route.fulfill({ body, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } }));
@@ -90,19 +90,30 @@ await open();
 // ---------- Bilder: eigener Lauf ohne Prüfungen ----------
 
 if (SHOTS) {
+  const [width, height] = SIZE.split('x').map(Number);
   const shot = async (name, prepare) => {
     await page.evaluate(prepare);
-    await page.evaluate(() => drawFrames(2));
-    await page.screenshot({ timeout: 40000, path: join(SHOTS, `${name}.png`) });
+    await page.screenshot({ timeout: 40000, path: join(SHOTS, `${name}-${width}.png`) });
   };
-  {
-    const [width, height] = SIZE.split('x').map(Number);
-    await page.setViewportSize({ width, height });
-    await shot(`flug-${width}`, () => { fresh('dash2', 'core'); game.progress.xp = 4000; bind('dash', 'swarm', null); game.player.position.set(-60, 90, 60); });
-    await shot(`helm-${width}`, () => press('KeyV'));
-    await shot(`baum-${width}`, () => { press('KeyV'); fresh('swarm8', 'nova', 'nova90', 'dash2', 'core', 'magnet'); game.progress.xp = 2700; press('KeyT'); document.querySelector('#skilltree [data-id="nova"]').click(); });
-    await page.evaluate(() => game.skilltree.close());
-  }
+  await page.setViewportSize({ width, height });
+  // Zuerst der Baum ohne die Stadt dahinter, das geht schnell
+  await shot('baum', () => {
+    for (const canvas of document.querySelectorAll('body > canvas')) canvas.style.display = 'none';
+    fresh('swarm8', 'nova', 'nova90', 'dash2', 'core', 'magnet');
+    game.progress.xp = 2700;
+    press('KeyT');
+    document.querySelector('#skilltree [data-id="nova"]').click();
+  });
+  await shot('flug', () => {
+    game.skilltree.close();
+    for (const canvas of document.querySelectorAll('body > canvas')) canvas.style.display = '';
+    fresh('dash2', 'core');
+    game.progress.xp = 4000;
+    bind('dash', 'swarm', null);
+    game.player.position.set(-60, 90, 60);
+    drawFrames(1);
+  });
+  await shot('helm', () => { press('KeyV'); drawFrames(1); });
   await browser.close();
   process.exit(problems.length ? 1 : 0);
 }
@@ -435,6 +446,27 @@ await step('Zurücksetzen fragt nach', async () => {
   const second = await page.evaluate(() => [game.progress.points, game.player.suit.abilities.includes('core')]);
   await page.keyboard.press('Escape');
   return JSON.stringify([first, second]) === '[["Wirklich zurücksetzen?",27],[29,false]]' || [first, second];
+});
+
+await step('Baum und Details überlappen in keiner Fenstergröße', async () => {
+  const bad = [];
+  for (const [width, height] of [[820, 900], [1280, 720], [1920, 1080], [1000, 640]]) {
+    await page.setViewportSize({ width, height });
+    await setup();
+    const clash = await page.evaluate(() => {
+      press('KeyT');
+      const box = selector => document.querySelector(selector).getBoundingClientRect();
+      const [skill, foot] = [box('#skilltree .skill'), box('#skilltree footer')];
+      return [...document.querySelectorAll('#skilltree .node')].filter(node => {
+        const r = node.getBoundingClientRect();
+        return [skill, foot].some(o => r.left < o.right && r.right > o.left && r.top < o.bottom && r.bottom > o.top);
+      }).length;
+    });
+    if (clash) bad.push([width, clash]);
+  }
+  await page.setViewportSize({ width: 1000, height: 640 });
+  await setup();
+  return !bad.length || bad;
 });
 
 await check('Alle zehn Einsatzarten laufen', () => {

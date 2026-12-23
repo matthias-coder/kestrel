@@ -117,7 +117,7 @@
   #skilltree footer b { font-size: 20px; }
   .xp { flex: 1; min-width: 120px; height: 8px; background: rgb(255 255 255 / .16); }
   .xp i { display: block; height: 100%; background: var(--glow); transform-origin: left; }
-  @media (max-width: 900px) { #skilltree { grid-template: auto auto auto auto / minmax(0, 1fr); align-content: start; overflow: auto; padding: 16px; } .branch { grid-template-rows: auto 540px; padding-inline: 2px; } .tree { gap: 8px; } #skilltree .node { font-size: 12px; } }
+  @media (max-width: 900px) { #skilltree { grid-template: auto auto auto auto / minmax(0, 1fr); align-content: start; overflow: auto; padding: 16px; } .branch { grid-template-rows: auto 540px; padding-inline: 2px; } .tree { gap: 8px; min-height: 590px; } #skilltree .node { font-size: 12px; } }
 
   /* Einsatzzentrale */
   #board { position: fixed; inset: 0; display: grid; grid-template: auto minmax(0, 1fr) / minmax(250px, 340px) minmax(0, 760px); justify-content: center; gap: 18px 26px; padding: 34px 28px 28px; background: rgb(11 14 30 / .86); backdrop-filter: blur(10px); }
