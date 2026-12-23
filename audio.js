@@ -5,14 +5,26 @@ const VOLUME = 0.55;
 export class Sound {
   constructor() {
     this.muted = false;
+    this.volume = 0.7; // Reglerstellung 0..1
   }
+
+  // Quadratisch, weil das Ohr so gleichmäßige Schritte hört; 70 % ist die Grundlautstärke
+  get level() { return this.muted ? 0 : VOLUME * 2 * this.volume ** 2; }
+
+  setVolume(value) {
+    this.volume = Math.min(1, Math.max(0, value));
+    this.muted = false;
+    this.fade();
+  }
+
+  fade() { if (this.ctx) this.master.gain.setTargetAtTime(this.level, this.ctx.currentTime, 0.03); }
 
   // Erst nach einem Klick aufrufen, vorher erlaubt der Browser keinen Ton
   start() {
     if (this.ctx) { this.ctx.resume(); return; }
     const ctx = this.ctx = new AudioContext();
     this.master = ctx.createGain();
-    this.master.gain.value = this.muted ? 0 : VOLUME;
+    this.master.gain.value = this.level;
     const limiter = ctx.createDynamicsCompressor();
     this.master.connect(limiter).connect(ctx.destination);
 
@@ -51,7 +63,8 @@ export class Sound {
 
   toggle() {
     this.muted = !this.muted;
-    if (this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : VOLUME, this.ctx.currentTime, 0.03);
+    if (!this.muted && !this.volume) this.volume = 0.7; // sonst bliebe es beim Einschalten still
+    this.fade();
     return this.muted;
   }
 

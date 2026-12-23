@@ -588,7 +588,7 @@ addEventListener('keydown', e => {
   const slot = ['Digit1', 'Digit2'].indexOf(e.code);
   if (slot >= 0 && !e.repeat && deck.use(slot, direction)) punch = Math.max(punch, 5);
   if (e.code === 'KeyR' && !e.repeat && !e.ctrlKey && !e.metaKey) restart();
-  if (e.code === 'KeyM' && !e.repeat) toast(sound.toggle() ? 'Ton aus' : 'Ton an');
+  if (e.code === 'KeyM' && !e.repeat) { toast(sound.toggle() ? 'Ton aus' : 'Ton an'); drawVolume(); }
   if (!e.repeat) checkDoubleTap(e.code);
   keys.add(e.code);
 });
@@ -596,6 +596,49 @@ addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); firing = false; });
 
 $('startButton').addEventListener('click', start);
+
+// ---------- Lautstärke: Regler auf dem Startbild und im Spiel, dazu + und - ----------
+
+const VOLUME_STORE = 'kestrel-volume';
+const sliders = [$('volumeStart'), $('volumeGame')];
+let volumeTimer = 0;
+function drawVolume() {
+  const percent = sound.muted ? 0 : Math.round(sound.volume * 100);
+  for (const slider of sliders) {
+    slider.value = percent;
+    slider.style.setProperty('--fill', `${percent}%`);
+    slider.nextElementSibling.textContent = percent ? `${percent} %` : 'aus';
+  }
+}
+function setVolume(value) {
+  sound.setVolume(value);
+  try { localStorage.setItem(VOLUME_STORE, String(sound.volume)); } catch { /* gilt dann bis zum Neuladen */ }
+  drawVolume();
+}
+try {
+  const saved = parseFloat(localStorage.getItem(VOLUME_STORE));
+  if (saved >= 0 && saved <= 1) sound.setVolume(saved);
+} catch { /* dann eben Grundlautstärke */ }
+drawVolume();
+for (const slider of sliders) {
+  slider.addEventListener('input', () => setVolume(slider.value / 100));
+  slider.addEventListener('change', () => { sound.start(); sound.play('ring'); if (started) slider.blur(); });
+}
+$('volume').addEventListener('mousemove', e => e.stopPropagation()); // Ziehen am Regler dreht nicht die Kamera
+addEventListener('keydown', e => {
+  const step = { '+': 0.05, '=': 0.05, '-': -0.05 }[e.key];
+  if (!step || !started || e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.('input:not([type=range])')) return;
+  setVolume(Math.round((sound.muted ? 0 : sound.volume) * 20 + step * 20) / 20);
+  if (!e.repeat) sound.play('ring');
+  $('volume').classList.add('show');
+  clearTimeout(volumeTimer);
+  volumeTimer = setTimeout(() => $('volume').classList.remove('show'), 1600);
+});
+// Maus frei (Esc) und kein Menü offen: Regler anbieten
+document.addEventListener('pointerlockchange', () => {
+  const free = started && document.pointerLockElement !== canvas && !station.open && !terminal.open && !board.open && !map.open;
+  $('volume').classList.toggle('free', free);
+});
 $('minimap-frame').addEventListener('click', e => { e.currentTarget.blur(); openMap(); });
 canvas.addEventListener('mousedown', e => {
   if (!started || station.open || terminal.open || board.open || e.button !== 0) return;
