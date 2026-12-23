@@ -76,8 +76,9 @@ export class Squad {
     });
   }
 
-  // peace: niemand greift an
-  update(dt, { peace = false }) {
+  // peace: niemand greift an, frozen: Timestop
+  update(dt, { peace = false, frozen = false }) {
+    if (frozen) { this.world.drones.forEach(drone => this.drawBar(drone, DRONES[drone.kind])); return; }
     const { drones } = this.world;
     const { position } = this.player;
     let attackers = drones.filter(d => d.mode === 'attack' && d.respawn <= 0).length;
@@ -151,7 +152,7 @@ export class Squad {
     if (group.position.distanceTo(position) > FIRE_RANGE || !this.clear(group.position, position)) { drone.reload = 0.3; return; }
     drone.reload = spec.reload;
     for (let i = 0; i < spec.fan; i++) {
-      this.bolt(group.position, { ...BOLT, turn: THREE.MathUtils.randFloat(...TURN), side: (i - (spec.fan - 1) / 2) * 0.07 + (Math.random() - 0.5) * 2 * SPREAD, silent: i > 0 });
+      this.bolt(group.position, { ...BOLT, owner: drone, turn: THREE.MathUtils.randFloat(...TURN), side: (i - (spec.fan - 1) / 2) * 0.07 + (Math.random() - 0.5) * 2 * SPREAD, silent: i > 0 });
     }
   }
 

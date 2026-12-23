@@ -44,5 +44,5 @@ test('Zehn Drohnen, Art nach Level', () => {
   const count = level => { const kinds = droneKinds(level); return ['scout', 'hunter', 'breaker'].map(k => kinds.filter(x => x === k).length); };
   assert.deepEqual([1, 4, 5, 11, 12, 30].map(count), [[10, 0, 0], [10, 0, 0], [7, 3, 0], [7, 3, 0], [4, 4, 2], [4, 4, 2]]);
   assert.deepEqual(Object.values(DRONES).map(d => [d.hp, d.xp]), [[1, 10], [3, 25], [8, 60]]);
-  assert.deepEqual(DAMAGE, { missile: 2, nova: 4 });
+  assert.deepEqual(DAMAGE, { missile: 2, nova: 4, chain: 3, meteor: 5, buddy: 1, counter: 2, beam: 25 });
 });

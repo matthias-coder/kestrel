@@ -6,8 +6,21 @@ export const ABILITIES = {
   nova: { name: 'Stoßwelle', note: 'Druckwelle: trifft jeden Gegner im Umkreis mit 4 Schaden', cost: 40, cooldown: 9 },
   slow: { name: 'Zeitlupe', note: 'Verlangsamt alles für 3 Sekunden, die Rundenzeit läuft weiter', cost: 25, cooldown: 10 },
   core: { name: 'Kernladung', note: '5 Sekunden lang voller Schub ohne Verbrauch', cost: 0, cooldown: 16 },
+  chain: { name: 'Kettenblitz', note: 'Trifft den nächsten Gegner und springt auf bis zu vier weitere, je 3 Schaden', cost: 30, cooldown: 8 },
+  meteor: { name: 'Meteorschlag', note: 'Im Flug: Sturz senkrecht nach unten, der Aufschlag macht 5 Schaden im Umkreis von 35 Metern', cost: 35, cooldown: 12 },
+  phase: { name: 'Phasensprung', note: 'Teleport bis 25 Meter in Blickrichtung, auch durch Häuser', cost: 20, cooldown: 6 },
+  nanites: { name: 'Reparatur-Naniten', note: 'Stellt in 5 Sekunden 50 Integrität her', cost: 30, cooldown: 20 },
+  buddy: { name: 'Begleitdrohne', note: 'Fliegt 20 Sekunden mit und schießt jede Sekunde auf den nächsten Gegner', cost: 25, cooldown: 45 },
   magnet: { name: 'Ringmagnet', note: '8 Sekunden lang zählen Ringe schon beim Vorbeiflug', cost: 15, cooldown: 18 },
 };
+
+// Kosten keine Energie, sondern Ladung aus Treffern, Ringen und Einsätzen
+export const ULTS = {
+  unibeam: { name: 'Unibeam', note: 'Vier Sekunden Dauerstrahl aus der Brust, 150 Meter weit', time: 4 },
+  timestop: { name: 'Timestop', note: 'Fünf Sekunden steht alles still außer dir. Die Rundenzeit läuft weiter', time: 5 },
+  shield: { name: 'Nano-Schild', note: 'Acht Sekunden Kuppel um dich, an der jeder Schuss abprallt', time: 8 },
+};
+export const ULT_CHARGE = { hit: 1, kill: 8, ring: 4, mission: 40 };
 
 export const BRANCHES = { power: 'Stärke', agility: 'Beweglichkeit', support: 'Support' };
 export const XP = { ring: 5, lap: 50, mission: [0, 150, 300, 500] }; // Einsätze nach Schwierigkeit, Drohnen siehe combat.js
@@ -22,7 +35,7 @@ const ULT_NEEDS = 5;       // Skills aus dem eigenen Ast
 // Voraussetzung je Stufe: 1 → 2 → 7, 1 → 3 → 4, 3 → 5 → 6
 const NEEDS = { 2: 1, 3: 1, 4: 3, 5: 3, 6: 5, 7: 2 };
 const ability = id => ({ id, ability: id, name: ABILITIES[id].name, note: ABILITIES[id].note });
-const soon = true; // kommt in einer späteren Etappe
+const ult = id => ({ id, ult: id, name: ULTS[id].name, note: ULTS[id].note });
 
 // Stufen 1 bis 7, danach die Ult
 const TREE = {
@@ -31,30 +44,30 @@ const TREE = {
     { id: 'swarm8', name: 'Großer Schwarm', note: 'Suchpulse: acht statt fünf Pulse' },
     ability('nova'),
     { id: 'nova90', name: 'Weite Welle', note: 'Stoßwelle: 90 statt 60 Meter Umkreis' },
-    { id: 'chain', name: 'Kettenblitz', note: 'Springt von Drohne zu Drohne', soon },
-    { id: 'meteor', name: 'Meteorschlag', note: 'Sturzflug mit Druckwelle am Boden', soon },
+    ability('chain'),
+    ability('meteor'),
     { id: 'pulse', name: 'Schwere Pulse', note: 'Deine Pulse machen doppelten Schaden. Das spürst du bei Gegnern, die mehr als einen Treffer aushalten', passive: { shotDamage: 2 } },
-    { id: 'unibeam', name: 'Unibeam', note: 'Vier Sekunden Dauerstrahl aus der Brust', soon },
+    ult('unibeam'),
   ],
   agility: [
     { ...ability('dash'), free: true },
     { id: 'dash2', name: 'Doppelschub', note: 'Sprungschub: zwei Ladungen statt einer' },
     ability('slow'),
     { id: 'slowfree', name: 'Eigene Zeit', note: 'Zeitlupe: du selbst bleibst normal schnell' },
-    { id: 'phase', name: 'Phasensprung', note: 'Kurzer Teleport in Blickrichtung', soon },
-    { id: 'counter', name: 'Konterrolle', note: 'Deine Rolle wirft Schüsse zurück', soon },
+    ability('phase'),
+    { id: 'counter', name: 'Konterrolle', note: 'Deine Rolle wirft Schüsse mit 2 Schaden auf den Schützen zurück' },
     { id: 'thrust', name: 'Sparsames Triebwerk', note: 'Schub und Überschall kosten 30 % weniger Energie', passive: { drain: 0.7 } },
-    { id: 'timestop', name: 'Timestop', note: 'Fünf Sekunden steht alles still außer dir', soon },
+    ult('timestop'),
   ],
   support: [
     ability('core'),
     { id: 'corefix', name: 'Notreparatur', note: 'Kernladung: stellt auch 40 Integrität her' },
     ability('magnet'),
     { id: 'magnetfuel', name: 'Ringenergie', note: 'Jeder Ring gibt dir 25 Energie' },
-    { id: 'nanites', name: 'Reparatur-Naniten', note: 'Repariert dich und Freunde in der Nähe', soon },
-    { id: 'buddy', name: 'Begleitdrohne', note: 'Fliegt mit und schießt auf Gegner', soon },
+    ability('nanites'),
+    ability('buddy'),
     { id: 'charge', name: 'Schnelllader', note: 'Energie lädt 40 % schneller', passive: { recharge: 1.4 } },
-    { id: 'shield', name: 'Nano-Schild', note: 'Kuppel, die dich und Freunde schützt', soon },
+    ult('shield'),
   ],
 };
 
@@ -110,6 +123,8 @@ export class Progress {
 
   get abilities() { return [...this.owned].map(id => BY_ID.get(id).ability).filter(Boolean); }
 
+  get ults() { return Object.keys(ULTS).filter(id => this.owned.has(id)); }
+
   get passives() {
     const all = { shotDamage: 1, drain: 1, recharge: 1 };
     for (const id of this.owned) Object.assign(all, BY_ID.get(id).passive);
@@ -118,21 +133,18 @@ export class Progress {
 
   has(id) { return this.owned.has(id); }
 
-  // Fehlt die Voraussetzung noch im Spiel, zählt deren eigene
   missing(skill) {
     if (skill.step === 'ult') {
       const have = [...this.owned].filter(id => BY_ID.get(id).branch === skill.branch).length;
       return have < ULT_NEEDS ? `${ULT_NEEDS} Skills aus dem Ast ${BRANCHES[skill.branch]}` : null;
     }
-    let need = BY_ID.get(skill.needs);
-    while (need?.soon) need = BY_ID.get(need.needs);
+    const need = BY_ID.get(skill.needs);
     return need && !this.has(need.id) ? need.name : null;
   }
 
   state(id) {
     const skill = BY_ID.get(id);
     if (this.has(id)) return 'owned';
-    if (skill.soon) return 'soon';
     if (this.missing(skill)) return 'locked';
     return this.points < skill.cost ? 'poor' : 'open';
   }
@@ -168,6 +180,9 @@ export function cleanSlots(list, abilities) {
   });
   return slots.some(Boolean) ? slots : [...DEFAULT_SLOTS];
 }
+
+// Gewählte Ult, sonst die erste freigeschaltete
+export const cleanUlt = (id, ults) => (ults.includes(id) ? id : ults[0] ?? null);
 
 // Legt die Fähigkeit auf eine Taste; liegt sie schon auf einer anderen, tauschen beide
 export function placeSlot(slots, slot, id) {

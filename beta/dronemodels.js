@@ -173,10 +173,12 @@ const PLANS = {
   },
 };
 
+PLANS.buddy = { ...PLANS.scout, colors: [0x3f5a55, 0x4fc79a], color: '#6dffb8' };
+
 const kits = {};
 function kit(kind) {
   const plan = PLANS[kind];
-  const { color } = DRONES[kind];
+  const color = plan.color ?? DRONES[kind].color;
   const steel = new THREE.MeshStandardMaterial({ color: 0x20232e, roughness: 0.6, metalness: 0.3, side: THREE.DoubleSide });
   const light = new THREE.MeshBasicMaterial({ color });
   const [body, plate] = plan.colors.map((base, i) => skin(base, color, 77 + i * 31));

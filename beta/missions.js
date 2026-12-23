@@ -1,4 +1,5 @@
 // missions.js – Einsätze in der Stadt: Angebote auswürfeln, laufenden Einsatz steuern
+import { DAMAGE } from './combat.js';
 import { buildDrone } from './dronemodels.js';
 import * as THREE from 'three';
 import { DISTRICTS, GROUND, PARK, inland, shoreAt } from './city.js';
@@ -271,7 +272,7 @@ export const TYPES = {
               c.shot = c.chief ? 1.6 : rand(2, 4);
               c.body.group.rotation.y = facing(p, position);
               c.body.aim();
-              for (const side of c.chief ? [-0.08, 0, 0.08] : [0]) kit.bolt(vec(p.x, p.y + (c.chief ? 1.8 : 1.35), p.z), { side, silent: side > 0 });
+              for (const side of c.chief ? [-0.08, 0, 0.08] : [0]) kit.bolt(vec(p.x, p.y + (c.chief ? 1.8 : 1.35), p.z), { side, silent: side > 0, owner: c });
             }
           }
           if (count() > 0) return;
@@ -716,13 +717,13 @@ export const TYPES = {
             g.at.set(p.x + Math.cos(a) * 15, p.y + Math.sin(t * 1.3 + g.turn) * 5, p.z + Math.sin(a) * 15);
             g.body.position.copy(g.at);
             g.body.lookAt(kit.player.position);
-            if (near && (g.reload -= dt) < 0) { g.reload = 2.5; kit.bolt(g.at, { speed: 80, lead: 0.9, reach: 1.5 }); }
+            if (near && (g.reload -= dt) < 0) { g.reload = 2.5; kit.bolt(g.at, { owner: g, speed: 80, lead: 0.9, reach: 1.5 }); }
           }
           m.task = !near ? 'Zur Spindel fliegen' : foe.shield ? `Schild: noch ${alive.length} Begleiter` : 'Mit Pulsen zerstören';
           m.progress = 1 - foe.hp / HP;
           if (near && (reload -= dt) < 0) {
             reload = foe.hp < HP / 2 ? 1.1 : 1.8;
-            for (const s of foe.hp < HP / 3 ? [-2, -1, 0, 1, 2] : [-1, 0, 1]) kit.bolt(p.clone().add(vec(0, -0.5, 0)), { speed: 70, side: s * 0.08, lead: 0.9, reach: 1.5, silent: s !== 0 });
+            for (const s of foe.hp < HP / 3 ? [-2, -1, 0, 1, 2] : [-1, 0, 1]) kit.bolt(p.clone().add(vec(0, -0.5, 0)), { speed: 70, side: s * 0.08, lead: 0.9, reach: 1.5, silent: s !== 0, owner: foe });
           }
         },
         late() { if (foe.hp <= 0) kit.win(); },
@@ -734,11 +735,14 @@ export const TYPES = {
 
 // ---------- Verwaltung ----------
 
+export const SHIELD_RADIUS = 20; // Nano-Schild
+const COUNTER_REACH = 2.4;
+const RETURN_SPEED = 130;
 const RETURN = 40; // Sekunden, bis eine Art Einsatz wieder angeboten wird
 
 export class Missions {
-  constructor(scene, { world, player, effects, sound, say, shake, onWin, safe, onHit }) {
-    Object.assign(this, { scene, world, player, effects, sound, say, shake, onWin, safe, onHit });
+  constructor(scene, { world, player, effects, sound, say, shake, onWin, safe, onHit, shielded, counter }) {
+    Object.assign(this, { scene, world, player, effects, sound, say, shake, onWin, safe, onHit, shielded, counter });
     this.places = new Places(world);
     this.active = null;
     this.leaving = [];   // erledigte Einsätze winken noch kurz
@@ -758,7 +762,8 @@ export class Missions {
     this.root.add(this.beam, this.disc);
 
     const ball = new THREE.SphereGeometry(0.22, 10, 8);
-    const hot = new THREE.MeshBasicMaterial({ color: 0xffa040 });
+    const hot = this.hot = new THREE.MeshBasicMaterial({ color: 0xffa040 });
+    this.returned = new THREE.MeshBasicMaterial({ color: 0x9ff5ff }); // von der Konterrolle zurückgeworfen
     this.bolts = Array.from({ length: 60 }, () => {
       const mesh = new THREE.Mesh(ball, hot);
       mesh.visible = false;
@@ -910,7 +915,7 @@ export class Missions {
 
   // lead: 0 zielt auf die jetzige Stelle, 1 dorthin, wo die Figur beim Einschlag ist. reach = Trefferabstand,
   // turn = so stark zieht der Schuss nach, im Bogenmaß pro Sekunde
-  bolt(from, { speed = 45, side = 0, lead = 0.5, reach = 1.1, turn = 0, silent = false } = {}) {
+  bolt(from, { speed = 45, side = 0, lead = 0.5, reach = 1.1, turn = 0, silent = false, owner = null } = {}) {
     const b = this.bolts.find(o => o.life <= 0);
     if (!b) return;
     const { position, velocity } = this.player;
@@ -921,18 +926,23 @@ export class Missions {
     b.velocity.copy(goal).sub(from).setLength(speed).applyAxisAngle(THREE.Object3D.DEFAULT_UP, side);
     b.reach = reach;
     b.turn = turn;
+    b.owner = owner;
+    b.back = b.lost = false;
+    b.mesh.material = this.hot;
     b.life = 5;
     b.mesh.visible = true;
     if (!silent) this.sound.playAt('shot', clamp(1 - position.distanceTo(from) / 140, 0.15, 0.8));
   }
 
   updateBolts(dt) {
+    if (!dt) return; // im Timestop hängen sie harmlos in der Luft
     const { player } = this;
     const safe = this.safe();
     const body = vec(player.position.x, player.position.y + 1.1, player.position.z);
     for (const b of this.bolts) {
       if (b.life <= 0) continue;
       b.life -= dt;
+      if (b.back) { this.returnBolt(b, dt); continue; }
       if (b.turn) {
         const way = body.clone().sub(b.mesh.position);
         const angle = way.angleTo(b.velocity);
@@ -942,7 +952,20 @@ export class Missions {
       const steps = Math.ceil(b.velocity.length() * dt / 0.6) || 1;
       for (let i = 0; i < steps && b.life > 0; i++) {
         b.mesh.position.addScaledVector(b.velocity, dt / steps);
-        if (b.mesh.position.distanceTo(body) < b.reach && !player.roll && !safe) {
+        const distance = b.mesh.position.distanceTo(body);
+        if (distance < SHIELD_RADIUS && this.shielded()) {
+          this.effects.clamp(b.mesh.position);
+          b.life = 0;
+          continue;
+        }
+        if (distance < COUNTER_REACH && player.roll && this.counter()) {
+          b.back = true;
+          b.life = 3;
+          b.mesh.material = this.returned;
+          this.sound.play('lock');
+          break;
+        }
+        if (distance < b.reach && !player.roll && !safe) {
           player.takeHit();
           this.onHit();
           this.sound.play('impact', 1);
@@ -956,6 +979,25 @@ export class Missions {
       }
       b.mesh.visible = b.life > 0;
     }
+  }
+
+  // Zurück zum Schützen; gibt es ihn nicht mehr, fliegt der Schuss einfach davon
+  returnBolt(b, dt) {
+    const { position } = b.mesh;
+    const goal = b.owner?.respawn <= 0 ? b.owner.group.position : null;
+    if (goal) b.velocity.copy(goal).sub(position);
+    else if (!b.lost) b.velocity.negate();
+    b.lost = !goal;
+    const step = RETURN_SPEED * dt;
+    if (goal && b.velocity.length() < step + b.owner.radius) {
+      this.world.hurt(b.owner, DAMAGE.counter);
+      this.effects.clamp(position);
+      b.life = 0;
+    } else {
+      position.addScaledVector(b.velocity.setLength(RETURN_SPEED), dt);
+      if (this.world.solid(position)) b.life = 0;
+    }
+    b.mesh.visible = b.life > 0;
   }
 
   // Was E gerade auslöst: { label, use } oder null

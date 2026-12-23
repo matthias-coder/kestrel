@@ -1,5 +1,6 @@
 // world.js – Gelände, Himmel, Kollision, Ringkurs und Drohnen; die Stadt selbst steht in city.js
 import * as THREE from 'three';
+import { ULT_CHARGE } from './skills.js';
 import { TOWER, VAULT, buildTower } from './tower.js';
 import { buildHall } from './hall.js';
 import { buildTunnel } from './launch.js';
@@ -59,6 +60,7 @@ export class World {
     this.boxes = []; // gedrehte Quader mit Kollision
     this.rings = [];
     this.drones = []; // Aussehen und Verhalten siehe squad.js
+    this.scored = 0;  // Ladung für die Ult aus Treffern, main.js holt sie ab
     this.fallen = []; // Arten der gerade zerstörten Drohnen, main.js zählt sie
     this.foes = []; // treffbare Ziele des laufenden Einsatzes, siehe missions.js
     this.sparks = [];
@@ -394,7 +396,7 @@ export class World {
   hitTest(point, reach = 0, velocity = null, power = 1, damage = 1) {
     for (const foe of this.foes) {
       if (foe.hp > 0 && foe.group.position.distanceTo(point) < foe.radius + reach * 0.4) {
-        foe.strike(damage);
+        this.hurt(foe, damage);
         return 'target';
       }
     }
@@ -499,8 +501,16 @@ export class World {
 
   // Schaden an Drohne oder Einsatzgegner. Rückgabe: true, wenn eine Drohne zerstört ist
   hurt(drone, damage) {
-    if (drone.strike) { drone.strike(damage); return false; }
-    if (drone.respawn > 0 || (drone.hp -= damage) > 0) return false;
+    if (drone.respawn > 0) return false;
+    if (drone.strike) {
+      const before = drone.hp;
+      drone.strike(damage);
+      if (drone.hp < before) this.scored += drone.hp > 0 ? ULT_CHARGE.hit : ULT_CHARGE.kill;
+      return false;
+    }
+    drone.hp -= damage;
+    this.scored += drone.hp > 0 ? ULT_CHARGE.hit : ULT_CHARGE.kill;
+    if (drone.hp > 0) return false;
     this.fallen.push(drone.kind);
     drone.respawn = DRONE_RESPAWN;
     drone.group.visible = false;

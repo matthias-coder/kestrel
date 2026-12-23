@@ -2,7 +2,7 @@
 
 import { Color } from 'three';
 import { SUITS } from './suits.js';
-import { ABILITIES, DEFAULT_SLOTS, SLOTS } from './skills.js';
+import { ABILITIES, ULTS, DEFAULT_SLOTS, SLOTS } from './skills.js';
 
 const STORE = 'kestrel-beta-mods-v1';
 
@@ -83,7 +83,7 @@ export const FINISHES = {
 
 export function defaultMods(index) {
   const { id, armor, trim, glow, nano } = SUITS[index];
-  return { armor, trim, glow, visor: glow, finish: 'metal', helm: id, plates: id, abilities: [...DEFAULT_SLOTS], ...(nano && NANO_DEFAULT) };
+  return { armor, trim, glow, visor: glow, finish: 'metal', helm: id, plates: id, abilities: [...DEFAULT_SLOTS], ult: null, ...(nano && NANO_DEFAULT) };
 }
 
 // Gespeichertes nur übernehmen, wenn es die Auswahl noch gibt
@@ -100,6 +100,7 @@ export function loadMods() {
     if (SUITS[i].nano) for (const key of Object.keys(NANO_OPTIONS)) if (allows(NANO_OPTIONS, key, entry[key])) mods[key] = entry[key];
     const picked = entry.abilities;
     // Ob sie freigeschaltet sind, prüft main.js; ältere Spielstände haben nur zwei Tasten
+    if (Object.hasOwn(ULTS, entry.ult)) mods.ult = entry.ult;
     if (Array.isArray(picked)) mods.abilities = Array.from({ length: SLOTS }, (_, k) => (Object.hasOwn(ABILITIES, picked[k]) ? picked[k] : null));
     return mods;
   });

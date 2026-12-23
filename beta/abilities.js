@@ -1,6 +1,8 @@
 // abilities.js – wählbare Fähigkeiten, je drei pro Anzug auf den Tasten 1 bis 3
 import * as THREE from 'three';
+import { BOUNDS } from './city.js';
 import { DAMAGE } from './combat.js';
+import { Arcs, Buddy } from './gadgets.js';
 import { ABILITIES } from './skills.js';
 
 export { ABILITIES };
@@ -12,6 +14,15 @@ const SWARM_RANGE = 240;
 const SWARM_COUNT = 5;
 const SWARM_BIG = 8;
 const DASH_SPEED = 150;
+const CHAIN_RANGE = 120;
+const CHAIN_JUMP = 60;
+const CHAIN_COUNT = 5;
+const METEOR_SPEED = 130;
+const METEOR_RADIUS = 35;
+const PHASE_RANGE = 25;
+const NANITE_TIME = 5;
+const NANITE_REPAIR = 50;
+const BUDDY_TIME = 20;
 const CORE_REPAIR = 40; // Integrität, mit dem Skill Notreparatur
 
 export class AbilityDeck {
@@ -25,12 +36,16 @@ export class AbilityDeck {
       return { mesh, velocity: new THREE.Vector3(), target: null, life: 0 };
     });
     this.steer = new THREE.Vector3();
+    this.arcs = new Arcs(scene);
+    this.buddyDrone = new Buddy(scene, { player, world, sound, arcs: this.arcs });
     this.reset();
   }
 
   reset() {
     this.cooldowns = {};
-    this.active = { slow: 0, core: 0, magnet: 0 };
+    this.active = { slow: 0, core: 0, magnet: 0, nanites: 0, buddy: 0, meteor: 0 };
+    this.arcs.clear();
+    this.buddyDrone.update(0, false);
     this.world.ringReach = 1;
     for (const m of this.missiles) { m.life = 0; m.mesh.visible = false; }
   }
@@ -106,14 +121,8 @@ export class AbilityDeck {
   }
 
   nova() {
-    const center = this.player.position;
-    const radius = this.progress.has('nova90') ? NOVA_WIDE : NOVA_RADIUS;
-    this.effects.nova(center, radius, this.player.suit.glow);
+    this.blast(this.progress.has('nova90') ? NOVA_WIDE : NOVA_RADIUS, DAMAGE.nova);
     this.sound.play('launch');
-    if (!this.world.underground) this.world.city.traffic.blast(center, radius * 0.6, 15, 2);
-    for (const drone of this.world.targets) {
-      if (drone.respawn <= 0 && drone.group.position.distanceTo(center) < radius) this.world.hurt(drone, DAMAGE.nova);
-    }
     return true;
   }
 
@@ -126,10 +135,106 @@ export class AbilityDeck {
   }
   magnet() { this.active.magnet = 8; this.sound.play('visor'); return true; }
 
+  // Vom nächsten Gegner weiter zum jeweils nächsten, keiner zweimal
+  chain() {
+    let from = this.player.position.clone();
+    from.y += 1.2;
+    const left = new Set(this.world.targets.filter(t => t.respawn <= 0));
+    let hits = 0;
+    for (let range = CHAIN_RANGE; hits < CHAIN_COUNT; range = CHAIN_JUMP) {
+      let best = null;
+      let least = range;
+      for (const target of left) {
+        const distance = target.group.position.distanceTo(from);
+        if (distance < least) { least = distance; best = target; }
+      }
+      if (!best) break;
+      left.delete(best);
+      const to = best.group.position.clone();
+      this.arcs.add(from, to, 0x9fe8ff);
+      this.effects.clamp(to);
+      this.world.hurt(best, DAMAGE.chain);
+      from = to;
+      hits++;
+    }
+    if (!hits) { this.say('Kein Ziel in Reichweite'); return false; }
+    this.sound.play('swarm');
+    return true;
+  }
+
+  meteor() {
+    if (!this.player.flying) { this.say('Meteorschlag geht nur im Flug'); return false; }
+    this.player.stopHyper();
+    this.active.meteor = 6; // spätestens dann ist jeder Boden erreicht
+    this.sound.play('rocket');
+    return true;
+  }
+
+  // Sturz halten, bis die Figur aufschlägt
+  fall() {
+    const { player, world } = this;
+    if (!this.active.meteor) return;
+    if (!player.suited || player.carried || world.underground) { this.active.meteor = 0; return; }
+    if (player.flying && player.altitude > 0.8) { player.velocity.set(0, -METEOR_SPEED, 0); return; }
+    this.active.meteor = 0;
+    player.velocity.set(0, 0, 0);
+    this.blast(METEOR_RADIUS, DAMAGE.meteor);
+    this.effects.hero(player.position, 1, player.suit.glow, world);
+    this.sound.play('hero');
+  }
+
+  // Druckwelle um die Figur
+  blast(radius, damage) {
+    const { player, world } = this;
+    const center = player.position;
+    this.effects.nova(center, radius, player.suit.glow);
+    if (!world.underground) world.city.traffic.blast(center, radius * 0.6, 15, 2);
+    for (const target of world.targets) if (target.respawn <= 0 && target.group.position.distanceTo(center) < radius) world.hurt(target, damage);
+  }
+
+  phase(direction) {
+    const { player, world } = this;
+    if (world.underground) { this.say('Phasensprung geht nur draußen'); return false; }
+    const goal = new THREE.Vector3();
+    for (let distance = PHASE_RANGE; distance >= 3; distance -= 0.5) {
+      goal.copy(player.position).addScaledVector(direction, distance);
+      if (!this.free(goal)) continue;
+      this.effects.nova(player.position, 4, player.suit.glow);
+      const from = player.position.clone().setY(player.position.y + 1);
+      player.position.copy(goal);
+      this.arcs.add(from, goal.clone().setY(goal.y + 1), player.suit.glow, { jag: 0, width: 0.5 });
+      this.effects.nova(goal, 4, player.suit.glow);
+      this.sound.play('visor');
+      return true;
+    }
+    this.say('Hier ist kein Platz für den Phasensprung');
+    return false;
+  }
+
+  // Passt die ganze Figur an diese Stelle?
+  free({ x, y, z }) {
+    const { world, steer } = this;
+    if (Math.abs(x) > BOUNDS.x - 1 || Math.abs(z) > BOUNDS.z - 1 || y > world.ceiling || world.inVault(x, y, z)) return false;
+    if (world.isWater(x, z) && y < 1.6) return false;
+    for (const [dx, dz] of [[0, 0], [0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8]]) for (const up of [0.05, 1, 2]) if (world.blocked(steer.set(x + dx, y + up, z + dz))) return false;
+    return true;
+  }
+
+  nanites() { this.active.nanites = NANITE_TIME; this.sound.play('nano'); return true; }
+  buddy() { this.active.buddy = BUDDY_TIME; this.sound.play('servo'); return true; }
+
   // real = echte Zeit, dt = eventuell verlangsamte Spielzeit
   update(real, dt) {
     for (const id in this.cooldowns) this.cooldowns[id] = Math.max(0, this.cooldowns[id] - real);
+    const repair = Math.min(real, this.active.nanites);
     for (const id in this.active) this.active[id] = Math.max(0, this.active[id] - real);
+    this.arcs.update(real);
+    this.buddyDrone.update(dt, this.active.buddy > 0 && this.player.suited && !this.world.underground);
+    if (repair) {
+      this.player.vigor.heal(repair / NANITE_TIME * NANITE_REPAIR);
+      this.effects.spark(this.steer.copy(this.player.position).setY(this.player.position.y + Math.random() * 1.9));
+    }
+    this.fall();
     if (this.active.core > 0) {
       this.player.energy = 100;
       this.player.exhausted = false;

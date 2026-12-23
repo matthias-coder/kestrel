@@ -81,9 +81,9 @@ Konterrolle ist keine Taste: Eine Rolle lässt Schüsse nicht mehr nur durch, so
 
 ### Ults
 
-Pro Anzug ist eine freigeschaltete Ult belegt, Taste **X**. Sie kostet keine Energie, sondern lädt sich von 0 auf 100 **(E)**: Treffer 2, Abschuss 8, Ring 4, Einsatz 40. Treffer durch die Ult selbst laden nicht.
+Alle drei Ults lassen sich freischalten, keine sperrt eine andere. Pro Anzug liegt eine davon auf Taste **X**, gewechselt wird im Skilltree (keine eigene Wechseltaste, Wunsch von Matthias). Die Ladung bleibt beim Wechsel erhalten. Sie kostet keine Energie, sondern lädt sich von 0 auf 100 **(E)**: Treffer 1, Abschuss 8, Ring 4, Einsatz 40. Treffer durch die Ult selbst laden nicht.
 
-- **Unibeam:** 4 s Dauerstrahl aus der Brust in Blickrichtung, 150 m weit, 10 Schaden pro Sekunde an allem, was er berührt. Häuser halten ihn auf. Drehen geht dabei langsamer.
+- **Unibeam:** 4 s Dauerstrahl aus der Brust in Blickrichtung, 150 m weit, 25 Schaden pro Sekunde an allem, was er berührt. Häuser halten ihn auf. Drehen geht dabei langsamer.
 - **Timestop:** 5 s stehen Drohnen, Verkehr, Einsatz und dessen Uhr still. Du bewegst dich normal, deine Schüsse treffen. Rundenzeit läuft weiter. Freunde im Raum fliegen normal weiter.
 - **Nano-Schild:** Kuppel mit 20 m Radius für 8 s, folgt dir. Schüsse prallen ab. Freunde darin sind ebenfalls geschützt.
 

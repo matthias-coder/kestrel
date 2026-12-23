@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ABILITIES, MAX_LEVEL, Progress, SKILLS, cleanSlots, placeSlot, xpForLevel } from '../beta/skills.js';
+import { ABILITIES, MAX_LEVEL, Progress, SKILLS, ULTS, cleanSlots, cleanUlt, placeSlot, xpForLevel } from '../beta/skills.js';
 
 const at = (level, owned = []) => new Progress({ xp: xpForLevel(level), owned });
 
@@ -19,7 +19,7 @@ test('Levelkurve', () => {
 test('Baum: 24 Knoten, 28 Punkte, Fähigkeiten vorhanden', () => {
   assert.equal(SKILLS.length, 24);
   assert.equal(SKILLS.filter(s => !s.free).reduce((sum, s) => sum + s.cost, 0), 28);
-  for (const s of SKILLS) if (s.ability && !s.soon) assert.ok(ABILITIES[s.ability], s.id);
+  for (const s of SKILLS) assert.ok(s.ability ? ABILITIES[s.ability] : s.ult ? ULTS[s.ult] : s.note, s.id);
 });
 
 test('Start: zwei Fähigkeiten gratis, kein Punkt', () => {
@@ -39,8 +39,8 @@ test('Kaufen prüft Punkte, Voraussetzung und Verfügbarkeit', () => {
   assert.equal(p.points, 1);
   assert.equal(p.buy('nova90'), true);
   assert.equal(p.points, 0);
-  assert.equal(at(30).state('chain'), 'soon');
-  assert.equal(at(30).buy('unibeam'), false);
+  assert.equal(at(30).state('chain'), 'locked');
+  assert.equal(at(30).buy('unibeam'), false); // braucht fünf Skills aus dem Ast
 });
 
 test('Zurücksetzen gibt alles außer den Gratis-Skills zurück', () => {
@@ -105,4 +105,19 @@ test('Alter Stand mit Schnelllader bekommt die Notreparatur davor', () => {
   assert.deepEqual(old(3, ['core', 'charge']), [true, false, 0]); // kein Punkt übrig: Tausch eins zu eins
   const p = at(9, ['core', 'corefix', 'charge']);
   assert.equal(Progress.parse(p.serialize(), 0).has('charge'), true);
+});
+
+test('Alle drei Ults sind zusammen kaufbar, ein Punkt bleibt', () => {
+  const p = at(30);
+  for (let i = 0; i < 3; i++) for (const { id } of SKILLS) p.buy(id);
+  assert.equal(p.owned.size, 24);
+  assert.deepEqual(p.ults, ['unibeam', 'timestop', 'shield']);
+  assert.equal(p.points, 1);
+  assert.deepEqual(Progress.parse(p.serialize(), 0).ults, p.ults);
+});
+
+test('Gewählte Ult', () => {
+  assert.equal(cleanUlt('shield', ['timestop', 'shield']), 'shield');
+  assert.equal(cleanUlt('unibeam', ['timestop', 'shield']), 'timestop');
+  assert.equal(cleanUlt(undefined, []), null);
 });

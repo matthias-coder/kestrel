@@ -6,13 +6,14 @@ import { Effects } from './effects.js';
 import { Sound } from './audio.js';
 import { DRONES, WEAK, droneKinds } from './combat.js';
 import { Squad } from './squad.js';
+import { Ults } from './ults.js';
 import { HelmetHud } from './hud.js';
 import { SuitHud } from './suithud.js';
 import { SpeedLines } from './rush.js';
 import { SUITS } from './suits.js';
 import { ABILITIES, AbilityDeck } from './abilities.js';
 import { defaultMods, saveMods } from './mods.js';
-import { Progress, SLOTS, XP, cleanSlots, placeSlot } from './skills.js';
+import { Progress, SLOTS, XP, cleanSlots, placeSlot, ULTS, ULT_CHARGE, cleanUlt } from './skills.js';
 import { Station } from './station.js';
 import { Terminal } from './terminal.js';
 import { Dresser } from './rig.js';
@@ -66,6 +67,7 @@ let environment;
 const SKILL_STORE = 'kestrel-beta-skills-v1';
 const RING_ENERGY = 25; // mit dem Skill Ringenergie
 const progress = loadProgress();
+let ults = null; // entsteht erst mit den Einsätzen
 
 function loadProgress() {
   let saved = null;
@@ -83,10 +85,14 @@ function saveProgress() {
 
 // Nach jeder Änderung am Baum: Tasten, Anzugwerte und laufende Wirkungen anpassen
 function applyProgress() {
-  for (const mods of player.mods) mods.abilities = cleanSlots(mods.abilities, progress.abilities);
+  for (const mods of player.mods) {
+    mods.abilities = cleanSlots(mods.abilities, progress.abilities);
+    mods.ult = cleanUlt(mods.ult, progress.ults);
+  }
   player.passives = progress.passives;
   player.setSuit(player.suitIndex);
   deck.sync();
+  ults?.sync();
 }
 
 function gainXp(amount) {
@@ -137,7 +143,8 @@ const map = new CityMap($('minimap'), $('map'), { world, player, onClose: () => 
 
 // ---------- Einsätze in der Stadt ----------
 
-const missions = new Missions(scene, { world, player, effects, sound, say: text => toast(text), shake: amount => { shake = Math.max(shake, amount); }, onWin: offer => gainXp(XP.mission[offer.level]), safe: () => sheltered() || menuOpen(), onHit: () => { hurt = 1; } });
+const missions = new Missions(scene, { world, player, effects, sound, say: text => toast(text), shake: amount => { shake = Math.max(shake, amount); }, onWin: offer => { gainXp(XP.mission[offer.level]); ults.gain(ULT_CHARGE.mission); }, safe: () => sheltered() || menuOpen(), onHit: () => { hurt = 1; }, shielded: () => ults.shielded, counter: () => progress.has('counter') });
+ults = new Ults(scene, { player, world, effects, sound, say: text => toast(text), progress, sheltered, changed: () => saveMods(player.mods) });
 const squad = new Squad(world, { player, bolt: (...shot) => missions.bolt(...shot) });
 squad.setLevel(progress.level);
 
@@ -177,7 +184,8 @@ function openBoard() {
 
 const skilltree = new SkillTree($('skilltree'), {
   progress,
-  suit: () => ({ name: player.suit.name, slots: player.mods[player.suitIndex].abilities }),
+  suit: () => ({ name: player.suit.name, slots: player.mods[player.suitIndex].abilities, ult: ults.chosen }),
+  onUlt: id => { ults.pick(id); sound.play('clamp'); },
   onBuy(id) {
     if (!progress.buy(id)) return;
     saveProgress();
@@ -344,8 +352,11 @@ function start() {
 }
 
 // Manche Umgebungen verweigern die Maussperre; dann dreht Ziehen die Kamera
+const cursorMenu = () => station.open || terminal.open || board.open || map.open || skilltree.open;
+
 async function lockPointer() {
   try { await canvas.requestPointerLock(); } catch { /* Ziehen funktioniert weiterhin */ }
+  if (cursorMenu()) document.exitPointerLock?.(); // inzwischen ist wieder ein Menü offen
 }
 
 function restart() {
@@ -360,6 +371,8 @@ function restart() {
   effects.reset();
   missions.reset();
   squad.reset();
+  ults.stop(); // die Ladung bleibt
+  world.scored = 0;
   world.fallen.length = 0;
   shake = punch = hurt = 0;
   cameraLag.set(0, 0, 0);
@@ -699,6 +712,7 @@ addEventListener('keydown', e => {
   }
   const slot = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
   if (slot >= 0 && !e.repeat && deck.use(slot, direction)) punch = Math.max(punch, 5);
+  if (e.code === 'KeyX' && !e.repeat && !e.ctrlKey && !e.metaKey && ults.use()) { punch = Math.max(punch, 12); shake = Math.max(shake, 0.6); }
   if (e.code === 'KeyR' && !e.repeat && !e.ctrlKey && !e.metaKey) restart();
   if (e.code === 'KeyM' && !e.repeat) { toast(sound.toggle() ? 'Ton aus' : 'Ton an'); drawVolume(); }
   if (!e.repeat) checkDoubleTap(e.code);
@@ -748,7 +762,7 @@ addEventListener('keydown', e => {
 });
 // Maus frei (Esc) und kein Menü offen: Regler anbieten
 document.addEventListener('pointerlockchange', () => {
-  const free = started && document.pointerLockElement !== canvas && !station.open && !terminal.open && !board.open && !map.open && !skilltree.open;
+  const free = started && document.pointerLockElement !== canvas && !cursorMenu();
   $('volume').classList.toggle('free', free);
 });
 $('minimap-frame').addEventListener('click', e => { e.currentTarget.blur(); openMap(); });
@@ -769,8 +783,9 @@ addEventListener('mousemove', e => {
     if (e.target === canvas) player.heading += e.movementX * 0.01;
     return;
   }
-  look.yaw -= e.movementX * 0.0024;
-  look.pitch = clamp(look.pitch - e.movementY * 0.0024, -1.3, 1.3);
+  const turn = ults.active === 'unibeam' ? 0.001 : 0.0024; // der Strahl ist träge
+  look.yaw -= e.movementX * turn;
+  look.pitch = clamp(look.pitch - e.movementY * turn, -1.3, 1.3);
 });
 
 const axis = (plus, minus) => Number(plus.some(k => keys.has(k))) - Number(minus.some(k => keys.has(k)));
@@ -866,6 +881,8 @@ function placeHelmetCamera() {
   camera.lookAt(pivot.copy(camera.position).add(direction));
 }
 
+let beamView = 0; // 0 = hinter der Figur, 1 = über der Schulter
+
 function updateCamera(dt) {
   direction.set(
     -Math.sin(look.yaw) * Math.cos(look.pitch), Math.sin(look.pitch), -Math.cos(look.yaw) * Math.cos(look.pitch)
@@ -876,6 +893,12 @@ function updateCamera(dt) {
   cameraLag.lerp(offset, 1 - Math.exp(-5 * dt));
   pivot.copy(player.position).add(cameraLag);
   pivot.y += 2.5; // Figur sitzt unter dem Fadenkreuz
+  // Beim Unibeam über die rechte Schulter, sonst verdeckt die Figur ihren eigenen Strahl
+  beamView = damp(beamView, ults.active === 'unibeam' ? 1 : 0, 6, dt);
+  probe.copy(pivot);
+  probe.x += Math.cos(look.yaw) * 3 * beamView;
+  probe.z -= Math.sin(look.yaw) * 3 * beamView;
+  if (!world.solid(probe)) pivot.copy(probe);
   camera.position.copy(pivot).addScaledVector(direction, -freeDistance(cameraDistance));
   camera.position.y = Math.max(camera.position.y, world.floorAt(camera.position.x, camera.position.z, camera.position.y) + 0.5);
   camera.lookAt(pivot.addScaledVector(direction, 60));
@@ -931,7 +954,7 @@ function lockAngle(drone) {
   return drone.respawn > 0 || probe.length() > (drone.range ?? LOCK_RANGE) ? Infinity : probe.angleTo(direction);
 }
 
-function updateLock(dt) {
+function updateLock(dt, frozen) {
   if (lock.drone && lockAngle(lock.drone) > 0.3) lock.drone = null;
   if (!lock.drone) {
     const best = world.targets.reduce((a, b) => (lockAngle(a) <= lockAngle(b) ? a : b));
@@ -941,7 +964,8 @@ function updateLock(dt) {
     lock.last.copy(best.group.position);
   }
   const position = lock.drone.group.position;
-  if (dt > 0) lock.velocity.copy(position).sub(lock.last).divideScalar(dt);
+  if (frozen) lock.velocity.set(0, 0, 0);
+  else if (dt > 0) lock.velocity.copy(position).sub(lock.last).divideScalar(dt);
   lock.last.copy(position);
   const before = lock.amount;
   lock.amount = Math.min(1, lock.amount + dt / LOCK_TIME);
@@ -1009,6 +1033,19 @@ function toast(text) {
   toastUntil = performance.now() + 2200;
 }
 
+function drawUlt() {
+  const { chosen, charge, ready, active, left } = ults;
+  const box = $('ult');
+  box.hidden = !chosen;
+  document.body.classList.toggle('timestop', ults.frozen);
+  if (!chosen) return;
+  box.style.setProperty('--full', active ? left / ULTS[active].time : charge / 100);
+  box.classList.toggle('ready', ready);
+  box.classList.toggle('active', !!active);
+  box.querySelector('b').textContent = active ? Math.ceil(left) : ready ? 'X' : `${Math.floor(charge)} %`;
+  box.querySelector('span').textContent = ULTS[chosen].name;
+}
+
 const marker = new THREE.Vector3();
 function updateHud() {
   const pos = player.position;
@@ -1040,6 +1077,7 @@ function updateHud() {
     box.classList.toggle('ready', ready === 1);
     box.classList.toggle('active', active);
   }
+  drawUlt();
   if (near) $('promptText').textContent = isWorn(near) ? (player.suited ? 'Nano-Anzug gestalten' : 'Nano-Anzug anlegen') : 'Nano-Kern nehmen';
   const { action } = missions;
   if (action && !near && !pad) {
@@ -1200,16 +1238,19 @@ function handleEvents() {
 }
 
 function step(real) {
-  const dt = real * deck.timeScale; // Zeitlupe
-  const own = deck.ownPace ? real : dt; // Zeit für Figur und Kamera
+  const { frozen } = ults; // Timestop
+  const pace = frozen ? 0 : deck.timeScale;
+  const dt = real * pace; // Zeit der Welt
+  const own = frozen || deck.ownPace ? real : dt; // Zeit für Figur und Kamera
+  const others = frozen ? real : dt; // Freunde und Abläufe am Anzug bleiben im Timestop nicht hängen
   if (station.open) look.yaw = player.heading;
   if (terminal.open && !calm.matches) rig.spin.angle += real * 0.35;
   if (world.underground) rig.update(real, performance.now() / 1000, dresser.atRig && player.suitUp?.groups ? player.suitUp : null, dresser.active && dresser.atRig);
   if (started) {
-    dresser.update(dt);
-    sentry.update(dt);
-    lift.update(dt);
-    const exit = launch.update(dt);
+    dresser.update(others);
+    sentry.update(others);
+    lift.update(others);
+    const exit = launch.update(others);
     if (launch.active) {
       look.yaw = TOWER.yaw;
       look.pitch = 0;
@@ -1224,7 +1265,11 @@ function step(real) {
       lift.reset(); // Fahrkorb wartet wieder oben auf dem Deck
     }
     player.update(own, readInput(), look);
-    deck.update(real, dt);
+    deck.update(real, others);
+    // Der Strahl zieht zum erfassten Ziel, sonst zum Fadenkreuz
+    if (lock.drone && lock.amount === 1) aimPoint.copy(lock.last);
+    else aimPoint.copy(camera.position).addScaledVector(direction, 150);
+    ults.update(real, aimPoint);
     const fallen = world.fallen.splice(0);
     missions.update(dt);
     sentry.collide();
@@ -1240,7 +1285,9 @@ function step(real) {
       gainXp(fallen.reduce((sum, kind) => sum + DRONES[kind].xp, 0));
     }
     const event = world.checkRing(player.position);
-    if (event) { sound.play('ring'); gainXp(XP[event.type]); }
+    if (event) { sound.play('ring'); gainXp(XP[event.type]); ults.gain(ULT_CHARGE.ring); }
+    ults.gain(world.scored);
+    world.scored = 0;
     if (event && progress.has('magnetfuel')) player.energy = Math.min(100, player.energy + RING_ENERGY);
     if (event?.type === 'ring') toast(`Ring ${world.nextRing} von ${world.rings.length}`);
     if (event?.type === 'lap') {
@@ -1254,7 +1301,7 @@ function step(real) {
     look.yaw = player.heading + Math.PI + 0.45 + Math.sin(performance.now() / 4000) * 0.25;
     player.update(dt, { forward: 0, right: 0, up: 0, boost: false }, look);
   }
-  squad.update(dt, { peace: !started || sheltered() || onDeck() || menuOpen() });
+  squad.update(dt, { peace: !started || sheltered() || onDeck() || menuOpen(), frozen });
   world.update(dt, player.position, started && !player.flying && !player.carried);
   const { x, y, z } = player.position;
   world.setUnderground(world.inVault(x, y, z) || (lift.active && y < TOWER.deck - 5) || (launch.active && !launch.high));
@@ -1271,15 +1318,15 @@ function step(real) {
   camera.updateMatrixWorld();
   if (terminal.open) placeTags();
   if (started) {
-    if (player.suited && !player.suitUp && !dresser.active && !lift.active && !launch.active && !station.open && !world.underground && player.heroTime <= 0.9) updateLock(dt);
+    if (player.suited && !player.suitUp && !dresser.active && !lift.active && !launch.active && !station.open && !world.underground && player.heroTime <= 0.9) updateLock(own, frozen);
     else lock.drone = null;
     const speed = player.flying && !calm.matches ? player.speed : 0;
-    rush.update(dt, THREE.MathUtils.smoothstep(speed, 42, 105) * 0.55 + THREE.MathUtils.smoothstep(speed, 105, 200) * 0.45);
+    rush.update(own, THREE.MathUtils.smoothstep(speed, 42, 105) * 0.55 + THREE.MathUtils.smoothstep(speed, 105, 200) * 0.45);
     if (!lift.active && !launch.active && !dresser.active && !sentry.busy && (firing || keys.has('KeyF'))) {
       aimPoint.copy(camera.position).addScaledVector(direction, 130);
       if (lock.drone && lock.amount === 1) {
         // Erfasstes Ziel: auf den Punkt zielen, an dem die Drohne beim Einschlag ist
-        const flight = lock.last.distanceTo(camera.position) / player.tuning.shotSpeed * (deck.ownPace ? deck.timeScale : 1);
+        const flight = lock.last.distanceTo(camera.position) / player.tuning.shotSpeed * (own === dt ? 1 : pace);
         aimPoint.copy(lock.last).addScaledVector(lock.velocity, flight);
       }
       const shot = player.shoot(aimPoint);
@@ -1292,9 +1339,9 @@ function step(real) {
   }
   handleEvents();
   if (started) crew.sendState(real, readInput(), look);
-  crew.update(dt);
+  crew.update(others);
   if (!world.underground) effects.smoulder(dt, world.city.traffic.loose);
-  effects.update(dt, player, world, camera, canvas.height);
+  effects.update(others, player, world, camera, canvas.height);
   sound.update(started ? player.power : 0, started ? player.speed : 0);
 }
 
@@ -1324,4 +1371,4 @@ renderer.setAnimationLoop(() => {
 });
 
 // Zugriff für die Browser-Konsole, z. B. game.player.energy = 100
-window.game = { squad, skilltree, progress, applyProgress, gainXp, missions, board, sentry, terminal, dresser, rig, stands, cores, room, crew, map, lift, launch, player, deck, station, effects, sound, world, look, camera, keys, step, render: () => renderer.render(scene, camera) };
+window.game = { ults, squad, skilltree, progress, applyProgress, gainXp, missions, board, sentry, terminal, dresser, rig, stands, cores, room, crew, map, lift, launch, player, deck, station, effects, sound, world, look, camera, keys, step, render: () => renderer.render(scene, camera) };

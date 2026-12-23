@@ -1,5 +1,5 @@
 // skilltree.js – Der Skilltree: Skills ansehen, freischalten und auf die Tasten legen
-import { ABILITIES, BRANCHES, SKILLS } from './skills.js';
+import { ABILITIES, BRANCHES, SKILLS, ULTS } from './skills.js';
 import { icon } from './icons.js';
 
 const element = (tag, props = {}, ...children) => {
@@ -7,7 +7,7 @@ const element = (tag, props = {}, ...children) => {
   node.append(...children);
   return node;
 };
-const STATES = { owned: 'freigeschaltet', open: 'freischaltbar', poor: 'zu wenig Punkte', locked: 'gesperrt', soon: 'kommt bald' };
+const STATES = { owned: 'freigeschaltet', open: 'freischaltbar', poor: 'zu wenig Punkte', locked: 'gesperrt' };
 const points = count => `${count} ${count === 1 ? 'Punkt' : 'Punkte'}`;
 
 // Platz jeder Stufe im Ast: Spalte 0 bis 2, Reihe 0 bis 4
@@ -21,9 +21,9 @@ const placeOf = skill => {
 };
 
 export class SkillTree {
-  // suit() liefert { name, slots } des getragenen Anzugs
-  constructor(root, { progress, suit, onBuy, onAssign, onReset, onClose }) {
-    Object.assign(this, { root, progress, suit, onBuy, onAssign, onReset, onClose, open: false, chosen: SKILLS[0] });
+  // suit() liefert { name, slots, ult } des getragenen Anzugs
+  constructor(root, { progress, suit, onBuy, onAssign, onUlt, onReset, onClose }) {
+    Object.assign(this, { root, progress, suit, onBuy, onAssign, onUlt, onReset, onClose, open: false, chosen: SKILLS[0] });
     // Gehaltene Eingabetaste würde sonst kaufen und gleich darauf eine Taste umbelegen
     root.addEventListener('keydown', event => { if (event.key === 'Enter' && event.repeat) { event.preventDefault(); event.stopPropagation(); } }, true);
   }
@@ -71,7 +71,7 @@ export class SkillTree {
     const { progress } = this;
     const head = element('header', {},
       element('h2', { textContent: 'Skilltree' }),
-      element('p', { textContent: progress.canBuy ? `${points(progress.points)} zu verteilen` : progress.points ? `${points(progress.points)} übrig für spätere Skills` : 'Punkte gibt es für jeden Aufstieg' }),
+      element('p', { textContent: progress.canBuy ? `${points(progress.points)} zu verteilen` : progress.points ? `${points(progress.points)} übrig` : 'Punkte gibt es für jeden Aufstieg' }),
       element('button', { type: 'button', className: 'quiet', textContent: 'Schließen', onclick: () => this.close() }));
     const tree = element('div', { className: 'tree' }, ...ORDER.map(branch => this.branch(branch)));
     const scroll = this.root.scrollTop;
@@ -125,13 +125,13 @@ export class SkillTree {
     const sheet = element('article', { className: 'skill' }, icon(skill.id), element('h3', { textContent: skill.name }), element('p', { textContent: skill.note }));
     sheet.dataset.branch = skill.branch;
     if (data) sheet.append(element('p', { className: 'facts', textContent: `Energie ${data.cost}, Pause ${data.cooldown} s` }));
-    if (state === 'owned') sheet.append(data ? this.keys(skill.ability) : element('p', { className: 'facts', textContent: 'Aktiv, wirkt ohne Taste' }));
+    if (skill.ult) sheet.append(element('p', { className: 'facts', textContent: `Dauer ${ULTS[skill.ult].time} s. Lädt durch Treffer, Ringe und Einsätze` }));
+    if (state === 'owned') sheet.append(data ? this.keys(skill.ability) : skill.ult ? this.ultKey(skill.ult) : element('p', { className: 'facts', textContent: 'Aktiv, wirkt ohne Taste' }));
     else {
       const text = {
         open: `Freischalten für ${points(skill.cost)}`,
         poor: `Dir ${skill.cost - progress.points === 1 ? 'fehlt' : 'fehlen'} ${points(skill.cost - progress.points)}`,
         locked: `Braucht zuerst: ${progress.missing(skill)}`,
-        soon: 'Kommt bald',
       }[state];
       sheet.append(element('button', { type: 'button', className: 'go', disabled: state !== 'open', textContent: text, onclick: () => {
         this.onBuy(skill.id);
@@ -157,6 +157,19 @@ export class SkillTree {
     }));
     group.setAttribute('aria-label', 'Auf Taste legen');
     return element('div', {}, element('p', { className: 'facts', textContent: `Auf eine Taste legen (Anzug ${name})` }), group);
+  }
+
+  // Alle freigeschalteten Ults teilen sich Taste X
+  ultKey(ult) {
+    const { name, ult: chosen } = this.suit();
+    const button = element('button', { type: 'button', onclick: () => {
+      this.onUlt(ult);
+      this.render();
+      this.focus('[data-slot="ult"]');
+    } }, element('kbd', { textContent: 'X' }), chosen === ult ? 'Liegt auf der Taste' : 'Auf die Taste legen');
+    button.dataset.slot = 'ult';
+    button.setAttribute('aria-pressed', chosen === ult);
+    return element('div', {}, element('p', { className: 'facts', textContent: `Anzug ${name}. Jede freigeschaltete Ult kannst du hier jederzeit auf X legen` }), element('div', { className: 'keys' }, button));
   }
 
   foot() {

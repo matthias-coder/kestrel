@@ -86,6 +86,10 @@ async function open() {
 
 await context.addInitScript(() => {
   // Ohne Grafikkarte dauert jedes Bild lange: Bilder gibt es nur auf Bestellung mit drawFrames(n)
+  // Echte Mausbindung kommt verzögert und verschluckt Klicks; hier entscheidet die Prüfung, wann sie kommt
+  window.lockCalls = { wait: null, freed: 0 };
+  Element.prototype.requestPointerLock = () => lockCalls.wait ?? Promise.resolve();
+  Document.prototype.exitPointerLock = () => { lockCalls.freed++; };
   const waiting = [];
   window.requestAnimationFrame = callback => waiting.push(callback);
   window.drawFrames = count => { for (let i = 0; i < count; i++) for (const callback of waiting.splice(0)) callback(performance.now()); };
@@ -146,6 +150,35 @@ if (SHOTS) {
     drawFrames(2);
     missions.cancel();
   });
+  await shot('ults', () => {
+    const { progress, applyProgress, skilltree } = game;
+    for (const canvas of document.querySelectorAll('body > canvas')) canvas.style.display = 'none';
+    fresh('swarm8', 'nova', 'chain', 'meteor', 'unibeam', 'dash2', 'slow', 'slowfree', 'phase', 'counter', 'timestop', 'core', 'corefix', 'magnet', 'nanites', 'buddy', 'shield');
+    press('KeyT');
+    document.querySelector('#skilltree [data-id="timestop"]').click();
+  });
+  for (const id of ['unibeam', 'timestop', 'shield']) await page.evaluate(id => {
+    const { ults, player, look, skilltree, squad, world } = game;
+    skilltree.close();
+    for (const canvas of document.querySelectorAll('body > canvas')) canvas.style.display = '';
+    ults.stop();
+    player.position.set(-60, 90, 60);
+    look.yaw = look.pitch = 0;
+    ults.pick(id);
+    ults.charge = 100;
+    const drone = world.drones[0];
+    squad.dress(drone, 'breaker');
+    drone.home.set(-60, 92, 5);
+    drone.phase = Math.PI / 2 - world.time * 0.35;
+    if (id === 'shield') { bind('buddy', 'chain', 'meteor'); player.energy = 100; game.deck.use(0, ahead(player)); player.energy = 100; }
+    game.step(0.05); // Kamera nachziehen, dann zünden
+    game.step(0.05);
+    if (id === 'unibeam') { squad.dress(drone, 'scout'); for (let i = 0; i < 25; i++) game.step(0.05); drone.hp = 500; }
+    ults.use();
+    for (let i = 0; i < 16; i++) game.step(0.05);
+    drawFrames(1);
+  }, id).then(() => page.screenshot({ timeout: 40000, path: join(SHOTS, `${id}-${width}.png`) }));
+  await page.evaluate(() => game.ults.stop());
   await shot('helm', () => { press('KeyV'); drawFrames(1); });
   await browser.close();
   process.exit(problems.length ? 1 : 0);
@@ -771,7 +804,7 @@ await step('24 Knoten mit Name und Zustand', async () => {
   await setup('nova');
   await page.keyboard.press('t');
   const labels = await page.locator(`${TREE} [data-id]`).evaluateAll(list => list.map(n => n.getAttribute('aria-label')));
-  const wanted = ['Suchpulse, freigeschaltet', 'Weite Welle, freischaltbar', 'Schwere Pulse, gesperrt', 'Kettenblitz, kommt bald'];
+  const wanted = ['Suchpulse, freigeschaltet', 'Weite Welle, freischaltbar', 'Schwere Pulse, gesperrt', 'Kettenblitz, freischaltbar', 'Unibeam, gesperrt'];
   return (labels.length === 24 && wanted.every(label => labels.includes(label))) || labels;
 });
 
@@ -784,6 +817,28 @@ await step('Kaufen per Klick und per Tastatur', async () => {
   await page.keyboard.press('Enter');
   await page.keyboard.press('Enter');
   return page.evaluate(() => same([game.progress.points, JSON.parse(localStorage.getItem(SAVE)).owned.sort()], [27, ['dash', 'nova', 'nova90', 'swarm']]));
+});
+
+await check('Menü schnell zu und wieder auf: späte Mausbindung wird gelöst', async () => {
+  const { skilltree, board } = game;
+  const late = async reopen => {
+    let grant;
+    skilltree.close();
+    await new Promise(done => setTimeout(done));
+    fresh();
+    press('KeyT');
+    lockCalls.wait = new Promise(done => { grant = done; });
+    press('KeyT');
+    if (reopen) press(reopen);
+    lockCalls.freed = 0;
+    grant();
+    await new Promise(done => setTimeout(done));
+    lockCalls.wait = null;
+    skilltree.close();
+    board.close();
+    return lockCalls.freed;
+  };
+  return same([await late('KeyT'), await late('KeyJ'), await late()], [1, 1, 0]);
 });
 
 await step('Pfeiltasten springen zum Nachbarn', async () => {
@@ -807,7 +862,7 @@ await step('Nicht Kaufbares nennt den Grund', async () => {
     await node(id).click();
     seen.push([await page.locator(`${TREE} .go`).isDisabled(), await page.locator(`${TREE} .go`).textContent()]);
   }
-  return JSON.stringify(seen) === JSON.stringify([[true, 'Dir fehlt 1 Punkt'], [true, 'Braucht zuerst: Stoßwelle'], [true, 'Kommt bald'], [true, 'Kommt bald']]) || seen;
+  return JSON.stringify(seen) === JSON.stringify([[true, 'Dir fehlt 1 Punkt'], [true, 'Braucht zuerst: Stoßwelle'], [true, 'Braucht zuerst: Stoßwelle'], [true, 'Braucht zuerst: 5 Skills aus dem Ast Stärke']]) || seen;
 });
 
 await step('Belegen im Baum hält über das Neuladen', async () => {
@@ -894,12 +949,12 @@ await check('Anzug-Terminal rechnet gekaufte Passive mit', () => {
 
 await check('Punkte werden nur angepriesen, wenn es etwas zu kaufen gibt', () => {
   const hint = (...skills) => { fresh(...skills); game.step(0); return text('#treeHint'); };
-  const all = ['swarm8', 'nova', 'nova90', 'pulse', 'dash2', 'slow', 'slowfree', 'thrust', 'core', 'corefix', 'magnet', 'magnetfuel', 'charge'];
+  const all = ['swarm8', 'nova', 'nova90', 'chain', 'meteor', 'pulse', 'unibeam', 'dash2', 'slow', 'slowfree', 'phase', 'counter', 'thrust', 'timestop', 'core', 'corefix', 'magnet', 'magnetfuel', 'nanites', 'buddy', 'charge', 'shield'];
   const seen = [hint(), hint(...all)];
   press('KeyT');
   seen.push(text('#skilltree header p'));
   press('KeyT');
-  return same(seen, ['Skilltree (29)', 'Skilltree', '16 Punkte übrig für spätere Skills']);
+  return same(seen, ['Skilltree (29)', 'Skilltree', '1 Punkt übrig']);
 });
 
 await page.evaluate(() => {
@@ -978,6 +1033,283 @@ await check('Alle zehn Einsatzarten laufen', () => {
     if (missions.active) missions.cancel();
   }
   return types.size === 10 || [...types];
+});
+
+// ---------- Etappe 3: neue Fähigkeiten und Ults ----------
+
+await page.evaluate(() => {
+  window.POWER = ['swarm8', 'nova', 'chain', 'meteor'];
+  window.AGILITY = ['dash2', 'slow', 'slowfree', 'phase', 'counter'];
+  window.SUPPORT = ['core', 'corefix', 'magnet', 'nanites', 'buddy'];
+  // Drohnen als ruhige Ziele in einer Reihe, der Rest weit weg
+  window.line = (count, gap, hp = 50) => game.world.drones.map((d, i) => {
+    d.respawn = 0;
+    d.hp = hp;
+    d.group.position.copy(game.player.position);
+    if (i < count) d.group.position.z -= gap * (i + 1); else d.group.position.y += 5000;
+    return d;
+  });
+  window.charge = () => { game.ults.charge = 100; };
+});
+
+await check('Alle Ults lassen sich zusammen freischalten und im Baum wechseln', () => {
+  fresh(...POWER, 'unibeam', ...AGILITY, 'timestop', ...SUPPORT, 'shield');
+  const { ults, skilltree } = game;
+  const got = [game.progress.ults.length, ults.chosen];
+  ults.charge = 70;
+  press('KeyT');
+  for (const id of ['timestop', 'shield', 'unibeam', 'timestop']) {
+    document.querySelector(`#skilltree [data-id="${id}"]`).click();
+    document.querySelector('#skilltree [data-slot="ult"]').click();
+    got.push(ults.chosen);
+  }
+  skilltree.close();
+  press('KeyZ');
+  press('KeyY');
+  got.push(ults.chosen, ults.charge, JSON.parse(localStorage.getItem('kestrel-beta-mods-v1'))[game.player.suitIndex].ult);
+  return same(got, [3, 'unibeam', 'timestop', 'shield', 'unibeam', 'timestop', 'timestop', 70, 'timestop']);
+});
+
+await check('Kettenblitz trifft fünf, jeden einmal, und springt nicht zu weit', () => {
+  fresh(...POWER);
+  bind('chain');
+  const { deck, player } = game;
+  const hp = () => game.world.drones.map(d => 50 - d.hp).filter(Boolean);
+  line(7, 40);
+  deck.use(0, ahead(player));
+  const near = hp();
+  deck.reset();
+  line(3, 70);
+  deck.use(0, ahead(player));
+  return same([near, hp(), Math.round(player.energy)], [[3, 3, 3, 3, 3], [3], 40]);
+});
+
+await check('Meteorschlag: Einschlag am Boden, auf Wasser und auf Dächern', () => {
+  const got = [];
+  const { deck, player, world } = game;
+  for (const [x, z] of [[0, 0], [30, 20], [-200, 150], [world.spawn.x ?? 0, 5], [0, 900]]) {
+    fresh(...POWER);
+    bind('meteor');
+    player.position.set(x, 250, z);
+    player.update(0.02, { forward: 0, right: 0, up: 0, boost: false }, game.look);
+    if (!deck.use(0, ahead(player))) return 'zündet nicht';
+    let hit = 0;
+    const { drones } = world;
+    for (const d of drones) { d.respawn = 0; d.hp = 50; d.group.position.y = 5000; }
+    for (let t = 0; t < 5 && deck.active.meteor; t += 0.02) {
+      player.update(0.02, { forward: 0, right: 0, up: 0, boost: false }, game.look);
+      drones[0].group.position.copy(player.position).x += 30;
+      drones[1].group.position.copy(player.position).x += 40;
+      deck.update(0.02, 0.02);
+    }
+    hit = [50 - drones[0].hp, 50 - drones[1].hp, deck.active.meteor, player.velocity.length() < 1, player.position.y > -1, player.vigor.value];
+    got.push(hit);
+  }
+  return same(got, got.map(() => [5, 0, 0, true, true, 100]));
+});
+
+await check('Phasensprung landet immer im Freien', () => {
+  fresh(...AGILITY);
+  bind('phase');
+  const { deck, player, world } = game;
+  const way = ahead(player);
+  let jumps = 0;
+  for (let i = 0; i < 600; i++) {
+    const angle = i * 2.4;
+    player.position.set(Math.cos(angle) * i * 0.9, 2 + (i * 7) % 120, Math.sin(angle) * i * 0.9);
+    if (!deck.free(player.position)) continue;
+    const from = player.position.clone();
+    way.set(Math.sin(i), Math.sin(i * 1.7) * 0.8, Math.cos(i)).normalize();
+    deck.cooldowns = {};
+    player.energy = 100;
+    if (!deck.use(0, way)) continue;
+    jumps++;
+    if (!deck.free(player.position) || from.distanceTo(player.position) > 25.1) return [i, player.position.toArray()];
+  }
+  return jumps > 200 || jumps;
+});
+
+await check('Naniten: 50 Integrität in fünf Sekunden', () => {
+  fresh(...SUPPORT);
+  bind('nanites');
+  const { deck, player } = game;
+  player.vigor.value = 20;
+  deck.use(0, ahead(player));
+  for (let i = 0; i < 70; i++) deck.update(0.1, 0.1);
+  return Math.abs(player.vigor.value - 70) < 0.01 || player.vigor.value;
+});
+
+await check('Begleitdrohne: 20 Sekunden, ein Schuss pro Sekunde, verschwindet beim Zurücksetzen', () => {
+  fresh(...SUPPORT);
+  bind('buddy');
+  const { deck, player, progress, applyProgress } = game;
+  const [target] = line(1, 40);
+  deck.use(0, ahead(player));
+  for (let i = 0; i < 250; i++) deck.update(0.1, 0.1);
+  const shots = 50 - target.hp;
+  deck.reset();
+  player.energy = 100;
+  deck.use(0, ahead(player));
+  deck.update(0.1, 0.1);
+  const seen = deck.buddyDrone.group.visible;
+  progress.reset();
+  applyProgress();
+  deck.update(0.1, 0.1);
+  return (shots >= 18 && shots <= 21 && seen && !deck.buddyDrone.group.visible) || [shots, seen];
+});
+
+await check('Konterrolle: Schuss fliegt zurück, auch ohne Schützen kein Fehler', () => {
+  const run = (skills, gone) => {
+    fresh(...skills);
+    const { missions, player } = game;
+    const [owner] = line(1, 30);
+    missions.bolt(owner.group.position.clone(), { speed: 80, lead: 0, owner });
+    player.roll = 5;
+    for (let i = 0; i < 200; i++) {
+      if (gone && missions.bolts.some(b => b.back)) owner.respawn = 9;
+      missions.updateBolts(0.02);
+    }
+    const left = missions.bolts.filter(b => b.life > 0).length;
+    player.roll = 0;
+    return [50 - owner.hp, left, player.vigor.value];
+  };
+  return same([run(AGILITY), run(AGILITY.slice(0, 4)), run(AGILITY, true)].map(r => [r[0], r[2]]), [[2, 100], [0, 100], [0, 100]]);
+});
+
+await check('Ladung: Treffer, Abschuss, Ring und Einsatz, nicht während der Ult', () => {
+  fresh(...POWER, 'unibeam');
+  const { ults, world, squad } = game;
+  ults.charge = 0;
+  world.scored = 0;
+  const [drone] = line(1, 40);
+  squad.dress(drone, 'hunter');
+  drone.respawn = 0;
+  world.hurt(drone, 1);
+  world.hurt(drone, 99);
+  world.hurt(drone, 99);
+  ults.gain(world.scored);
+  const hits = ults.charge;
+  world.scored = 0;
+  ults.gain(500);
+  const full = ults.charge;
+  ults.use();
+  ults.gain(50);
+  const during = ults.charge;
+  ults.stop();
+  fresh();
+  ults.charge = 0;
+  ults.gain(50);
+  return same([hits, full, during, ults.charge], [9, 100, 0, 0]);
+});
+
+await check('Ult: nur geladen, nur draußen, nur im Anzug', () => {
+  fresh(...POWER, 'unibeam');
+  const { ults, player, world } = game;
+  const got = [];
+  ults.charge = 99;
+  got.push(ults.use());
+  charge();
+  world.setUnderground(true);
+  got.push(ults.use());
+  world.setUnderground(false);
+  got.push(ults.use(), ults.use(), ults.charge);
+  ults.stop();
+  return same(got, [false, false, true, false, 0]);
+});
+
+await check('Unibeam: 25 Schaden pro Sekunde in der Linie, endet nach vier Sekunden', () => {
+  fresh(...POWER, 'unibeam');
+  const { ults, player } = game;
+  const [a, b, c] = line(3, 45, 500);
+  c.group.position.x += 30;
+  charge();
+  ults.use();
+  const aim = player.position.clone();
+  aim.z -= 150;
+  aim.y += 1.1;
+  for (let i = 0; i < 100 && ults.active; i++) ults.update(0.05, aim);
+  const [x, y] = [500 - a.hp, 500 - b.hp];
+  return (x > 90 && x <= 101 && y > 90 && y <= 101 && c.hp === 500 && !ults.beam.visible) || [x, y, 500 - c.hp, ults.active];
+});
+
+await check('Unibeam im Spiel: zieht zum erfassten Ziel, Kamera weicht aus und kehrt zurück', () => {
+  fresh(...POWER, 'unibeam');
+  const { ults, player, look, step, squad, world, camera } = game;
+  look.yaw = look.pitch = 0;
+  player.position.y = 300; // unter der Flugdecke
+  const [drone] = line(1, 40);
+  squad.dress(drone, 'scout'); // greift nicht an, bleibt also im Bild
+  drone.mode = 'patrol';
+  const homes = world.drones.map(d => d.home.clone());
+  for (const d of world.drones) d.home.y += 5000;
+  drone.home.set(player.position.x + 6, player.position.y + 3, player.position.z - 40);
+  drone.phase = Math.PI / 2 - world.time * 0.35;
+  for (let i = 0; i < 40; i++) step(0.05); // Ziel erfassen
+  drone.hp = 500;
+  charge();
+  const used = ults.use();
+  for (let i = 0; i < 20; i++) step(0.05);
+  const shifted = camera.position.x - player.position.x;
+  const damage = 500 - drone.hp;
+  ults.stop();
+  world.drones.forEach((d, i) => d.home.copy(homes[i]));
+  for (let i = 0; i < 60; i++) step(0.05);
+  return (used && damage > 15 && shifted > 2 && Math.abs(camera.position.x - player.position.x) < 0.5) || [used, damage, shifted];
+});
+
+await check('Nano-Schild hält jeden Schuss auf, danach nicht mehr', () => {
+  fresh(...SUPPORT, 'shield');
+  const { ults, player, missions } = game;
+  const [owner] = line(1, 60);
+  const fire = () => { for (let i = 0; i < 10; i++) missions.bolt(owner.group.position.clone(), { speed: 80, lead: 0, reach: 1.7, owner }); for (let i = 0; i < 60; i++) missions.updateBolts(0.02); };
+  charge();
+  ults.use();
+  ults.update(0.05, player.position);
+  const dome = ults.dome.visible;
+  fire();
+  const inside = player.vigor.value;
+  for (let i = 0; i < 90; i++) ults.update(0.1, player.position);
+  fire();
+  return (dome && inside === 100 && !ults.active && !ults.dome.visible && player.vigor.value < 100) || [dome, inside, ults.active, player.vigor.value];
+});
+
+await check('Timestop: Welt steht, Figur fliegt, Rundenzeit läuft, Schüsse harmlos', () => {
+  fresh(...AGILITY, 'timestop');
+  const { ults, player, missions, world, step, keys, squad } = game;
+  squad.setLevel(15);
+  missions.refill();
+  missions.accept(missions.offers.find(o => o.type === 'boss'));
+  step(0.05);
+  world.lapRunning = true;
+  world.lapTime = 0;
+  charge();
+  if (!ults.use()) return 'zündet nicht';
+  const drones = () => JSON.stringify([...world.drones, ...missions.foes].map(d => d.group.position.toArray()));
+  missions.bolt(player.position.clone().setY(player.position.y + 1), { speed: 0, reach: 3 });
+  const [before, left, from] = [drones(), missions.active.left, player.position.clone()];
+  keys.add('KeyW');
+  for (let i = 0; i < 40; i++) step(0.05);
+  keys.delete('KeyW');
+  const got = [before === drones(), missions.active.left === left, player.position.distanceTo(from) > 10, Math.abs(world.lapTime - 2) < 0.01, player.vigor.value, document.body.classList.contains('timestop')];
+  for (let i = 0; i < 70; i++) step(0.05);
+  got.push(ults.active, before !== drones(), document.body.classList.contains('timestop'));
+  world.lapRunning = false;
+  missions.cancel();
+  return same(got, [true, true, true, true, 100, true, null, true, false]);
+});
+
+await check('Neustart und Zurücksetzen beenden die Ult, die Ladung überlebt R', () => {
+  fresh(...SUPPORT, 'shield');
+  const { ults, progress, applyProgress } = game;
+  charge();
+  press('KeyR');
+  const kept = ults.charge;
+  fresh(...SUPPORT, 'shield');
+  charge();
+  const used = ults.use();
+  progress.reset();
+  applyProgress();
+  return same([kept, used, ults.active, ults.chosen, ults.dome.visible], [100, true, null, null, false]);
 });
 
 // ---------- Ende ----------
