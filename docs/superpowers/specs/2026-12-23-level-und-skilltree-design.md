@@ -148,6 +148,10 @@ Taste **T** öffnet den Baum; allein pausiert das Spiel wie bei Karte und Einsat
 
 - Ults, Nano-Schild und Naniten werden als neue Ereignisse verschickt und wie alle Nachrichten geprüft. Jeder PC entscheidet selbst, ob sein Spieler in Reichweite ist.
 - Freunde sehen Strahl, Kuppel und Naniten. Beim Timestop sehen sie nur einen Effekt an dir.
+- Fremde Naniten reparieren im Umkreis von 20 Metern 50 Integrität in 5 Sekunden, auch ohne eigenen Skill. Der Schild schützt jeden, der in der Kuppel ist.
+- Laufende Ults schicken Lebenszeichen; bleiben sie aus (Tod, Raum verlassen, Netz weg), endet der Effekt bei den anderen nach spätestens etwa einer Sekunde.
+- Drohnen, Einsätze und XP hat weiter jeder für sich.
+- Prüfung mit zwei Spielern: `tests/raum.mjs`, mit `PEER_DIR` über echtes WebRTC.
 - Die Nachrichtenversion wird erhöht. Alle im Raum brauchen den neuen Stand; die vorhandene Meldung bei falscher Version greift.
 
 ## Hinweise für den Bau

@@ -145,8 +145,8 @@ const map = new CityMap($('minimap'), $('map'), { world, player, onClose: () => 
 
 // ---------- Einsätze in der Stadt ----------
 
-const missions = new Missions(scene, { world, player, effects, sound, say: text => toast(text), shake: amount => { shake = Math.max(shake, amount); }, onWin: offer => { gainXp(XP.mission[offer.level]); ults.gain(ULT_CHARGE.mission); }, safe: () => sheltered() || menuOpen(), onHit: () => { hurt = 1; }, shielded: () => ults.shielded, counter: () => progress.has('counter') });
-ults = new Ults(scene, { player, world, effects, sound, say: text => toast(text), progress, sheltered, changed: () => saveMods(player.mods) });
+const missions = new Missions(scene, { world, player, effects, sound, say: text => toast(text), shake: amount => { shake = Math.max(shake, amount); }, onWin: offer => { gainXp(XP.mission[offer.level]); ults.gain(ULT_CHARGE.mission); }, safe: () => sheltered() || menuOpen(), onHit: () => { hurt = 1; }, domes: () => [...(ults.shielded ? [player.position.clone().setY(player.position.y + 1)] : []), ...crew.domes], counter: () => progress.has('counter') });
+ults = new Ults(scene, { player, world, effects, sound, say: text => toast(text), progress, sheltered, changed: () => saveMods(player.mods), share: (type, way, strength) => crew.sendEvent(type, player.position, way, strength) });
 const squad = new Squad(world, { player, bolt: (...shot) => missions.bolt(...shot) });
 squad.setLevel(progress.level);
 
@@ -259,8 +259,14 @@ const room = new Room({
   look(id, suit) { crew.mates.get(id)?.setLook(suit); },
   close(text) { showCrew(); if (started) toast(text); },
 });
-const crew = new Crew(room, { scene, world, player, effects, sound, camera, launch, environment });
+const crew = new Crew(room, { scene, world, player, effects, sound, camera, launch, environment, onAid: receiveAid });
 map.crew = () => crew.list;
+
+function receiveAid(mate) {
+  if (sheltered()) return;
+  deck.receiveAid();
+  toast(`${mate.name} repariert dich`);
+}
 
 // Raum-Menü auf dem Startbild und Liste im Spiel
 let roomNote = '';
@@ -375,7 +381,8 @@ function die() {
   player.group.visible = false;
   effects.wreck(player.position);
   effects.hero(player.position, 1, player.suit.glow, world);
-  crew.sendEvent('crash', player.position, player.velocity);
+  player.dead = true;
+  crew.sendEvent('wreck', player.position, player.velocity);
   sound.play('crash');
   shake = 1;
 }
@@ -388,6 +395,7 @@ function revive() {
 
 function restart() {
   dead = 0;
+  player.dead = false; // sehen auch die Mitspieler
   player.group.visible = true;
   dresser.skip();
   if (sentry.out) { sentry.clear(); player.finishSuitUp(); updateStands(); room.sendLook(lookOf(player)); }
@@ -1224,7 +1232,7 @@ function drawSuitHud() {
 
 const aimPoint = new THREE.Vector3();
 
-const SHARED = new Set(['launch', 'sonic', 'mach', 'hero', 'land', 'crash', 'roll', 'rocket']); // sehen und hören auch die anderen
+const SHARED = new Set(['launch', 'sonic', 'mach', 'hero', 'land', 'crash', 'roll', 'rocket', 'nanites']); // sehen und hören auch die anderen
 function handleEvents() {
   for (const event of player.events) {
     const { type, strength, position, velocity } = event;

@@ -1,9 +1,11 @@
 // mates.js – die Mitspieler: eigener Zustand zum Versenden, fremde Figuren weich nachführen
 import * as THREE from 'three';
+import { SHIELD_RADIUS } from './missions.js';
 import { Player } from './player.js';
 import { SUITS } from './suits.js';
 import { FINISHES, LOOK_KEYS, NANO_OPTIONS, allows, defaultMods } from './mods.js';
 import { Trail } from './effects.js';
+import { Beam, Dome } from './ultlooks.js';
 
 const { clamp, smoothstep } = THREE.MathUtils;
 
@@ -12,7 +14,9 @@ const RATE = 1 / 20;     // so oft geht die eigene Position raus
 const DETAIL = 450;      // Meter, ab denen nur noch das Namensschild zu sehen ist
 const HEARING = 160;
 export const COLORS = ['#6fe6ff', '#ff8f6b', '#b58cff', '#6dffb8', '#ffe14d', '#7ea2ff'];
-const FLAG = { flying: 1, boosting: 2, hyper: 4, suited: 8, maskOpen: 16, charge: 32 };
+const FLAG = { flying: 1, boosting: 2, hyper: 4, suited: 8, maskOpen: 16, charge: 32, dead: 64 };
+const LEASE = { unibeam: 450, timestop: 1000, shield: 1000, nanites: 5000 }; // ms, so lange wirkt ein Lebenszeichen nach
+const AID_RANGE = 20;    // Meter, in denen fremde Naniten auch dich reparieren
 
 const round = (n, digits = 100) => Math.round(n * digits) / digits;
 
@@ -76,6 +80,9 @@ class Mate extends Player {
     this.trails = [new Trail(scene), new Trail(scene)];
     this.snaps = [];
     this.queue = [];
+    this.until = {};   // Ende von Ult und Naniten auf der eigenen Uhr
+    this.beamWay = new THREE.Vector3();
+    this.aim = new THREE.Vector3();
     this.skew = null;  // Uhr des Mitspielers gegen die eigene
     this.group.visible = false;
     this.setLook(look);
@@ -144,7 +151,10 @@ class Mate extends Player {
     return k > 0.5 ? b : a;
   }
 
-  play(e, { effects, sound, launch }, volume) {
+  runs(id) { return performance.now() < (this.until[id] ?? 0); }
+
+  play(e, tools, volume) {
+    const { effects, sound, launch, camera, world } = tools;
     const [type, , x, y, z, a, b, c, strength] = e;
     const at = new THREE.Vector3(x, y, z);
     const way = new THREE.Vector3(a, b, c).clampLength(0, 600);
@@ -154,7 +164,14 @@ class Mate extends Player {
     if (type === 'hero') this.heroTime = 2.3;
     if (type === 'roll') { this.roll = this.tuning.rollTime; this.rollDirection = Math.sign(strength) || 1; }
     if (type === 'hatch') { launch.showFor(); return; } // da ist die Figur selbst noch unten im Tunnel
+    if (type === 'wreck') { // die Figur ist da schon ausgeblendet
+      if (at.y < -5 !== world.underground) return;
+      effects.wreck(at);
+      sound.playAt('crash', smoothstep(HEARING - at.distanceTo(camera.position), 0, HEARING) ** 2, 1);
+      return;
+    }
     if (!this.group.visible) return;
+    if (LEASE[type]) { this.empower(type, at, way, power === 1, tools, volume); return; }
     if (volume > 0) {
       if (type === 'launch') effects.launch(at);
       if ((type === 'sonic' || type === 'mach') && way.lengthSq() > 1) effects.sonic(at, way);
@@ -164,6 +181,37 @@ class Mate extends Player {
     }
     if (type === 'shot') this.fire(at, way);
     sound.playAt(type, volume, power);
+  }
+
+  // Ult oder Naniten eines Mitspielers; first = gerade gezündet
+  empower(type, at, way, first, { effects, sound, player, onAid }, volume) {
+    if (type === 'unibeam') {
+      if (way.lengthSq() < 0.01) return;
+      this.aim.copy(way).normalize();
+      if (!this.runs(type)) this.beamWay.copy(this.aim);
+    }
+    this.until[type] = performance.now() + LEASE[type];
+    if (type === 'timestop') effects.nova(at, first ? 30 : 5, 0x9fdcff);
+    if (type === 'nanites' && at.distanceTo(player.position) < AID_RANGE) onAid(this);
+    if (!first) return;
+    if (type === 'shield') effects.nova(at, SHIELD_RADIUS, 0x6dffb8);
+    sound.playAt({ unibeam: 'rocket', timestop: 'slow', shield: 'visor', nanites: 'nano' }[type], volume);
+  }
+
+  showPowers(dt, effects) {
+    const shown = this.group.visible;
+    if (shown && this.runs('unibeam')) {
+      this.beam ??= new Beam(this.scene);
+      this.beamWay.lerp(this.aim, 1 - Math.exp(-12 * dt)).normalize();
+      this.beam.show(this, this.beamWay, 1, performance.now() / 1000);
+    } else this.beam?.hide();
+    if (shown && this.runs('shield')) (this.dome ??= new Dome(this.scene)).show(this, 1, dt);
+    else this.dome?.hide();
+    if (shown && this.runs('nanites')) {
+      const at = this.position.clone();
+      at.y += Math.random() * 1.9;
+      effects.spark(at);
+    }
   }
 
   fire(at, way) {
@@ -227,7 +275,7 @@ class Mate extends Player {
 
     // Halle und Stadt sind nie gleichzeitig zu sehen
     const under = this.position.y < -5;
-    this.group.visible = under === world.underground;
+    this.group.visible = under === world.underground && !has(FLAG.dead);
     if (this.sentry) {
       this.sentry.figure.visible = this.sentry.figure.position.y < -5 === world.underground;
       this.sentry.pulse(performance.now() / 1000);
@@ -244,6 +292,7 @@ class Mate extends Player {
     if (this.body.visible) this.animate(dt, { forward: state.forward, right: state.right, up: 0, boost: this.boosting }, { yaw: state.yaw, pitch: state.pitch });
     this.moveShots(dt, effects);
 
+    this.showPowers(dt, effects);
     this.group.updateMatrixWorld(true);
     if (this.group.visible && distance < 150) {
       effects.downwash(dt, this, world);
@@ -255,6 +304,8 @@ class Mate extends Player {
 
   dispose() {
     this.sentry?.dispose();
+    this.beam?.dispose();
+    this.dome?.dispose();
     const parts = [this.group, ...this.shots.map(s => s.mesh), ...this.trails.map(t => t.mesh)];
     for (const part of parts) {
       this.scene.remove(part);
@@ -269,12 +320,15 @@ class Mate extends Player {
 }
 
 export class Crew {
-  // tools: { scene, world, player, effects, sound, camera, launch, environment }
+  // tools: { scene, world, player, effects, sound, camera, launch, environment, onAid(mate) }
   constructor(room, tools) {
     Object.assign(this, { room, tools, mates: new Map(), wait: 0 });
   }
 
   get list() { return [...this.mates.values()].filter(m => m.snaps.length); }
+
+  // Mitten der Nano-Schilde aller Mitspieler
+  get domes() { return this.list.filter(m => m.group.visible && m.runs('shield')).map(m => m.position.clone().setY(m.position.y + 1)); }
 
   add(id, name, look) {
     const { scene, world, environment } = this.tools;

@@ -43,6 +43,7 @@ export class AbilityDeck {
 
   reset() {
     this.cooldowns = {};
+    this.aid = 0; // Naniten eines Mitspielers, unabhängig von den eigenen Skills
     this.active = { slow: 0, core: 0, magnet: 0, nanites: 0, buddy: 0, meteor: 0 };
     this.arcs.clear();
     this.buddyDrone.update(0, false);
@@ -220,13 +221,17 @@ export class AbilityDeck {
     return true;
   }
 
-  nanites() { this.active.nanites = NANITE_TIME; this.sound.play('nano'); return true; }
+  nanites() { this.active.nanites = NANITE_TIME; this.sound.play('nano'); this.player.emit('nanites'); return true; }
+
+  // Mitspieler hat Naniten gezündet und ist nah genug; mehrere verlängern sich nicht
+  receiveAid() { this.aid = NANITE_TIME; }
   buddy() { this.active.buddy = BUDDY_TIME; this.sound.play('servo'); return true; }
 
   // real = echte Zeit, dt = eventuell verlangsamte Spielzeit
   update(real, dt) {
     for (const id in this.cooldowns) this.cooldowns[id] = Math.max(0, this.cooldowns[id] - real);
-    const repair = Math.min(real, this.active.nanites);
+    const repair = Math.min(real, this.active.nanites) + Math.min(real, this.aid);
+    this.aid = Math.max(0, this.aid - real);
     for (const id in this.active) this.active[id] = Math.max(0, this.active[id] - real);
     this.arcs.update(real);
     this.buddyDrone.update(dt, this.active.buddy > 0 && this.player.suited && !this.world.underground);

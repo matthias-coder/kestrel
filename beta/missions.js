@@ -742,8 +742,8 @@ const RETURN_SPEED = 130;
 const RETURN = 40; // Sekunden, bis eine Art Einsatz wieder angeboten wird
 
 export class Missions {
-  constructor(scene, { world, player, effects, sound, say, shake, onWin, safe, onHit, shielded, counter }) {
-    Object.assign(this, { scene, world, player, effects, sound, say, shake, onWin, safe, onHit, shielded, counter });
+  constructor(scene, { world, player, effects, sound, say, shake, onWin, safe, onHit, domes, counter }) {
+    Object.assign(this, { scene, world, player, effects, sound, say, shake, onWin, safe, onHit, domes, counter });
     this.places = new Places(world);
     this.active = null;
     this.leaving = [];   // erledigte Einsätze winken noch kurz
@@ -939,6 +939,7 @@ export class Missions {
     if (!dt) return; // im Timestop hängen sie harmlos in der Luft
     const { player } = this;
     const safe = this.safe();
+    const domes = this.domes(); // Mitten aller Nano-Schilde, auch die der Mitspieler
     const body = vec(player.position.x, player.position.y + 1.1, player.position.z);
     for (const b of this.bolts) {
       if (b.life <= 0) continue;
@@ -956,7 +957,7 @@ export class Missions {
       for (let i = 0; i < steps && b.life > 0; i++) {
         b.mesh.position.addScaledVector(b.velocity, dt / steps);
         const distance = b.mesh.position.distanceTo(body);
-        if (distance < SHIELD_RADIUS && this.shielded()) {
+        if (domes.some(center => center.distanceTo(b.mesh.position) < SHIELD_RADIUS)) {
           this.effects.clamp(b.mesh.position);
           b.life = 0;
           continue;

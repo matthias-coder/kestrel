@@ -9,7 +9,7 @@ export const ABILITIES = {
   chain: { name: 'Kettenblitz', note: 'Trifft den nächsten Gegner und springt auf bis zu vier weitere, je 3 Schaden', cost: 30, cooldown: 8 },
   meteor: { name: 'Meteorschlag', note: 'Im Flug: Sturz senkrecht nach unten, der Aufschlag macht 5 Schaden im Umkreis von 35 Metern', cost: 35, cooldown: 12 },
   phase: { name: 'Phasensprung', note: 'Teleport bis 25 Meter in Blickrichtung, auch durch Häuser', cost: 20, cooldown: 6 },
-  nanites: { name: 'Reparatur-Naniten', note: 'Stellt in 5 Sekunden 50 Integrität her', cost: 30, cooldown: 20 },
+  nanites: { name: 'Reparatur-Naniten', note: 'Stellt dir und Freunden im Umkreis von 20 Metern in 5 Sekunden 50 Integrität her', cost: 30, cooldown: 20 },
   buddy: { name: 'Begleitdrohne', note: 'Fliegt 20 Sekunden mit und schießt jede Sekunde auf den nächsten Gegner', cost: 25, cooldown: 45 },
   magnet: { name: 'Ringmagnet', note: '8 Sekunden lang zählen Ringe schon beim Vorbeiflug', cost: 15, cooldown: 18 },
 };
@@ -18,7 +18,7 @@ export const ABILITIES = {
 export const ULTS = {
   unibeam: { name: 'Unibeam', note: 'Vier Sekunden Dauerstrahl aus der Brust, 150 Meter weit', time: 4 },
   timestop: { name: 'Timestop', note: 'Fünf Sekunden steht alles still außer dir. Die Rundenzeit läuft weiter', time: 5 },
-  shield: { name: 'Nano-Schild', note: 'Acht Sekunden Kuppel um dich, an der jeder Schuss abprallt', time: 8 },
+  shield: { name: 'Nano-Schild', note: 'Acht Sekunden Kuppel um dich, an der jeder Schuss abprallt. Schützt auch Freunde darin', time: 8 },
 };
 export const ULT_CHARGE = { hit: 1, kill: 8, ring: 4, mission: 40 };
 

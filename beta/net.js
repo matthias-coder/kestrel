@@ -6,13 +6,13 @@ const LIBRARY = {
   integrity: 'sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR',
 };
 const PREFIX = 'kestrel-beta-flug-';
-const VERSION = 1;          // erhöhen, wenn sich die Nachrichten ändern
+const VERSION = 2;          // erhöhen, wenn sich die Nachrichten ändern
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // ohne leicht verwechselbare Zeichen
 const CODE_LENGTH = 6;
 const MAX_PLAYERS = 6;
 const SILENCE = 20000;      // so lange darf ein Mitspieler stumm sein
 const STATE_LENGTH = 13;
-const EVENTS = new Set(['launch', 'sonic', 'mach', 'hero', 'land', 'crash', 'roll', 'rocket', 'shot', 'hatch']);
+const EVENTS = new Set(['launch', 'sonic', 'mach', 'hero', 'land', 'crash', 'roll', 'rocket', 'shot', 'hatch', 'wreck', 'nanites', 'unibeam', 'timestop', 'shield']);
 
 export const cleanCode = text => String(text).toUpperCase().split('').filter(c => LETTERS.includes(c)).join('').slice(0, CODE_LENGTH);
 export const cleanName = text => String(text ?? '').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 14) || 'Pilot';

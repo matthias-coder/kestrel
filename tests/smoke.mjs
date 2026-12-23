@@ -1292,7 +1292,7 @@ await check('Unibeam: 25 Schaden pro Sekunde in der Linie, endet nach vier Sekun
   aim.y += 1.1;
   for (let i = 0; i < 100 && ults.active; i++) ults.update(0.05, aim);
   const [x, y] = [500 - a.hp, 500 - b.hp];
-  return (x > 90 && x <= 101 && y > 90 && y <= 101 && c.hp === 500 && !ults.beam.visible) || [x, y, 500 - c.hp, ults.active];
+  return (x > 90 && x <= 101 && y > 90 && y <= 101 && c.hp === 500 && !ults.beam.group.visible) || [x, y, 500 - c.hp, ults.active];
 });
 
 await check('Unibeam im Spiel: zieht zum erfassten Ziel, Kamera weicht aus und kehrt zurück', () => {
@@ -1328,12 +1328,12 @@ await check('Nano-Schild hält jeden Schuss auf, danach nicht mehr', () => {
   charge();
   ults.use();
   ults.update(0.05, player.position);
-  const dome = ults.dome.visible;
+  const dome = ults.dome.group.visible;
   fire();
   const inside = player.vigor.value;
   for (let i = 0; i < 90; i++) ults.update(0.1, player.position);
   fire();
-  return (dome && inside === 100 && !ults.active && !ults.dome.visible && player.vigor.value < 100) || [dome, inside, ults.active, player.vigor.value];
+  return (dome && inside === 100 && !ults.active && !ults.dome.group.visible && player.vigor.value < 100) || [dome, inside, ults.active, player.vigor.value];
 });
 
 await check('Timestop: Welt steht, Figur fliegt, Rundenzeit läuft, Schüsse harmlos', () => {
@@ -1372,7 +1372,7 @@ await check('Neustart und Zurücksetzen beenden die Ult, die Ladung überlebt R'
   const used = ults.use();
   progress.reset();
   applyProgress();
-  return same([kept, used, ults.active, ults.chosen, ults.dome.visible], [100, true, null, null, false]);
+  return same([kept, used, ults.active, ults.chosen, ults.dome.group.visible], [100, true, null, null, false]);
 });
 
 // ---------- Ende ----------

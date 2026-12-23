@@ -3,32 +3,22 @@ import * as THREE from 'three';
 import { DAMAGE } from './combat.js';
 import { SHIELD_RADIUS } from './missions.js';
 import { ULTS } from './skills.js';
+import { Beam, Dome } from './ultlooks.js';
 
 const FULL = 100;
-const BEAM_RANGE = 150;
 const BEAM_WIDTH = 1.6;
 const TICK = 0.1; // so oft macht der Strahl Schaden
+const BEAT = 0.4;      // Sekunden zwischen zwei Lebenszeichen an die Mitspieler
+const BEAT_BEAM = 0.1; // der Strahl schwenkt, das soll man sehen
 const { damp } = THREE.MathUtils;
 
 export class Ults {
   // sheltered(): Halle, Aufzug und so weiter, dort geht keine Ult
-  constructor(scene, { player, world, effects, sound, say, progress, sheltered, changed }) {
-    Object.assign(this, { player, world, effects, sound, say, progress, sheltered, changed, charge: 0, active: null, left: 0, tick: 0 });
-    const glowing = (opacity, side = THREE.FrontSide) => new THREE.MeshBasicMaterial({ transparent: true, opacity, side, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
-    const rod = new THREE.CylinderGeometry(1, 1, 1, 16, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5);
-    this.beam = new THREE.Group();
-    this.core = new THREE.Mesh(rod, glowing(0.95));
-    this.glow = new THREE.Mesh(rod, glowing(0.28, THREE.DoubleSide));
-    this.flare = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), glowing(0.7));
-    this.beam.add(this.core, this.glow, this.flare);
-    this.dome = new THREE.Group();
-    this.dome.add(
-      new THREE.Mesh(new THREE.IcosahedronGeometry(SHIELD_RADIUS, 4), glowing(0.07, THREE.DoubleSide)),
-      new THREE.LineSegments(new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(SHIELD_RADIUS, 3)), new THREE.LineBasicMaterial({ transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })));
-    this.beam.visible = this.dome.visible = false;
-    this.beam.frustumCulled = false;
-    scene.add(this.beam, this.dome);
-    this.from = new THREE.Vector3();
+  // share(art, richtung, stärke): an die Mitspieler, Stärke 1 beim Zünden
+  constructor(scene, { player, world, effects, sound, say, progress, sheltered, changed, share }) {
+    Object.assign(this, { player, world, effects, sound, say, progress, sheltered, changed, share, charge: 0, active: null, left: 0, tick: 0 });
+    this.beam = new Beam(scene);
+    this.dome = new Dome(scene);
     this.way = new THREE.Vector3();
     this.probe = new THREE.Vector3();
   }
@@ -64,8 +54,9 @@ export class Ults {
     this.active = id;
     this.left = ULTS[id].time;
     this.charge = 0;
-    this.tick = 0;
-    this.width = 0;
+    this.tick = this.beat = this.width = 0;
+    this.first = true;
+    this.way.set(0, 0, 0);
     this.sound.play({ unibeam: 'rocket', timestop: 'slow', shield: 'visor' }[id]);
     if (id !== 'unibeam') this.effects.nova(this.player.position, id === 'shield' ? SHIELD_RADIUS : 70, id === 'shield' ? 0x6dffb8 : 0x9fdcff);
     return true;
@@ -74,7 +65,8 @@ export class Ults {
   stop() {
     this.active = null;
     this.left = 0;
-    this.beam.visible = this.dome.visible = false;
+    this.beam.hide();
+    this.dome.hide();
   }
 
   // Nach Änderungen am Baum: eine nicht mehr freigeschaltete Ult endet sofort
@@ -92,38 +84,22 @@ export class Ults {
       return;
     }
     if (this.active === 'unibeam') this.shine(real, aim);
-    if (this.active === 'shield') {
-      this.dome.visible = true;
-      this.dome.position.copy(this.player.position).y += 1;
-      this.dome.rotation.y += real * 0.25;
-      const fade = Math.min(1, this.left / 1.2); // kündigt das Ende an
-      const [skin, net] = this.dome.children;
-      skin.material.color.set(this.player.suit.glow);
-      net.material.color.set(this.player.suit.glow);
-      skin.material.opacity = 0.07 * fade;
-      net.material.opacity = 0.35 * fade;
-    }
+    if (this.active === 'shield') this.dome.show(this.player, Math.min(1, this.left / 1.2), real);
+    // Lebenszeichen an die Mitspieler; bleibt es aus, endet der Effekt dort von selbst
+    if ((this.beat -= real) > 0) return;
+    this.beat = this.active === 'unibeam' ? BEAT_BEAM : BEAT;
+    this.share(this.active, this.way, this.first ? 1 : 0);
+    this.first = false;
   }
 
   shine(real, aim) {
-    const { player, world, from, way, probe } = this;
+    const { player, world, way, probe } = this;
+    const from = this.beam.group.position;
     player.waist.updateWorldMatrix(true, false);
-    player.waist.localToWorld(from.set(0, 0.42, 0));
-    way.copy(aim).sub(from).normalize();
-    let length = 1;
-    while (length < BEAM_RANGE && !world.solid(probe.copy(from).addScaledVector(way, length))) length += 1;
+    player.waist.localToWorld(probe.set(0, 0.42, 0));
+    way.copy(aim).sub(probe).normalize();
     this.width = damp(this.width, 1, 9, real) * Math.min(1, this.left / 0.3);
-    const pulse = 1 + Math.sin(this.left * 60) * 0.12;
-    this.beam.visible = true;
-    this.beam.position.copy(from);
-    this.beam.lookAt(probe.copy(from).add(way));
-    this.core.scale.set(0.3 * this.width * pulse, 0.3 * this.width * pulse, length);
-    this.glow.scale.set(0.85 * this.width * pulse, 0.85 * this.width * pulse, length);
-    this.flare.position.z = length;
-    this.flare.scale.setScalar((length < BEAM_RANGE ? 2 + length * 0.05 : 1) * this.width * pulse);
-    this.glow.material.color.set(player.suit.glow);
-    this.flare.material.color.set(player.suit.glow);
-
+    const length = this.beam.show(player, way, this.width, this.left);
     for (this.tick += real; this.tick >= TICK; this.tick -= TICK) {
       for (const target of world.targets) {
         if (target.respawn > 0) continue;
