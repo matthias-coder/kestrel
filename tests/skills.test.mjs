@@ -43,13 +43,6 @@ test('Kaufen prüft Punkte, Voraussetzung und Verfügbarkeit', () => {
   assert.equal(at(30).buy('unibeam'), false);
 });
 
-test('Ein Knoten, der noch kommt, versperrt nichts dahinter', () => {
-  const p = at(5);
-  assert.equal(p.state('charge'), 'locked');
-  p.buy('core');
-  assert.equal(p.state('charge'), 'open');
-});
-
 test('Zurücksetzen gibt alles außer den Gratis-Skills zurück', () => {
   const p = at(4, ['nova', 'slow']);
   assert.equal(p.points, 1);
@@ -60,7 +53,7 @@ test('Zurücksetzen gibt alles außer den Gratis-Skills zurück', () => {
 
 test('Passive', () => {
   assert.deepEqual(new Progress().passives, { shotDamage: 1, drain: 1, recharge: 1 });
-  assert.deepEqual(at(9, ['swarm8', 'pulse', 'dash2', 'thrust', 'core', 'charge']).passives, { shotDamage: 2, drain: 0.7, recharge: 1.4 });
+  assert.deepEqual(at(9, ['swarm8', 'pulse', 'dash2', 'thrust', 'core', 'corefix', 'charge']).passives, { shotDamage: 2, drain: 0.7, recharge: 1.4 });
 });
 
 test('Speichern und Laden', () => {
@@ -97,4 +90,19 @@ test('Belegen: Tasten tauschen, wenn die Fähigkeit schon liegt', () => {
   assert.deepEqual(placeSlot(slots, 2, 'dash'), [null, 'swarm', 'dash']);
   assert.deepEqual(placeSlot(slots, 1, 'dash'), ['swarm', 'dash', null]);
   assert.deepEqual(slots, ['dash', 'swarm', null]);
+});
+
+test('Notreparatur ist kaufbar und öffnet den Schnelllader', () => {
+  const p = at(6, ['core']);
+  assert.equal(p.state('charge'), 'locked');
+  assert.equal(p.buy('corefix'), true);
+  assert.equal(p.state('charge'), 'open');
+});
+
+test('Alter Stand mit Schnelllader bekommt die Notreparatur davor', () => {
+  const old = (level, owned) => { const p = Progress.parse(JSON.stringify({ xp: xpForLevel(level), owned }), 0); return [p.has('corefix'), p.has('charge'), p.points]; };
+  assert.deepEqual(old(5, ['core', 'charge']), [true, true, 1]);
+  assert.deepEqual(old(3, ['core', 'charge']), [true, false, 0]); // kein Punkt übrig: Tausch eins zu eins
+  const p = at(9, ['core', 'corefix', 'charge']);
+  assert.equal(Progress.parse(p.serialize(), 0).has('charge'), true);
 });

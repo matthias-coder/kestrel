@@ -2,17 +2,18 @@
 
 export const ABILITIES = {
   dash: { name: 'Sprungschub', note: 'Schießt dich im Flug schlagartig in Blickrichtung', cost: 20, cooldown: 4 },
-  swarm: { name: 'Suchpulse', note: 'Fünf Pulse jagen die nächsten Drohnen von selbst', cost: 30, cooldown: 7 },
-  nova: { name: 'Stoßwelle', note: 'Zerstört alle Drohnen im Umkreis von 60 Metern', cost: 40, cooldown: 9 },
+  swarm: { name: 'Suchpulse', note: 'Pulse jagen die nächsten Gegner von selbst, jeder macht 2 Schaden', cost: 30, cooldown: 7 },
+  nova: { name: 'Stoßwelle', note: 'Druckwelle: trifft jeden Gegner im Umkreis mit 4 Schaden', cost: 40, cooldown: 9 },
   slow: { name: 'Zeitlupe', note: 'Verlangsamt alles für 3 Sekunden, die Rundenzeit läuft weiter', cost: 25, cooldown: 10 },
   core: { name: 'Kernladung', note: '5 Sekunden lang voller Schub ohne Verbrauch', cost: 0, cooldown: 16 },
   magnet: { name: 'Ringmagnet', note: '8 Sekunden lang zählen Ringe schon beim Vorbeiflug', cost: 15, cooldown: 18 },
 };
 
 export const BRANCHES = { power: 'Stärke', agility: 'Beweglichkeit', support: 'Support' };
-export const XP = { drone: 10, ring: 5, lap: 50, mission: [0, 150, 300, 500] }; // Einsätze nach Schwierigkeit
+export const XP = { ring: 5, lap: 50, mission: [0, 150, 300, 500] }; // Einsätze nach Schwierigkeit, Drohnen siehe combat.js
 export const MAX_LEVEL = 30;
 const LEGACY_LEVEL = 10;   // so weit bringen einen Einsätze aus der Zeit vor den Leveln
+const VERSION = 2;         // des gespeicherten Stands
 const ULT_COST = 3;
 const ULT_NEEDS = 5;       // Skills aus dem eigenen Ast
 
@@ -47,7 +48,7 @@ const TREE = {
   ],
   support: [
     ability('core'),
-    { id: 'corefix', name: 'Notreparatur', note: 'Kernladung: repariert auch den Anzug', soon },
+    { id: 'corefix', name: 'Notreparatur', note: 'Kernladung: stellt auch 40 Integrität her' },
     ability('magnet'),
     { id: 'magnetfuel', name: 'Ringenergie', note: 'Jeder Ring gibt dir 25 Energie' },
     { id: 'nanites', name: 'Reparatur-Naniten', note: 'Repariert dich und Freunde in der Nähe', soon },
@@ -75,19 +76,21 @@ const cleanXp = xp => (Number.isFinite(xp) ? Math.min(MAX_XP, Math.max(0, Math.f
 
 export class Progress {
   // Was sich mit den Punkten nicht kaufen ließe, fällt dabei weg
-  constructor({ xp = 0, owned = [] } = {}) {
+  constructor({ xp = 0, owned = [], v = VERSION } = {}) {
     this.xp = cleanXp(xp);
     this.reset();
+    // Bis Stand 1 ging Schnelllader ohne Notreparatur; die kommt nun davor, soweit die Punkte reichen
+    if (v < 2 && Array.isArray(owned) && owned.includes('charge')) owned = [...owned, 'corefix'];
     if (Array.isArray(owned)) for (const { id } of SKILLS) if (owned.includes(id)) this.buy(id);
   }
 
   // done = geschaffte Einsätze; sie zählen nur, wenn es noch keinen Spielstand gibt
   static parse(text, done) {
     if (text === null) return new Progress({ xp: Math.min(cleanXp(done * XP.mission[1]), xpForLevel(LEGACY_LEVEL)) });
-    try { return new Progress(JSON.parse(text) ?? {}); } catch { return new Progress(); }
+    try { return new Progress({ v: 1, ...JSON.parse(text) }); } catch { return new Progress(); }
   }
 
-  serialize() { return JSON.stringify({ xp: this.xp, owned: [...this.owned] }); }
+  serialize() { return JSON.stringify({ v: VERSION, xp: this.xp, owned: [...this.owned] }); }
 
   get level() {
     let level = 1;
