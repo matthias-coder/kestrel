@@ -1475,6 +1475,48 @@ await check('Neustart und Zurücksetzen beenden die Ult, die Ladung überlebt R'
   return same([kept, used, ults.active, ults.chosen, ults.dome.group.visible], [100, true, null, null, false]);
 });
 
+// ---------- Effekte ----------
+
+await check('Effekte räumen sich auf und ihr Vorrat wächst bei Wiederholung nicht', () => {
+  const { effects, player, deck, look, step } = game;
+  const all = ['swarm', 'nova', 'chain', 'dash', 'slow', 'phase', 'core', 'magnet', 'nanites', 'buddy'];
+  fresh('swarm8', 'nova', 'chain', 'meteor', 'unibeam', 'dash2', 'slow', 'slowfree', 'phase', 'timestop', 'core', 'corefix', 'magnet', 'nanites', 'buddy', 'shield');
+  effects.reset();
+  const stock = () => Object.values(effects.fx.pool).reduce((n, list) => n + list.length, effects.fx.live.length);
+  const round = () => {
+    let peak = 0;
+    for (const id of all) {
+      player.position.set(-60, 90, 60);
+      look.yaw = look.pitch = 0;
+      bind(id);
+      player.energy = 100;
+      deck.use(0, ahead(player));
+      for (let i = 0; i < 12; i++) step(0.05);
+      peak = Math.max(peak, effects.fx.live.length);
+    }
+    deck.reset();
+    for (let i = 0; i < 120; i++) step(0.05);
+    return peak;
+  };
+  const peak = round();
+  const { auras } = deck;
+  const clean = [effects.fx.live.length, effects.ghosts.ghosts.filter(g => g.life > 0).length, auras.shell.visible, auras.field.visible, auras.shroud.visible, auras.nanites.group.visible, auras.dials.some(d => d.mesh.visible)];
+  const after = stock();
+  round();
+  round();
+  return same([peak > 5, ...clean, stock() <= after * 1.5], [true, 0, 0, false, false, false, false, false, true]);
+});
+
+await check('Früheres gelbgrünes Werkslicht wird beim Laden ersetzt', async () => {
+  const { loadMods } = await import('./mods.js');
+  const key = 'kestrel-beta-mods-v1';
+  const before = localStorage.getItem(key);
+  localStorage.setItem(key, JSON.stringify([{ glow: 0xd2ff4a, visor: 0xd2ff4a }, { glow: 0xffa24d }]));
+  const [first, second] = loadMods();
+  if (before === null) localStorage.removeItem(key); else localStorage.setItem(key, before);
+  return same([first.glow, first.visor, second.glow], [0x4fb4ff, 0x4fb4ff, 0xffa24d]);
+});
+
 // ---------- Ende ----------
 
 await browser.close();

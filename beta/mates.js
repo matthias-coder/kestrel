@@ -6,6 +6,7 @@ import { SUITS } from './suits.js';
 import { FINISHES, LOOK_KEYS, NANO_OPTIONS, allows, defaultMods } from './mods.js';
 import { Trail } from './effects.js';
 import { Beam, Dome } from './ultlooks.js';
+import { Nanites } from './auras.js';
 
 const { clamp, smoothstep } = THREE.MathUtils;
 
@@ -180,7 +181,10 @@ class Mate extends Player {
       if (type === 'crash') effects.land(at, 1);
       if (type === 'hero') effects.hero(at, power, this.suit.glow, this.world);
     }
-    if (type === 'shot') this.fire(at, way);
+    if (type === 'shot') {
+      this.fire(at, way);
+      if (volume > 0) effects.muzzle(at, way.normalize(), this.suit.glow, this.tuning.shotSize);
+    }
     sound.playAt(type, volume, power);
   }
 
@@ -192,10 +196,10 @@ class Mate extends Player {
       if (!this.runs(type)) this.beamWay.copy(this.aim);
     }
     this.until[type] = performance.now() + LEASE[type];
-    if (type === 'timestop') effects.nova(at, first ? 30 : 5, 0x9fdcff);
+    if (type === 'timestop' && first) effects.timewarp(at, 30);
     if (type === 'nanites' && at.distanceTo(player.position) < AID_RANGE) onAid(this);
     if (!first) return;
-    if (type === 'shield') effects.nova(at, SHIELD_RADIUS, 0x6dffb8);
+    if (type === 'shield') effects.nova(at, SHIELD_RADIUS, 0x6fd8ff);
     sound.playAt({ unibeam: 'rocket', timestop: 'slow', shield: 'visor', nanites: 'nano' }[type], volume);
   }
 
@@ -208,11 +212,8 @@ class Mate extends Player {
     } else this.beam?.hide();
     if (shown && this.runs('shield')) (this.dome ??= new Dome(this.scene)).show(this, 1, dt);
     else this.dome?.hide();
-    if (shown && this.runs('nanites')) {
-      const at = this.position.clone();
-      at.y += Math.random() * 1.9;
-      effects.spark(at);
-    }
+    if (this.nanites || this.runs('nanites')) (this.nanites ??= new Nanites(this.scene)).update(dt, this, this.runs('nanites'));
+    if (shown && this.runs('timestop')) effects.motes(this.position, 0xbfe4ff, 1, { spread: 2.5, rise: 0.4 });
   }
 
   fire(at, way) {
@@ -230,7 +231,6 @@ class Mate extends Player {
 
   // Fremde Pulse schlagen sichtbar ein, treffen hier aber keine Drohnen
   moveShots(dt, effects) {
-    this.pulse.uniforms.time.value = this.time;
     for (const shot of this.shots) {
       if (shot.life <= 0) continue;
       shot.life -= dt;
@@ -307,6 +307,7 @@ class Mate extends Player {
     this.sentry?.dispose();
     this.beam?.dispose();
     this.dome?.dispose();
+    this.nanites?.dispose();
     const parts = [this.group, ...this.shots.map(s => s.mesh), ...this.trails.map(t => t.mesh)];
     for (const part of parts) {
       this.scene.remove(part);

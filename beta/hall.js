@@ -20,7 +20,7 @@ const PAINTS = [
   { suit: 2, name: 'Nachtflug', colors: { armor: 0x1d1f27, trim: 0x54468f, glow: 0xb58cff, visor: 0xb58cff } },
   { suit: 0, name: 'Brandung', colors: { armor: 0x2f6f9a, trim: 0xe6dfd0, glow: 0x6fe6ff, visor: 0x6fe6ff } },
   { suit: 4, name: 'Dämmerung', colors: { armor: 0x54468f, trim: 0xd5d8ea, glow: 0xff9be6, visor: 0xff9be6 } },
-  { suit: 1, name: 'Moos', colors: { armor: 0x3f5b3a, trim: 0xb9a684, glow: 0xd2ff4a, visor: 0xd2ff4a } },
+  { suit: 1, name: 'Moos', colors: { armor: 0x3f5b3a, trim: 0xb9a684, glow: 0x6fe6ff, visor: 0x6fe6ff } },
   { suit: 2, name: 'Lagune', colors: { armor: 0x3f8a78, trim: 0xe6dfd0, glow: 0xf2f6ff, visor: 0xf2f6ff } },
 ];
 // Belegung [Reihe, Fach]: unten die Werksanzüge, darüber die Lackierungen

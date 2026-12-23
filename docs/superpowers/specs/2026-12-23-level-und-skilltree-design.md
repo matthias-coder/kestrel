@@ -144,6 +144,12 @@ Taste **T** öffnet den Baum; allein pausiert das Spiel wie bei Karte und Einsat
 - Im Flug kommen dazu: Integrität, dritte Taste, Ult-Ladung, Level mit XP-Balken, auch in der Helmsicht. Ein Aufstieg meldet sich mit Hinweis und Ton.
 - Die Steuerung auf dem Startbild nennt 3, X und T.
 
+### Effekte
+
+- `fx.js` enthält Rauschtexturen, Leuchtmaterial und den Vorrat kurzer Effekte (Ringe, Druckwellen, Feuerbälle, Blitze, Nachbilder), `auras.js` alles, was um die Figur läuft.
+- Leuchtfarben sind Blau, Türkis und Weiß, Feuer nur bei Meteor und Explosionen. Kein Gelbgrün: Das Werkslicht des Kestrel ist Azur, alte Spielstände werden beim Laden umgestellt.
+- Bei „weniger Bewegung“ im System sind Blitze und Lichtschein deutlich schwächer.
+
 ## Ohne Anzug
 
 - Kein Anzug kommt mehr von selbst. Die Leertaste springt, nur N legt an oder ruft den Anzug. In der Luft geht N nicht.

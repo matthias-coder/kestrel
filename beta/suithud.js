@@ -151,7 +151,7 @@ export class SuitHud {
     ctx.moveTo(x + ring, y + 5);
     ctx.lineTo(x + ring + 7, y + 16);
     ctx.lineTo(x + ring - 7, y + 16);
-    ctx.fillStyle = '#d2ff4a';
+    ctx.fillStyle = '#4fb4ff';
     ctx.fill();
     ctx.fillStyle = '#fff';
     ctx.fillRect(x - 1, y + 5, 2, 11);

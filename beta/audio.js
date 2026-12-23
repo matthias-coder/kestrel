@@ -164,6 +164,31 @@ export class Sound {
       case 'swarm':
         for (let i = 0; i < 5; i++) this.sweep('triangle', 420 + i * 90, 1500, 0.22, 0.16, i * 0.05);
         break;
+      case 'nova':
+        this.sweep('sine', 420, 30, 0.9, 1.1);
+        this.sweep('sawtooth', 1200, 60, 0.45, 0.16);
+        this.hiss('lowpass', 4200, 90, 1.1, 0.8);
+        for (let i = 0; i < 6; i++) this.hiss('highpass', 5200, 2400, 0.04, 0.22, 0.05 + Math.random() * 0.4);
+        break;
+      case 'zap':
+        for (let i = 0; i < 9; i++) this.hiss('bandpass', 2600 + Math.random() * 3600, 900, 0.05, 0.5, i * 0.035 + Math.random() * 0.02);
+        this.sweep('sawtooth', 1900, 90, 0.32, 0.2);
+        this.sweep('square', 95, 70, 0.4, 0.14);
+        break;
+      case 'warp':
+        this.sweep('sine', 1500, 120, 0.2, 0.3);
+        this.sweep('sine', 120, 1900, 0.28, 0.3, 0.14);
+        this.hiss('bandpass', 5000, 600, 0.35, 0.35);
+        break;
+      case 'dash':
+        this.sweep('sawtooth', 160, 900, 0.18, 0.16);
+        this.hiss('bandpass', 900, 5200, 0.3, 0.5);
+        break;
+      case 'magnet':
+        this.sweep('sine', 70, 180, 0.8, 0.5);
+        this.sweep('triangle', 140, 420, 0.8, 0.14);
+        this.sweep('triangle', 143, 431, 0.8, 0.14);
+        break;
       case 'slow':
         this.sweep('sine', 500, 70, 0.8, 0.5);
         break;

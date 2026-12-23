@@ -2,7 +2,9 @@
 import * as THREE from 'three';
 import { BOUNDS } from './city.js';
 import { DAMAGE } from './combat.js';
-import { Arcs, Buddy } from './gadgets.js';
+import { Auras } from './auras.js';
+import { PulseLook, Ribbon } from './fx.js';
+import { Buddy } from './gadgets.js';
 import { ABILITIES } from './skills.js';
 
 export { ABILITIES };
@@ -23,21 +25,23 @@ const PHASE_RANGE = 25;
 const NANITE_TIME = 5;
 const NANITE_REPAIR = 50;
 const BUDDY_TIME = 20;
+const BOLT = 0x7fd8ff; // Farbe des Kettenblitzes
+const LAVA = 0xff9a3a;
 const CORE_REPAIR = 40; // Integrität, mit dem Skill Notreparatur
 
 export class AbilityDeck {
   constructor(scene, { player, world, effects, sound, say, progress }) {
     Object.assign(this, { player, world, effects, sound, say, progress });
+    this.missileLook = new PulseLook().shape(3.4, 0.34, 0.4);
     this.missiles = Array.from({ length: SWARM_BIG * 2 }, () => {
-      const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.28), new THREE.MeshBasicMaterial());
-      mesh.scale.z = 2.6;
+      const mesh = this.missileLook.dress(new THREE.Group(), 0.8);
       mesh.visible = false;
       scene.add(mesh);
-      return { mesh, velocity: new THREE.Vector3(), target: null, life: 0 };
+      return { mesh, velocity: new THREE.Vector3(), target: null, life: 0, wobble: 0, ribbon: new Ribbon(scene, 24, 0.42) };
     });
     this.steer = new THREE.Vector3();
-    this.arcs = new Arcs(scene);
-    this.buddyDrone = new Buddy(scene, { player, world, sound, arcs: this.arcs });
+    this.buddyDrone = new Buddy(scene, { player, world, sound, effects });
+    this.auras = new Auras(scene, { player, effects });
     this.reset();
   }
 
@@ -45,10 +49,9 @@ export class AbilityDeck {
     this.cooldowns = {};
     this.aid = 0; // Naniten eines Mitspielers, unabhängig von den eigenen Skills
     this.active = { slow: 0, core: 0, magnet: 0, nanites: 0, buddy: 0, meteor: 0 };
-    this.arcs.clear();
     this.buddyDrone.update(0, false);
     this.world.ringReach = 1;
-    for (const m of this.missiles) { m.life = 0; m.mesh.visible = false; }
+    for (const m of this.missiles) { m.life = 0; m.mesh.visible = false; m.ribbon.stop(); }
   }
 
   // Nach dem Zurücksetzen der Punkte: was nicht mehr freigeschaltet ist, hört sofort auf
@@ -97,6 +100,8 @@ export class AbilityDeck {
     if (!this.player.flying) { this.say('Sprungschub geht nur im Flug'); return false; }
     this.player.velocity.copy(direction).multiplyScalar(DASH_SPEED);
     this.player.emit('sonic');
+    this.effects.dash(this.player, direction, this.player.suit.glow);
+    this.sound.play('dash');
     return true;
   }
 
@@ -107,15 +112,20 @@ export class AbilityDeck {
       .sort((a, b) => a.group.position.distanceTo(position) - b.group.position.distanceTo(position));
     if (!targets.length) { this.say('Kein Ziel in Reichweite'); return false; }
     const free = this.missiles.filter(m => m.life <= 0).slice(0, this.progress.has('swarm8') ? SWARM_BIG : SWARM_COUNT);
+    this.missileLook.set(suit.glow);
+    const back = position.clone().setY(position.y + 1.7);
+    this.effects.fx.spawn('glyph', back, { color: suit.glow, from: 0.6, to: 2.6, life: 0.55, normal: direction, spin: 5 });
+    this.effects.fx.spawn('flare', back, { color: suit.glow, from: 1, to: 3, life: 0.2 });
     free.forEach((m, i) => {
       m.target = targets[i % targets.length];
       m.life = 6;
       m.mesh.visible = true;
-      m.mesh.material.color.setHex(suit.glow);
       m.mesh.position.copy(position).y += 2;
       // Fächerförmig nach oben ausstoßen, dann einlenken
       m.velocity.set((i - (free.length - 1) / 2) * 9, 18, 0).applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.player.heading)
         .addScaledVector(direction, 25).add(this.player.velocity);
+      m.wobble = Math.random() * 6;
+      m.ribbon.start(m.mesh.position, suit.glow);
     });
     this.sound.play('swarm');
     return true;
@@ -123,18 +133,33 @@ export class AbilityDeck {
 
   nova() {
     this.blast(this.progress.has('nova90') ? NOVA_WIDE : NOVA_RADIUS, DAMAGE.nova);
-    this.sound.play('launch');
+    this.sound.play('nova');
     return true;
   }
 
-  slow() { this.active.slow = 3; this.sound.play('slow'); return true; }
+  slow() {
+    this.active.slow = 3;
+    this.effects.timewarp(this.player.position, 26);
+    this.sound.play('slow');
+    return true;
+  }
   core() {
     this.active.core = 5;
     if (this.progress.has('corefix')) this.player.vigor.heal(CORE_REPAIR);
+    this.effects.nova(this.player.position, 5, this.player.suit.glow);
+    this.effects.motes(this.center, this.player.suit.glow, 40, { spread: 1.2, rise: 7, size: 0.22 });
     this.sound.play('visor');
     return true;
   }
-  magnet() { this.active.magnet = 8; this.sound.play('visor'); return true; }
+  magnet() {
+    this.active.magnet = 8;
+    this.effects.fx.spawn('shock', this.center, { color: 0x58c8ff, edge: 0xff5fa8, from: 9, to: 0.5, life: 0.5, ease: 1 });
+    this.sound.play('magnet');
+    return true;
+  }
+
+  // Mitte der Figur
+  get center() { return this.player.position.clone().setY(this.player.position.y + 1.05); }
 
   // Vom nächsten Gegner weiter zum jeweils nächsten, keiner zweimal
   chain() {
@@ -152,14 +177,15 @@ export class AbilityDeck {
       if (!best) break;
       left.delete(best);
       const to = best.group.position.clone();
-      this.arcs.add(from, to, 0x9fe8ff);
-      this.effects.clamp(to);
+      this.effects.arcs.add(from, to, BOLT, { jag: Math.min(7, 1.5 + from.distanceTo(to) * 0.12), width: 1, life: 0.42, delay: hits * 0.045 });
+      this.effects.zap(to, BOLT);
       this.world.hurt(best, DAMAGE.chain);
       from = to;
       hits++;
     }
     if (!hits) { this.say('Kein Ziel in Reichweite'); return false; }
-    this.sound.play('swarm');
+    this.effects.fx.spawn('flare', this.center, { color: BOLT, from: 1.5, to: 4, life: 0.2 });
+    this.sound.play('zap');
     return true;
   }
 
@@ -167,6 +193,7 @@ export class AbilityDeck {
     if (!this.player.flying) { this.say('Meteorschlag geht nur im Flug'); return false; }
     this.player.stopHyper();
     this.active.meteor = 6; // spätestens dann ist jeder Boden erreicht
+    this.effects.fx.spawn('ring', this.center, { color: 0xffb347, edge: 0xe8380c, from: 0.5, to: 6, life: 0.4, normal: THREE.Object3D.DEFAULT_UP });
     this.sound.play('rocket');
     return true;
   }
@@ -179,16 +206,20 @@ export class AbilityDeck {
     if (player.flying && player.altitude > 0.8) { player.velocity.set(0, -METEOR_SPEED, 0); return; }
     this.active.meteor = 0;
     player.velocity.set(0, 0, 0);
-    this.blast(METEOR_RADIUS, DAMAGE.meteor);
-    this.effects.hero(player.position, 1, player.suit.glow, world);
+    this.blast(METEOR_RADIUS, DAMAGE.meteor, false);
+    // Die Faustlandung hat sich schon gemeldet, dann nur noch glutrot färben
+    const landing = player.events.find(event => event.type === 'hero');
+    if (landing) landing.color = LAVA;
+    else this.effects.hero(player.position, 1, LAVA, world);
+    this.effects.crater(player.position, METEOR_RADIUS);
     this.sound.play('hero');
   }
 
   // Druckwelle um die Figur
-  blast(radius, damage) {
+  blast(radius, damage, shown = true) {
     const { player, world } = this;
     const center = player.position;
-    this.effects.nova(center, radius, player.suit.glow);
+    if (shown) this.effects.nova(center, radius, player.suit.glow);
     if (!world.underground) world.city.traffic.blast(center, radius * 0.6, 15, 2);
     for (const target of world.targets) if (target.respawn <= 0 && target.group.position.distanceTo(center) < radius) world.hurt(target, damage);
   }
@@ -200,12 +231,11 @@ export class AbilityDeck {
     for (let distance = PHASE_RANGE; distance >= 3; distance -= 0.5) {
       goal.copy(player.position).addScaledVector(direction, distance);
       if (!this.free(goal)) continue;
-      this.effects.nova(player.position, 4, player.suit.glow);
-      const from = player.position.clone().setY(player.position.y + 1);
+      this.effects.phaseOut(player, player.suit.glow);
+      const from = this.center;
       player.position.copy(goal);
-      this.arcs.add(from, goal.clone().setY(goal.y + 1), player.suit.glow, { jag: 0, width: 0.5 });
-      this.effects.nova(goal, 4, player.suit.glow);
-      this.sound.play('visor');
+      this.effects.phaseIn(player, player.suit.glow, from);
+      this.sound.play('warp');
       return true;
     }
     this.say('Hier ist kein Platz für den Phasensprung');
@@ -233,12 +263,8 @@ export class AbilityDeck {
     const repair = Math.min(real, this.active.nanites) + Math.min(real, this.aid);
     this.aid = Math.max(0, this.aid - real);
     for (const id in this.active) this.active[id] = Math.max(0, this.active[id] - real);
-    this.arcs.update(real);
     this.buddyDrone.update(dt, this.active.buddy > 0 && this.player.suited && !this.world.underground);
-    if (repair) {
-      this.player.vigor.heal(repair / NANITE_TIME * NANITE_REPAIR);
-      this.effects.spark(this.steer.copy(this.player.position).setY(this.player.position.y + Math.random() * 1.9));
-    }
+    if (repair) this.player.vigor.heal(repair / NANITE_TIME * NANITE_REPAIR);
     this.fall();
     if (this.active.core > 0) {
       this.player.energy = 100;
@@ -247,7 +273,7 @@ export class AbilityDeck {
     this.world.ringReach = this.active.magnet > 0 ? 3.5 : 1;
 
     for (const m of this.missiles) {
-      if (m.life <= 0) continue;
+      if (m.life <= 0) { m.ribbon.update(real); continue; }
       m.life -= dt;
       if (m.target.respawn > 0) {
         // Ziel schon weg: nächstes suchen
@@ -259,9 +285,10 @@ export class AbilityDeck {
       m.velocity.lerp(this.steer, 1 - Math.exp(-4.5 * dt));
       m.mesh.position.addScaledVector(m.velocity, dt);
       m.mesh.lookAt(this.steer.copy(m.mesh.position).add(m.velocity));
-      this.effects.spark(m.mesh.position);
+      m.ribbon.update(dt, m.mesh.position);
       if (m.target.respawn <= 0 && m.mesh.position.distanceTo(goal) < Math.max(3.5, m.target.radius ?? 0)) {
         this.world.hurt(m.target, DAMAGE.missile);
+        this.effects.impact({ position: m.mesh.position, normal: this.steer.copy(m.velocity).normalize().negate().clone(), kind: 'target', size: 2 }, this.player.suit.glow);
         m.life = 0;
       }
       if (m.life <= 0) m.mesh.visible = false;

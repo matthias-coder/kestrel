@@ -6,7 +6,7 @@
 <title>Kestrel BETA – Flugprototyp</title>
 <link rel="icon" href="data:,">
 <style>
-  :root { --glow: #d2ff4a; --ink: #1c2140; --bone: #f4efe4; }
+  :root { --glow: #4fb4ff; --ink: #1c2140; --bone: #f4efe4; }
   * { box-sizing: border-box; margin: 0; }
   [hidden] { display: none !important; }
   body { overflow: hidden; background: #f2b8a0; color: var(--bone); font: 500 15px/1.4 "Segoe UI", system-ui, sans-serif; }
@@ -19,7 +19,7 @@
   dl { display: grid; grid-template-columns: auto auto; gap: 6px 20px; }
   dt { font-weight: 700; color: var(--glow); }
   button { padding: 14px 30px; border: 0; border-radius: 6px; background: var(--glow); color: var(--ink); font: inherit; font-size: 18px; font-weight: 700; line-height: 1; cursor: pointer; }
-  button:hover { background: #e4ff8c; }
+  button:hover { background: #a9d8ff; }
   button:focus-visible { outline: 3px solid var(--bone); outline-offset: 3px; }
 
   #room { position: absolute; right: 8vmin; bottom: 8vmin; width: 330px; display: grid; gap: 12px; padding: 20px 22px 22px; border-radius: 8px; background: rgb(28 33 64 / .9); }
@@ -189,7 +189,7 @@
   #hud.inside #hotkeys, #hud.dressing #hotkeys, #hud.bare :is(#hotkeys, #cross, #course, #abilities, #ult, #marker, #minimap-frame) { display: none; }
   #cross { position: absolute; top: 50%; left: 50%; width: 22px; height: 22px; margin: -11px; border: 2px solid var(--bone); border-radius: 50%; opacity: .85; }
   #cross::after { content: ""; position: absolute; inset: 7px; border-radius: 50%; background: var(--glow); }
-  #marker { position: absolute; top: 0; left: 0; padding: 3px 9px; border-radius: 5px; background: var(--ink); color: #d2ff4a; font-weight: 700; }
+  #marker { position: absolute; top: 0; left: 0; padding: 3px 9px; border-radius: 5px; background: var(--ink); color: #4fb4ff; font-weight: 700; }
   #toast { position: absolute; top: 18%; left: 50%; transform: translateX(-50%); padding: 10px 22px; border-radius: 8px; background: var(--ink); font-size: 22px; font-weight: 700; opacity: 0; transition: opacity .2s; }
   #toast.show { opacity: 1; }
   .launchrow { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 30px; }
@@ -229,6 +229,10 @@
   #death { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; background: rgb(60 6 14 / .55); font-size: 20px; }
   #death b { font-size: 54px; line-height: 1; font-weight: 800; letter-spacing: -.02em; }
   #boss[hidden], #death[hidden] { display: none; }
+  /* Zeitlupe und Timestop kühlen die Bildränder ab */
+  #haze { position: absolute; inset: 0; opacity: 0; transition: opacity .35s; background: radial-gradient(ellipse at center, transparent 45%, rgb(60 130 235 / .5) 100%); }
+  body.slow #haze { opacity: .75; }
+  body.timestop #haze { opacity: 1; }
   body.timestop > canvas { filter: grayscale(.75) contrast(1.1) brightness(1.05); }
 
   #minimap-frame { position: absolute; top: 20px; right: 20px; width: 250px; height: 176px; padding: 0; overflow: hidden; border-radius: 8px; border: 3px solid var(--ink); background: #1d3b57; pointer-events: auto; }
@@ -373,6 +377,7 @@
 </head>
 <body>
   <div id="hud" hidden>
+    <div id="haze"></div>
     <div id="hurt"></div>
     <canvas id="rush"></canvas>
     <canvas id="suitHud"></canvas>

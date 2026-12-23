@@ -1,62 +1,15 @@
-// gadgets.js – Effekte und Helfer der Fähigkeiten: Blitze, Leuchtspuren und die Begleitdrohne
+// gadgets.js – Helfer der Fähigkeiten: die Begleitdrohne
 import * as THREE from 'three';
 import { DAMAGE } from './combat.js';
 import { buildDrone } from './dronemodels.js';
 
-const ARC_LIFE = 0.35;
 const BUDDY_RANGE = 90;
 const SCALE = 0.32;
-const rand = THREE.MathUtils.randFloatSpread;
-
-// Gezackte oder gerade Leuchtlinien, die kurz nachglühen
-export class Arcs {
-  constructor(scene) {
-    this.arcs = Array.from({ length: 12 }, () => {
-      const geometry = new THREE.BoxGeometry(1, 1, 1);
-      const material = new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
-      const mesh = new THREE.InstancedMesh(geometry, material, 14);
-      mesh.frustumCulled = false;
-      mesh.visible = false;
-      scene.add(mesh);
-      return { mesh, life: 0 };
-    });
-    this.dummy = new THREE.Object3D();
-  }
-
-  // jag = Ausschlag der Zacken in Metern, 0 = gerade
-  add(from, to, color, { jag = 3, width = 0.35 } = {}) {
-    const arc = this.arcs.find(a => a.life <= 0);
-    if (!arc) return;
-    const count = jag ? arc.mesh.instanceMatrix.count : 1;
-    let last = from.clone();
-    for (let i = 1; i <= count; i++) {
-      const next = from.clone().lerp(to, i / count);
-      if (i < count) next.add(new THREE.Vector3(rand(jag), rand(jag), rand(jag)));
-      this.dummy.position.copy(last).lerp(next, 0.5);
-      this.dummy.scale.set(width, width, last.distanceTo(next));
-      this.dummy.lookAt(next);
-      this.dummy.updateMatrix();
-      arc.mesh.setMatrixAt(i - 1, this.dummy.matrix);
-      last = next;
-    }
-    arc.mesh.count = count;
-    arc.mesh.instanceMatrix.needsUpdate = true;
-    arc.mesh.material.color.set(color);
-    arc.mesh.visible = true;
-    arc.life = ARC_LIFE;
-  }
-
-  update(dt) {
-    for (const { mesh } of this.arcs.filter(a => a.life > 0 && (a.life -= dt) <= 0)) mesh.visible = false;
-    for (const { mesh, life } of this.arcs) if (life > 0) mesh.material.opacity = life / ARC_LIFE;
-  }
-
-  clear() { for (const arc of this.arcs) { arc.life = 0; arc.mesh.visible = false; } }
-}
+const GLOW = 0x5fe6f0;
 
 export class Buddy {
-  constructor(scene, { player, world, sound, arcs }) {
-    Object.assign(this, { player, world, sound, arcs, reload: 0 });
+  constructor(scene, { player, world, sound, effects }) {
+    Object.assign(this, { player, world, sound, effects, reload: 0, size: 0 });
     const { parts, rotors } = buildDrone('buddy');
     this.rotors = rotors;
     this.group = new THREE.Group();
@@ -75,12 +28,21 @@ export class Buddy {
 
   update(dt, active) {
     const { group } = this;
-    if (!active) { group.visible = false; return; }
+    if (!active) {
+      if (group.visible && dt) this.warp();
+      group.visible = false;
+      return;
+    }
     if (!group.visible) {
       group.visible = true;
+      this.size = 0;
       group.position.copy(this.place());
       this.reload = 0.6;
+      this.warp();
     }
+    // Baut sich aus dem Lichtkreis auf
+    this.size = Math.min(1, this.size + dt * 3);
+    group.scale.setScalar(SCALE * (0.05 + 0.95 * this.size ** 0.5));
     // Bei hohem Tempo hinge sie sonst hinterher
     group.position.lerp(this.place(), 1 - Math.exp(-(6 + this.player.speed * 0.5) * dt));
     for (const blade of this.rotors) blade.rotation.y += dt * 40;
@@ -89,9 +51,23 @@ export class Buddy {
     else group.rotation.set(0, this.player.heading + Math.PI, 0);
     if ((this.reload -= dt) > 0 || !target) return;
     this.reload = 1;
-    this.arcs.add(group.position, target.group.position, 0x6dffb8, { jag: 0, width: 0.14 });
+    const goal = target.group.position;
+    const way = goal.clone().sub(group.position).normalize();
+    this.effects.arcs.add(group.position, goal, GLOW, { jag: 0, width: 0.55, life: 0.26 });
+    this.effects.arcs.add(group.position, goal, GLOW, { jag: 0.8, width: 0.22, life: 0.2, forks: 0 });
+    this.effects.muzzle(group.position, way, GLOW, 1.1);
+    this.effects.boltHit(goal, GLOW);
     this.sound.play('shot', 0.5);
     this.world.hurt(target, DAMAGE.buddy);
+  }
+
+  // Lichtkreis beim Erscheinen und Verschwinden
+  warp() {
+    const { fx } = this.effects;
+    const at = this.group.position;
+    fx.spawn('glyph', at, { color: GLOW, from: 0.5, to: 1.7, life: 0.7, normal: THREE.Object3D.DEFAULT_UP, spin: 4 });
+    fx.spawn('shock', at, { color: GLOW, from: 0.2, to: 1.5, life: 0.45 });
+    this.effects.motes(at, GLOW, 18, { spread: 0.8, rise: 2, size: 0.18 });
   }
 
   nearest() {

@@ -63,7 +63,7 @@ export class World {
     this.scored = 0;  // Ladung für die Ult aus Treffern, main.js holt sie ab
     this.fallen = []; // Arten der gerade zerstörten Drohnen, main.js zählt sie
     this.foes = []; // treffbare Ziele des laufenden Einsatzes, siehe missions.js
-    this.sparks = [];
+    this.booms = []; // Stellen, an denen gerade eine Drohne platzt; main.js zeichnet die Explosion
 
     this.buildSky();
     this.buildTerrain();
@@ -155,6 +155,7 @@ export class World {
       new THREE.CircleGeometry(2600, 64).rotateX(-Math.PI / 2),
       sea.material
     );
+    water.renderOrder = -0.5; // vor allen anderen durchsichtigen Dingen, sonst übermalt es Kuppeln und Druckwellen
     this.scene.add(terrain, water);
     this.landscape = [terrain, water];
   }
@@ -211,9 +212,6 @@ export class World {
       this.scene.add(group);
       this.drones.push(drone);
     }
-
-    this.sparkGeometry = new THREE.TetrahedronGeometry(0.45);
-    this.sparkMaterial = new THREE.MeshBasicMaterial({ color: 0xffb3ec });
   }
 
   // ---------- Abfragen für die Figur ----------
@@ -472,7 +470,7 @@ export class World {
   paintRings() {
     this.rings.forEach((ring, i) => {
       const active = i === this.nextRing;
-      ring.material.color.set(active ? 0xd2ff4a : 0xffffff);
+      ring.material.color.set(active ? 0x4fb4ff : 0xffffff);
       ring.material.opacity = active ? 1 : i < this.nextRing ? 0.08 : 0.35;
       ring.scale.setScalar(1);
     });
@@ -514,13 +512,7 @@ export class World {
     this.fallen.push(drone.kind);
     drone.respawn = DRONE_RESPAWN;
     drone.group.visible = false;
-    for (let i = 0; i < 14; i++) {
-      const mesh = new THREE.Mesh(this.sparkGeometry, this.sparkMaterial);
-      mesh.position.copy(drone.group.position);
-      this.scene.add(mesh);
-      const velocity = new THREE.Vector3().randomDirection().multiplyScalar(10 + Math.random() * 14);
-      this.sparks.push({ mesh, velocity, life: 0.9 });
-    }
+    this.booms.push(drone.group.position.clone());
     return true;
   }
 
@@ -534,19 +526,6 @@ export class World {
     else this.city.update(this.time, dt, focus, standing);
     if (this.lapRunning) this.lapTime += dt;
     this.targetRing.scale.setScalar(1 + Math.sin(this.time * 4) * 0.04);
-
-    this.sparks = this.sparks.filter(s => {
-      s.life -= dt;
-      if (s.life <= 0) {
-        this.scene.remove(s.mesh);
-        return false;
-      }
-      s.velocity.y -= 18 * dt;
-      s.mesh.position.addScaledVector(s.velocity, dt);
-      s.mesh.rotation.x += dt * 9;
-      s.mesh.scale.setScalar(s.life / 0.9);
-      return true;
-    });
 
     // Himmel und Schattenbereich wandern mit der Figur
     this.sky.position.set(focus.x, 0, focus.z);

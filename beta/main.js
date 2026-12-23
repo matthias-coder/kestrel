@@ -342,6 +342,8 @@ let shake = 0;   // 0..1, klingt von selbst ab
 let punch = 0;   // kurzer Weitwinkel-Stoß bei Knall
 const cameraLag = new THREE.Vector3();
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
+effects.fx.calm = calm.matches;
+calm.addEventListener('change', () => { effects.fx.calm = calm.matches; });
 
 // ---------- Eingabe ----------
 
@@ -1105,6 +1107,7 @@ function drawUlt() {
   const box = $('ult');
   box.hidden = !chosen;
   document.body.classList.toggle('timestop', ults.frozen);
+  document.body.classList.toggle('slow', deck.active.slow > 0 && !ults.frozen);
   if (!chosen) return;
   box.style.setProperty('--full', active ? left / ULTS[active].time : charge / 100);
   box.classList.toggle('ready', ready);
@@ -1250,7 +1253,7 @@ const aimPoint = new THREE.Vector3();
 const SHARED = new Set(['launch', 'sonic', 'mach', 'hero', 'land', 'crash', 'roll', 'rocket', 'nanites']); // sehen und hören auch die anderen
 function handleEvents() {
   for (const event of player.events) {
-    const { type, strength, position, velocity } = event;
+    const { type, strength, position, velocity, color } = event;
     sound.play(type, strength);
     if (SHARED.has(type)) crew.sendEvent(type, position, velocity, type === 'roll' ? player.rollDirection : strength);
     if (type === 'impact') effects.impact(event, player.suit.glow);
@@ -1278,7 +1281,7 @@ function handleEvents() {
       effects.land(position, 1);
       shake = 1;
     } else if (type === 'hero') {
-      effects.hero(position, strength, player.suit.glow, world);
+      effects.hero(position, strength, color ?? player.suit.glow, world);
       if (!world.underground) world.city.traffic.blast(position, 14, 6 + strength * 7, 1.5);
       shake = 1;
       punch = 6;
@@ -1347,6 +1350,7 @@ function step(real) {
     if (lock.drone && lock.amount === 1) aimPoint.copy(lock.last);
     else aimPoint.copy(camera.position).addScaledVector(direction, 150);
     ults.update(real, aimPoint);
+    deck.auras.update(others, { ...deck.active, aid: deck.aid }, ults.frozen);
     const fallen = world.fallen.splice(0);
     missions.update(dt);
     if (!player.vigor.value) die();
@@ -1403,7 +1407,10 @@ function step(real) {
         aimPoint.copy(lock.last).addScaledVector(lock.velocity, flight);
       }
       const shot = player.shoot(aimPoint);
-      if (shot) crew.sendEvent('shot', shot.mesh.position, probe.copy(shot.velocity).normalize());
+      if (shot) {
+        crew.sendEvent('shot', shot.mesh.position, probe.copy(shot.velocity).normalize());
+        effects.muzzle(shot.mesh.position, probe, player.suit.glow, Math.min(1.6, player.tuning.shotSize));
+      }
     }
     updateHud();
     map.drawMini();
@@ -1411,6 +1418,7 @@ function step(real) {
     else helmet.clear();
   }
   handleEvents();
+  for (const spot of world.booms.splice(0)) effects.boom(spot);
   if (started) crew.sendState(real, readInput(), look);
   crew.update(others);
   if (!world.underground) effects.smoulder(dt, world.city.traffic.loose);
@@ -1429,6 +1437,9 @@ function resize() {
 }
 addEventListener('resize', resize);
 resize();
+
+// Effekte schon beim Laden übersetzen, sonst ruckelt die erste Nova
+renderer.compileAsync(scene, camera);
 
 let mapWait = 0;
 const clock = new THREE.Clock();

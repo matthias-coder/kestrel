@@ -2,6 +2,7 @@
 import { DAMAGE } from './combat.js';
 import { buildDrone } from './dronemodels.js';
 import * as THREE from 'three';
+import { PulseLook } from './fx.js';
 import { DISTRICTS, GROUND, PARK, inland, shoreAt } from './city.js';
 import { TOWER } from './tower.js';
 import { animal, boat, booth, cushion, flame, gondola, getaway, giantDrone, parcel, person, shackle } from './figures.js';
@@ -736,6 +737,8 @@ export const TYPES = {
 
 // ---------- Verwaltung ----------
 
+const HOSTILE = 0xff4a2e;
+const AHEAD = new THREE.Vector3(0, 0, 1);
 export const SHIELD_RADIUS = 20; // Nano-Schild
 const COUNTER_REACH = 2.4;
 const RETURN_SPEED = 130;
@@ -762,11 +765,11 @@ export class Missions {
     this.beam.visible = this.disc.visible = false;
     this.root.add(this.beam, this.disc);
 
-    const ball = new THREE.SphereGeometry(0.22, 10, 8);
-    const hot = this.hot = new THREE.MeshBasicMaterial({ color: 0xffa040 });
-    this.returned = new THREE.MeshBasicMaterial({ color: 0x9ff5ff }); // von der Konterrolle zurückgeworfen
+    // Gegnerische Schüsse glühen rot, von der Konterrolle zurückgeworfene blau
+    this.hot = new PulseLook(HOSTILE).shape(2.6, 0.34, 0.3);
+    this.returned = new PulseLook(0x7fe9ff).shape(4.5, 0.4);
     this.bolts = Array.from({ length: 60 }, () => {
-      const mesh = new THREE.Mesh(ball, hot);
+      const mesh = this.hot.dress(new THREE.Group(), 0.75);
       mesh.visible = false;
       this.root.add(mesh);
       return { mesh, velocity: vec(0, 0, 0), life: 0 };
@@ -929,9 +932,9 @@ export class Missions {
     b.turn = turn;
     b.owner = owner;
     b.back = b.lost = false;
-    b.mesh.material = this.hot;
+    this.dye(b, this.hot);
     b.life = 5;
-    b.mesh.visible = true;
+    this.aim(b);
     if (!silent) this.sound.playAt('shot', clamp(1 - position.distanceTo(from) / 140, 0.15, 0.8));
   }
 
@@ -957,15 +960,16 @@ export class Missions {
       for (let i = 0; i < steps && b.life > 0; i++) {
         b.mesh.position.addScaledVector(b.velocity, dt / steps);
         const distance = b.mesh.position.distanceTo(body);
-        if (domes.some(center => center.distanceTo(b.mesh.position) < SHIELD_RADIUS)) {
-          this.effects.clamp(b.mesh.position);
+        const dome = domes.find(center => center.distanceTo(b.mesh.position) < SHIELD_RADIUS);
+        if (dome) {
+          this.effects.shieldHit(b.mesh.position, dome);
           b.life = 0;
           continue;
         }
         if (distance < COUNTER_REACH && player.roll && this.counter()) {
           b.back = true;
           b.life = 3;
-          b.mesh.material = this.returned;
+          this.dye(b, this.returned);
           this.sound.play('lock');
           break;
         }
@@ -973,16 +977,24 @@ export class Missions {
           player.takeHit();
           this.onHit();
           this.sound.play('impact', 1);
-          this.effects.clamp(b.mesh.position);
+          this.effects.boltHit(b.mesh.position, HOSTILE);
           this.shake(0.55);
           b.life = 0;
         } else if (this.world.solid(b.mesh.position)) {
-          this.effects.clamp(b.mesh.position);
+          this.effects.boltHit(b.mesh.position, HOSTILE);
           b.life = 0;
         }
       }
-      b.mesh.visible = b.life > 0;
+      this.aim(b);
     }
+  }
+
+  dye(b, look) { [b.mesh.children[0].material, b.mesh.children[1].material] = [look.comet, look.orb]; }
+
+  // Schweif nach hinten drehen; b.mesh hängt in einer Gruppe ohne eigene Drehung
+  aim(b) {
+    b.mesh.visible = b.life > 0;
+    b.mesh.quaternion.setFromUnitVectors(AHEAD, vec(b.velocity.x, b.velocity.y, b.velocity.z).normalize());
   }
 
   // Zurück zum Schützen; gibt es ihn nicht mehr, fliegt der Schuss einfach davon
@@ -995,13 +1007,13 @@ export class Missions {
     const step = RETURN_SPEED * dt;
     if (goal && b.velocity.length() < step + b.owner.radius) {
       this.world.hurt(b.owner, DAMAGE.counter);
-      this.effects.clamp(position);
+      this.effects.zap(position, 0x7fe9ff);
       b.life = 0;
     } else {
       position.addScaledVector(b.velocity.setLength(RETURN_SPEED), dt);
       if (this.world.solid(position)) b.life = 0;
     }
-    b.mesh.visible = b.life > 0;
+    this.aim(b);
   }
 
   // Was E gerade auslöst: { label, use } oder null

@@ -5,6 +5,7 @@ import { SUITS } from './suits.js';
 import { FINISHES, FLIGHTS, GROWTH, loadMods } from './mods.js';
 import { BOUNDS } from './city.js';
 import { WATER_HOVER } from './world.js';
+import { PulseLook } from './fx.js';
 
 // Stellschrauben für das Fluggefühl
 export const TUNING = {
@@ -187,45 +188,6 @@ function growable(material, uniforms) {
   };
 }
 
-// Hülle eines Pulses: wirbelnde Energiebänder um einen heißen Kern, vorn dicht, hinten ausgefranst
-function pulseMaterial() {
-  return new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    uniforms: { tint: { value: new THREE.Color() }, time: { value: 0 } },
-    vertexShader: `
-      varying vec3 vSpot; varying float vFacing;
-      void main() {
-        vSpot = position;
-        vec3 p = position;
-        p.xy *= smoothstep(-1.75, 0.5, p.z) * 0.85 + 0.15; // Tropfenform
-        vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        vFacing = abs(dot(normalize(normalMatrix * normal), normalize(-mv.xyz)));
-        gl_Position = projectionMatrix * mv;
-      }`,
-    fragmentShader: `
-      uniform vec3 tint; uniform float time; varying vec3 vSpot; varying float vFacing;
-      float hash(vec2 p) { return fract(sin(dot(p, vec2(12.99, 78.23))) * 43758.54); }
-      float noise(vec2 p) {
-        vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-      }
-      void main() {
-        float around = atan(vSpot.y, vSpot.x);
-        float along = vSpot.z;
-        float bands = pow(0.5 + 0.5 * sin(around * 2.0 + along * 7.0 + time * 34.0), 3.0);
-        float grain = noise(vec2(cos(around) * 3.0 + 5.0, along * 5.0 + time * 26.0)) * noise(vec2(sin(around) * 3.0 + 9.0, along * 9.0 + time * 40.0));
-        float head = smoothstep(-1.7, 1.2, along);
-        float energy = vFacing * head + bands * 0.55 * head + grain * 1.1;
-        float alpha = clamp(energy * smoothstep(0.0, 0.45, vFacing) * smoothstep(-1.7, -0.7, along), 0.0, 1.0);
-        vec3 color = mix(tint, vec3(1.0), clamp(bands * 0.5 + pow(vFacing, 5.0) * head * 0.7, 0.0, 0.85));
-        gl_FragColor = vec4(color, alpha);
-        #include <colorspace_fragment>
-      }`,
-  });
-}
-
-
 export class Player {
   constructor(scene, world) {
     this.world = world;
@@ -304,7 +266,7 @@ export class Player {
     const bone = new THREE.MeshPhysicalMaterial({ color: 0xe6dfd0, metalness: 0.25, roughness: 0.38, clearcoat: 0.5, clearcoatRoughness: 0.3 });
     const dark = new THREE.MeshStandardMaterial({ color: 0x20242e, metalness: 0.6, roughness: 0.5 });
     const steel = new THREE.MeshStandardMaterial({ color: 0x7d8794, metalness: 0.95, roughness: 0.32 });
-    this.glow = new THREE.MeshBasicMaterial({ color: 0xd2ff4a });
+    this.glow = new THREE.MeshBasicMaterial({ color: 0x4fb4ff });
 
     this.visor = new THREE.MeshBasicMaterial();
     this.materials = [petrol, bone, dark, steel];
@@ -493,7 +455,7 @@ export class Player {
 
     // Flammen: heller Kern in farbigem Mantel
     const coreMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
-    const jacketMaterial = new THREE.MeshBasicMaterial({ color: 0xa8e02a, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
+    const jacketMaterial = new THREE.MeshBasicMaterial({ color: 0x2a8fe0, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
     this.jet = jacketMaterial;
     const flameGeometry = new THREE.ConeGeometry(1, 1, 12, 1, true).rotateX(Math.PI).translate(0, -0.5, 0);
     // Lichthof um die Schubringe, wächst mit der Schubkraft
@@ -756,8 +718,7 @@ export class Player {
     // Flamme etwas satter und dunkler als die Leuchtfugen
     this.jet.color.setHex(suit.glow).offsetHSL(0, 0.1, -0.2);
     this.glow.color.setHex(suit.glow);
-    this.shotMaterial.color.setHex(suit.glow).lerp(new THREE.Color(0xffffff), 0.8);
-    this.pulse.uniforms.tint.value.setHex(suit.glow);
+    this.pulse.set(suit.glow);
     for (const piece of this.pieces) {
       const bulk = piece.zone >= ZONE.helmet ? 1 : suit.bulk;
       piece.mesh.scale.copy(piece.size).multiply(new THREE.Vector3(bulk, 1, bulk));
@@ -1021,13 +982,9 @@ export class Player {
   }
 
   buildShots(scene) {
-    const geometry = new THREE.CapsuleGeometry(0.055, 0.9, 4, 10).rotateX(Math.PI / 2).translate(0, 0, 0.35);
-    const shell = new THREE.SphereGeometry(1, 28, 24).rotateX(Math.PI / 2).scale(0.27, 0.27, 1.7);
-    this.pulse = pulseMaterial();
-    const material = this.shotMaterial = new THREE.MeshBasicMaterial();
+    this.pulse = new PulseLook();
     for (let i = 0; i < 20; i++) {
-      const mesh = new THREE.Group();
-      mesh.add(new THREE.Mesh(geometry, material), new THREE.Mesh(shell, this.pulse));
+      const mesh = this.pulse.dress(new THREE.Group());
       mesh.visible = false;
       scene.add(mesh);
       this.shots.push({ mesh, velocity: new THREE.Vector3(), life: 0 });
@@ -1605,7 +1562,6 @@ export class Player {
   }
 
   updateShots(dt) {
-    this.pulse.uniforms.time.value = this.time;
     for (const shot of this.shots) {
       if (shot.life <= 0) continue;
       shot.life -= dt;

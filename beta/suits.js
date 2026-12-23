@@ -7,7 +7,7 @@ export const SUITS = [
     id: 'kestrel',
     name: 'Kestrel',
     note: 'ausgewogen',
-    armor: 0x0f5964, trim: 0xe6dfd0, glow: 0xd2ff4a,
+    armor: 0x0f5964, trim: 0xe6dfd0, glow: 0x4fb4ff,
     bulk: 1,
     tuning: {},
   },

@@ -5,6 +5,7 @@ import { SUITS } from './suits.js';
 import { ABILITIES, ULTS, DEFAULT_SLOTS, SLOTS } from './skills.js';
 
 const STORE = 'kestrel-beta-mods-v1';
+const OLD_LIME = 0xd2ff4a, AZURE = 0x4fb4ff;
 
 const colors = list => list.map(([name, value]) => ({ value, name }));
 
@@ -19,11 +20,11 @@ export const OPTIONS = {
     ['Silber', 0xc3cbd6], ['Türkis', 0x5fb5ad], ['Flieder', 0xb9a3d9], ['Olive', 0x7b7f4e],
   ]) },
   glow: { label: 'Licht', swatch: true, choices: colors([
-    ['Limette', 0xd2ff4a], ['Eisblau', 0x6fe6ff], ['Rosa', 0xff9be6], ['Weiß', 0xf2f6ff],
+    ['Azur', 0x4fb4ff], ['Eisblau', 0x6fe6ff], ['Rosa', 0xff9be6], ['Weiß', 0xf2f6ff],
     ['Orange', 0xffa24d], ['Violett', 0xb58cff], ['Mint', 0x6dffb8],
   ]) },
   visor: { label: 'Visier', swatch: true, choices: colors([
-    ['Limette', 0xd2ff4a], ['Eisblau', 0x6fe6ff], ['Rosa', 0xff9be6], ['Weiß', 0xf2f6ff],
+    ['Azur', 0x4fb4ff], ['Eisblau', 0x6fe6ff], ['Rosa', 0xff9be6], ['Weiß', 0xf2f6ff],
     ['Orange', 0xffa24d], ['Violett', 0xb58cff], ['Mint', 0x6dffb8],
   ]) },
   finish: { label: 'Lack', choices: [
@@ -96,6 +97,7 @@ export function loadMods() {
     for (const [key, { swatch, choices }] of Object.entries(OPTIONS)) {
       const free = swatch && Number.isInteger(entry[key]) && entry[key] >= 0 && entry[key] <= 0xffffff;
       if (free || choices.some(c => c.value === entry[key])) mods[key] = entry[key];
+      if (mods[key] === OLD_LIME) mods[key] = AZURE; // das frühere Werkslicht steckt noch in Spielständen
     }
     if (SUITS[i].nano) for (const key of Object.keys(NANO_OPTIONS)) if (allows(NANO_OPTIONS, key, entry[key])) mods[key] = entry[key];
     const picked = entry.abilities;

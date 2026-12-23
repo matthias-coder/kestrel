@@ -173,7 +173,7 @@ const PLANS = {
   },
 };
 
-PLANS.buddy = { ...PLANS.scout, colors: [0x3f5a55, 0x4fc79a], color: '#6dffb8' };
+PLANS.buddy = { ...PLANS.scout, colors: [0x3f5560, 0x4fb8c7], color: '#5fe6f0' };
 
 const kits = {};
 function kit(kind) {

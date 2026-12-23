@@ -120,7 +120,7 @@ export class CityMap {
     ctx.strokeStyle = '#1c2140';
     ctx.lineWidth = size * 0.85;
     ctx.stroke();
-    ctx.strokeStyle = '#d2ff4a';
+    ctx.strokeStyle = '#4fb4ff';
     ctx.lineWidth = size * 0.45;
     ctx.stroke();
     const quest = this.quest();
@@ -294,7 +294,7 @@ export class CityMap {
     this.world.rings.forEach(({ position: p }, i) => (i ? ctx.lineTo(p.x, p.z) : ctx.moveTo(p.x, p.z)));
     ctx.closePath();
     ctx.setLineDash([7 / view.scale, 7 / view.scale]);
-    ctx.strokeStyle = 'rgb(210 255 74 / .6)';
+    ctx.strokeStyle = 'rgb(79 180 255 / .6)';
     ctx.lineWidth = 2 / view.scale;
     ctx.stroke();
     ctx.restore();

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { DAMAGE } from './combat.js';
 import { SHIELD_RADIUS } from './missions.js';
 import { ULTS } from './skills.js';
-import { Beam, Dome } from './ultlooks.js';
+import { BEAM_RANGE, Beam, Dome } from './ultlooks.js';
 
 const FULL = 100;
 const BEAM_WIDTH = 1.6;
@@ -58,7 +58,15 @@ export class Ults {
     this.first = true;
     this.way.set(0, 0, 0);
     this.sound.play({ unibeam: 'rocket', timestop: 'slow', shield: 'visor' }[id]);
-    if (id !== 'unibeam') this.effects.nova(this.player.position, id === 'shield' ? SHIELD_RADIUS : 70, id === 'shield' ? 0x6dffb8 : 0x9fdcff);
+    const { position, suit } = this.player;
+    const at = position.clone();
+    at.y += 1.1;
+    if (id === 'shield') this.effects.nova(position, SHIELD_RADIUS, 0x6fd8ff);
+    if (id === 'timestop') this.effects.timewarp(position, 70);
+    if (id === 'unibeam') {
+      this.effects.fx.spawn('ring', at, { color: suit.glow, from: 6, to: 0.3, life: 0.3, normal: this.probe.set(Math.sin(this.player.heading), 0, Math.cos(this.player.heading)), ease: 1 });
+      this.effects.fx.spawn('flare', at, { color: suit.glow, from: 2, to: 7, life: 0.35 });
+    }
     return true;
   }
 
@@ -109,8 +117,19 @@ export class Ults {
         if (probe.copy(from).addScaledVector(way, along).distanceTo(position) < target.radius + BEAM_WIDTH) world.hurt(target, DAMAGE.beam * TICK);
       }
       const end = probe.copy(from).addScaledVector(way, length);
-      this.effects.spark(end);
+      if (length < BEAM_RANGE) this.scorch(end, way);
       world.hitCar(end, way.clone().multiplyScalar(60), 1.5);
     }
+  }
+
+  // Wo der Strahl auftrifft, spritzt und glüht es
+  scorch(end, way) {
+    const { effects, player, world } = this;
+    const at = end.clone().addScaledVector(way, -0.6);
+    const normal = world.surfaceNormal(end.clone());
+    effects.sparks(at, 7, player.suit.glow, { speed: 9, push: normal.clone().multiplyScalar(16), size: 1.1, life: 0.6 });
+    effects.fx.spawn('ember', at.clone().addScaledVector(normal, 0.1), { color: player.suit.glow, from: 1.8, to: 1.8, life: 1.6, normal });
+    effects.fx.spawn('ring', at, { color: player.suit.glow, from: 0.5, to: 4.5, life: 0.35, power: 0.7, normal });
+    effects.flash(at, 180, player.suit.glow, 0);
   }
 }
