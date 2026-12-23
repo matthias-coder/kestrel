@@ -30,7 +30,7 @@ Jeder Flug soll sich lohnen, und der Anzug soll spürbar mächtiger werden. Daf�
 | **B: vier spielbare Etappen in `beta/`** | nach jeder Etappe spielen und korrigieren | Baum ist anfangs teilweise gesperrt |
 | C: erst Ults, dann Baum | schnell Spaß | keine echten Gegner, später Umbau |
 
-**Gewählt: B**, als Vorschlag des Entwurfs. Matthias hat zur Bauweise nichts vorgegeben.
+**Gewählt: B**, von Matthias bestätigt. So bleibt jede Etappe spielbar und einzeln korrigierbar.
 
 1. Level, XP, Baum, dritte Taste, vorhandene Fähigkeiten samt Buffs, Passive
 2. Anzug-Integrität und Drohnen, die sich wehren
