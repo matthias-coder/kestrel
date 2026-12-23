@@ -57,7 +57,7 @@ export const DISTRICTS = [
   ['Harlem', 640, 20], ['Upper West Side', 350, -140], ['Upper East Side', 350, 78], ['Central Park', 350, -52], ['Midtown', 120, 26], ['Chelsea', -230, -78],
   ['Greenwich Village', -340, -60], ['East Village', -290, 120], ['SoHo', -450, -40], ['Chinatown', -455, 105], ['Financial District', -640, 40],
 ];
-export const WATERS = [['Hudson River', 180, -350], ['East River', 220, 262], ['Upper Bay', -850, 220], ['New Jersey', 60, -620], ['Brooklyn', -480, 460], ['Queens', 420, 460]];
+export const WATERS = [['Hudson River', 330, -350], ['East River', 220, 262], ['Upper Bay', -850, 220], ['New Jersey', 60, -620], ['Brooklyn', -480, 460], ['Queens', 420, 460]];
 
 function broadwayDistance(x, z) {
   let best = Infinity;

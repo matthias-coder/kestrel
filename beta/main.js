@@ -15,6 +15,8 @@ import { ABILITIES, AbilityDeck } from './abilities.js';
 import { defaultMods, saveMods } from './mods.js';
 import { Progress, SLOTS, XP, cleanSlots, placeSlot, ULTS, ULT_CHARGE, cleanUlt } from './skills.js';
 import { Station } from './station.js';
+import { Wardrobe } from './garderobe.js';
+import { saveCharacter } from './charakter.js';
 import { Terminal } from './terminal.js';
 import { Dresser } from './rig.js';
 import { Sentry } from './sentry.js';
@@ -61,6 +63,7 @@ let environment;
   studio.add(lamp);
   environment = pmrem.fromScene(studio, 0.02).texture;
   player.setEnvironment(environment);
+  world.reflect(environment);
   pmrem.dispose();
 }
 
@@ -114,7 +117,7 @@ function gainXp(amount) {
 }
 let levelNote = null; // wartet, bis der laufende Hinweis gelesen ist
 
-const { stands, cores, rig, bench, spawns } = world.hall;
+const { stands, cores, rig, bench, mirror, spawns } = world.hall;
 stands.sort((a, b) => !!a.paint - !!b.paint || a.suit - b.suit); // Werksanzüge zuerst, so steht es auch im Terminal
 const allStands = [...stands, ...cores];
 function buildFigure(stand) {
@@ -128,7 +131,7 @@ function buildFigure(stand) {
   stand.parent.add(stand.figure);
 }
 allStands.forEach(buildFigure);
-const isWorn = stand => (player.suited || !!player.suitUp || !!player.suit.nano) && stand.suit === player.suitIndex && stand.paint === (player.paint ?? null);
+const isWorn = stand => (player.suited || !!player.suitUp || player.portable) && stand.suit === player.suitIndex && stand.paint === (player.paint ?? null);
 const isPosted = stand => !!player.sentrySpot && stand.suit === player.suitIndex && stand.paint === (player.paint ?? null); // steht als Wächter draußen
 function updateStands() {
   for (const stand of allStands) stand.figure.visible = !isWorn(stand) && !isPosted(stand);
@@ -162,7 +165,8 @@ function onDeck() {
   const { x, y, z } = player.position;
   return Math.hypot(x - TOWER.x, z - TOWER.z) < 14 && y > TOWER.deck - 1 && y < TOWER.deck + 9;
 }
-const menuOpen = () => map.open || board.open || skilltree.open || station.open || terminal.open || konsole.open;
+const editing = () => station.open || wardrobe.open; // Werkstatt oder Garderobe
+const menuOpen = () => map.open || board.open || skilltree.open || editing() || terminal.open || konsole.open;
 map.quest = () => missions.active;
 const board = new Board($('board'), missions, {
   drawSpot: (canvas, offer) => map.drawSpot(canvas, offer),
@@ -366,7 +370,7 @@ function start() {
 }
 
 // Manche Umgebungen verweigern die Maussperre; dann dreht Ziehen die Kamera
-const cursorMenu = () => station.open || terminal.open || board.open || map.open || skilltree.open || konsole.open;
+const cursorMenu = () => editing() || terminal.open || board.open || map.open || skilltree.open || konsole.open;
 
 async function lockPointer() {
   try { await canvas.requestPointerLock(); } catch { /* Ziehen funktioniert weiterhin */ }
@@ -414,7 +418,7 @@ function restart() {
   player.group.visible = true;
   dresser.skip();
   if (sentry.out) { sentry.clear(); player.finishSuitUp(); updateStands(); room.sendLook(lookOf(player)); }
-  if (player.suitUp || (!player.suited && player.suit.nano)) player.finishSuitUp();
+  if (player.suitUp || (!player.suited && player.portable)) player.finishSuitUp();
   world.spawn = player.suited ? spawns.runway : spawns.terminal;
   launch.reset();
   lift.reset();
@@ -657,9 +661,59 @@ function openStation(spot, yaw) {
   fitView();
 }
 
+// ---------- Garderobe: der eigene Charakter ----------
+
+const mirrorSpot = new THREE.Vector3(mirror.x, mirror.y, mirror.z);
+const atMirror = () => onFoot() && isNear(mirrorSpot, 1.9);
+let armored = false; // trug beim Öffnen einen Anzug, der nur für die Vorschau verschwindet
+
+const wardrobe = new Wardrobe($('station'), {
+  onChange(character) {
+    player.setCharacter(character);
+    sound.play('clamp');
+  },
+  onClose() {
+    if (armored) {
+      player.suited = true;
+      player.showPieces(true);
+      if (insideBefore) toggleHelmet();
+    }
+    saveCharacter(player.character);
+    room.sendLook(lookOf(player));
+    updateStands();
+    look.yaw = player.heading;
+    look.pitch = -0.05;
+    $('hud').hidden = false;
+    fitView();
+    lockPointer();
+  },
+});
+
+function openWardrobe(spot = null) {
+  document.exitPointerLock?.();
+  keys.clear();
+  firing = false;
+  insideBefore = player.helmetView;
+  if (insideBefore) toggleHelmet();
+  player.velocity.set(0, 0, 0);
+  if (spot) {
+    player.position.copy(spot);
+    player.heading = mirror.yaw;
+  }
+  stationYaw = player.heading;
+  armored = player.suited;
+  if (armored) {
+    player.suited = false;
+    player.showPieces(false);
+  }
+  $('hud').hidden = true;
+  wardrobe.show(player.character);
+  fitView();
+}
+
 // Figur neben das Menü rücken statt dahinter
 function fitView() {
-  if (station.open && innerWidth > 800) camera.setViewOffset(innerWidth, innerHeight, 210, 0, innerWidth, innerHeight);
+  if (editing() && innerWidth > 800) camera.setViewOffset(innerWidth, innerHeight, 210, 0, innerWidth, innerHeight);
   else camera.clearViewOffset();
 }
 
@@ -685,6 +739,10 @@ addEventListener('keydown', e => {
     return;
   }
   if (e.code === 'F2' && !e.repeat && !menuOpen()) { e.preventDefault(); openKonsole(); return; }
+  if (wardrobe.open) {
+    if (['Escape', 'KeyG', 'KeyE'].includes(e.code) && !e.repeat) wardrobe.close();
+    return;
+  }
   if (station.open) {
     const typing = e.target.matches?.('input[type=text]'); // E gehört auch in Farbcodes
     if ((e.code === 'Escape' || (e.code === 'KeyE' && !typing)) && !e.repeat) station.close();
@@ -727,6 +785,11 @@ addEventListener('keydown', e => {
     return;
   }
   if (e.code === 'KeyK' && !e.repeat) { openMap(); return; }
+  if (e.code === 'KeyG' && !e.repeat && !e.ctrlKey && !e.metaKey) {
+    if (onFoot() && dead <= 0 && !launch.active && !lift.active) openWardrobe();
+    else if (player.flying) toast('Zum Umziehen erst landen');
+    return;
+  }
   if (e.code === 'KeyJ' && !e.repeat && !lift.active && !launch.active && !player.suitUp) { openBoard(); return; }
   if (e.code === 'KeyT' && !e.repeat && !e.ctrlKey && !e.metaKey && !lift.active && !launch.active && !player.suitUp) { openTree(); return; }
   if (GAME_KEYS.has(e.code)) e.preventDefault();
@@ -741,16 +804,16 @@ addEventListener('keydown', e => {
     if (!player.suited && e.code === 'Space') { player.jump(); return; }
     if (!player.suited && e.code === 'KeyN') {
       if (sentry.out) toggleSentry();
-      else if (player.suit.nano) player.startNano(false);
+      else if (player.portable) player.startCarried(false);
       else toast('Wähle zuerst am Terminal einen Anzug');
       return;
     }
     if (player.suited && e.code === 'KeyN') {
-      if (!player.suit.nano) { keys.clear(); toggleSentry(); return; }
+      if (!player.portable) { keys.clear(); toggleSentry(); return; }
       else if (player.flying) toast('Zum Ablegen erst landen');
       else {
         if (player.helmetView) toggleHelmet();
-        player.startNano(true);
+        player.startCarried(true);
       }
     }
     if (player.suited && e.code === 'KeyH' && !player.helmetView) {
@@ -766,6 +829,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyE' && !e.repeat) {
     if (atTerminal()) { openTerminal(); return; }
     if (atStation()) { openStation(stationSpot, bench.yaw); return; }
+    if (atMirror()) { openWardrobe(mirrorSpot); return; }
     const core = nearCore();
     if (core) { useCore(core); return; }
     const { action } = missions;
@@ -829,7 +893,7 @@ document.addEventListener('pointerlockchange', () => {
 });
 $('minimap-frame').addEventListener('click', e => { e.currentTarget.blur(); openMap(); });
 canvas.addEventListener('mousedown', e => {
-  if (!started || station.open || terminal.open || board.open || skilltree.open || konsole.open || e.button !== 0) return;
+  if (!started || editing() || terminal.open || board.open || skilltree.open || konsole.open || e.button !== 0) return;
   if (document.pointerLockElement !== canvas) lockPointer();
   firing = true;
 });
@@ -841,7 +905,7 @@ addEventListener('mousemove', e => {
     if (e.target === canvas) rig.spin.angle += e.movementX * 0.01;
     return;
   }
-  if (station.open) { // Ziehen dreht den Anzug in der Vorschau
+  if (editing()) { // Ziehen dreht den Anzug in der Vorschau
     if (e.target === canvas) player.heading += e.movementX * 0.01;
     return;
   }
@@ -975,12 +1039,12 @@ function updateCamera(dt) {
     blendTurn.copy(camera.quaternion);
     blend = 1;
   } else if (started && player.suitUp && !player.suitUp.rush) placeSuitUpCamera();
-  else if (station.open) placeStationCamera();
+  else if (editing()) placeStationCamera();
   else if (started && player.helmetView) placeHelmetCamera();
   else if (lift.active) placeLiftCamera();
   else if (launch.active) placeLaunchCamera();
   else if (player.heroTime > 0.9 && !calm.matches) placeHeroCamera();
-  if (blend > 0 && !player.suitUp && !station.open && !terminal.open && !dresser.active && (!(lift.active || launch.active) || player.helmetView)) {
+  if (blend > 0 && !player.suitUp && !editing() && !terminal.open && !dresser.active && (!(lift.active || launch.active) || player.helmetView)) {
     blend = Math.max(0, blend - dt / 0.8);
     const k = blend * blend * (3 - 2 * blend);
     camera.position.lerp(blendPosition, k);
@@ -1142,11 +1206,12 @@ function updateHud() {
   const way = lift.ready;
   const pad = launch.ready;
   const near = nearCore();
-  $('prompt').hidden = !near && !way && !pad && !atStation() && !atTerminal();
+  $('prompt').hidden = !near && !way && !pad && !atStation() && !atMirror() && !atTerminal();
   if (atTerminal()) $('promptText').textContent = player.suited ? 'Anzug-Terminal öffnen' : 'Anzug am Terminal auswählen';
   if (pad) $('promptText').textContent = 'Startstrecke zünden';
   if (way) $('promptText').textContent = way === 'down' ? 'Andocken und zur Anzughalle fahren' : 'Zum Landedeck hochfahren';
   if (atStation()) $('promptText').textContent = 'Werkstatt öffnen';
+  if (atMirror()) $('promptText').textContent = 'Garderobe öffnen';
   for (let slot = 0; slot < SLOTS; slot++) {
     const { name, ready, active, charges } = deck.status(slot) ?? { name: 'leer', ready: 0, active: false };
     const box = $('ability' + slot);
@@ -1172,10 +1237,10 @@ function updateHud() {
     $('prompt').hidden = false;
     key.textContent = 'N';
     $('promptText').textContent = sentry.near && player.peak === null ? 'Einsteigen' : 'Anzug rufen';
-  } else if ($('prompt').hidden && !player.suited && player.suit.nano && (onFoot() || falling) && !dresser.active) {
+  } else if ($('prompt').hidden && !player.suited && player.portable && (onFoot() || falling) && !dresser.active) {
     $('prompt').hidden = false;
     key.textContent = 'N';
-    $('promptText').textContent = falling ? 'Anzug rufen' : 'Nano-Anzug anlegen';
+    $('promptText').textContent = falling ? 'Anzug rufen' : player.suit.kase ? 'Auf den Koffer steigen' : 'Nano-Anzug anlegen';
   }
   $('skip').hidden = !(player.suitUp && !player.suitUp.rush) && !dresser.active && !(sentry.busy && !sentry.catching) && !(lift.active && lift.stage === 2);
   $('marker').style.visibility = world.underground ? 'hidden' : '';
@@ -1252,7 +1317,7 @@ function drawSuitHud() {
   mark('keyFire', player.aimTime > 0, player.energy < tuning.shotCost);
   mark('keyDown', keys.has('KeyC'), !player.flying);
   mark('keyMask', player.maskOpen);
-  $('keyNano').lastChild.textContent = player.suit.nano ? 'Anzug ablegen' : 'Aussteigen';
+  $('keyNano').lastChild.textContent = player.suit.kase ? 'Zum Koffer falten' : player.suit.nano ? 'Anzug ablegen' : 'Aussteigen';
 }
 
 // ---------- Schleife ----------
@@ -1331,7 +1396,7 @@ function step(real) {
   const dt = real * pace; // Zeit der Welt
   const own = frozen || deck.ownPace ? real : dt; // Zeit für Figur und Kamera
   const others = frozen ? real : dt; // Freunde und Abläufe am Anzug bleiben im Timestop nicht hängen
-  if (station.open) look.yaw = player.heading;
+  if (editing()) look.yaw = player.heading;
   if (terminal.open && !calm.matches) rig.spin.angle += real * 0.35;
   if (world.underground) rig.update(real, performance.now() / 1000, dresser.atRig && player.suitUp?.groups ? player.suitUp : null, dresser.active && dresser.atRig);
   if (started) {
@@ -1405,7 +1470,7 @@ function step(real) {
   camera.updateMatrixWorld();
   if (terminal.open) placeTags();
   if (started) {
-    if (player.suited && !player.suitUp && !dresser.active && !lift.active && !launch.active && !station.open && !world.underground && player.heroTime <= 0.9) updateLock(own, frozen);
+    if (player.suited && !player.suitUp && !dresser.active && !lift.active && !launch.active && !editing() && !world.underground && player.heroTime <= 0.9) updateLock(own, frozen);
     else lock.drone = null;
     const speed = player.flying && !calm.matches ? player.speed : 0;
     rush.update(own, THREE.MathUtils.smoothstep(speed, 42, 105) * 0.55 + THREE.MathUtils.smoothstep(speed, 105, 200) * 0.45);
@@ -1474,7 +1539,7 @@ const dev = new DevTools({
 });
 // Zugriff für die Browser-Konsole, z. B. game.player.energy = 100; nur mit Freigabe oder beim Testen auf dem eigenen Rechner
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
-const access = { dev, renderer, ults, squad, skilltree, progress, applyProgress, gainXp, missions, board, sentry, terminal, dresser, rig, stands, cores, room, crew, map, lift, launch, player, deck, station, effects, sound, world, look, camera, keys, step, render: draw };
+const access = { dev, renderer, ults, squad, skilltree, progress, applyProgress, gainXp, missions, board, sentry, terminal, dresser, rig, stands, cores, room, crew, map, lift, launch, player, deck, station, wardrobe, effects, sound, world, look, camera, keys, step, render: draw };
 const pass = new Pass({
   send: message => room.send(message),
   changed() {

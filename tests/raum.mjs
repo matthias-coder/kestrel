@@ -238,6 +238,17 @@ await check('Absturz ohne Anzug: Freund sieht die Figur verschwinden', async () 
   return same([gone, await ben.evaluate(() => until(() => mate().group.visible))], [true, true]);
 });
 
+await check('Freund sieht den eigenen Charakter', async () => {
+  await ada.evaluate(async () => {
+    game.wardrobe.show(game.player.character);
+    game.wardrobe.character.figur = 'frau';
+    game.wardrobe.character.kopf = 'hut';
+    game.wardrobe.changed('.foot button');
+    game.wardrobe.close();
+  });
+  return ben.evaluate(() => until(() => mate().player?.character?.kopf === 'hut' || mate().character?.kopf === 'hut'));
+});
+
 await check('Falsche Nachrichten bewirken nichts', () => ada.evaluate(async () => {
   const { room, crew } = game;
   const [id] = crew.mates.keys();

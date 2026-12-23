@@ -408,7 +408,7 @@ export class Lift {
     const { position: p, speed } = this.player;
     if (this.active || this.player.suitUp) return null;
     if (this.player.carried) return null;
-    if (this.world.inVault(p.x, p.y, p.z)) return Math.hypot(p.x - VAULT.x, p.z - VAULT.z) < 2.4 && !this.player.flying && (this.player.suited || this.player.suit.nano) ? 'up' : null;
+    if (this.world.inVault(p.x, p.y, p.z)) return Math.hypot(p.x - VAULT.x, p.z - VAULT.z) < 2.4 && !this.player.flying && (this.player.suited || this.player.portable) ? 'up' : null;
     const distance = Math.hypot(p.x - TOWER.x, p.z - TOWER.z);
     return this.player.suited && distance < 6 && p.y > TOWER.deck - 1 && p.y < TOWER.deck + 9 && speed < 30 ? 'down' : null;
   }

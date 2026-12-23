@@ -55,4 +55,15 @@ export const SUITS = [
       flySpeed: 36, boostSpeed: 90, climbSpeed: 24, accel: 2.8, launchSpeed: 28, boostDrain: 25, recharge: 18, sonicSpeed: 70, hyperSpeed: 210,
     },
   },
+  {
+    id: 'kurier',
+    name: 'Kurier',
+    note: 'Aktenkoffer, mit N überall draufsteigen und anziehen',
+    kase: true, // faltet sich zum Koffer zusammen, siehe koffer.js
+    armor: 0x7c4530, trim: 0x2a2d36, glow: 0xffdcb0,
+    bulk: 0.94,
+    tuning: {
+      flySpeed: 38, boostSpeed: 84, climbSpeed: 24, accel: 3.3, boostDrain: 26, sonicSpeed: 67, shotCost: 3, shotCooldown: 0.13, shotSize: 0.85, rollTime: 0.6, rollKick: 19,
+    },
+  },
 ];

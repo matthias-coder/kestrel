@@ -767,6 +767,76 @@ await check('Drohnen umfliegen auch runde Türme', () => {
   return same(inside, []);
 });
 
+// ---------- Flugzeugträger, Garderobe, Koffer ----------
+
+await check('Flugzeugträger: landen, Turbinen fest, Drohnen fliegen darunter durch', async () => {
+  const { CARRIER, carrierSpot, carrierTurbines } = await import('./carrier.js');
+  onFoot(0);
+  const { player, world, squad } = game;
+  const { x, z, y } = carrierSpot();
+  player.position.set(x, y + 3, z);
+  run(2);
+  const landed = Math.abs(player.position.y - CARRIER.deck) < 0.3 && player.group.visible;
+  const solid = carrierTurbines().every(([a, b]) => world.towers.some(t => Math.hypot(t.x - a, t.z - b) < 1 && world.blocked(player.position.clone().set(a, (t.base + t.top) / 2, b))));
+  fresh();
+  player.position.set(x, y + 1, z);
+  const hunter = foeAt('hunter', 30);
+  hunter.group.position.set(x, 60, z + 120);
+  hunter.mode = 'attack';
+  let stuck = 0;
+  for (let t = 0; t < 12; t += 0.05) { squad.update(0.05, {}); if (world.blocked(hunter.group.position)) stuck++; }
+  return same([landed, carrierTurbines().length, solid, stuck], [true, 4, true, 0]);
+});
+
+await check('Garderobe: Wahl wirkt sofort, wird gespeichert, Anzug kommt zurück', () => {
+  fresh();
+  onFoot(0);
+  const { player, wardrobe } = game;
+  press('KeyG');
+  const opened = wardrobe.open;
+  const click = name => [...document.querySelectorAll('#station button')].find(b => b.textContent === name).click();
+  click('Frau');
+  click('Haare');
+  click('Dutt');
+  click('Accessoires');
+  click('Umhang');
+  press('Escape');
+  const saved = JSON.parse(localStorage.getItem('kestrel-beta-charakter-v1'));
+  const seen = [opened, wardrobe.open, player.character.figur, saved.figur, saved.frisur, saved.ruecken, document.querySelector('#hud').hidden];
+  press('KeyN');
+  run(5);
+  return same([...seen, player.suited], [true, false, 'frau', 'frau', 'dutt', 'umhang', false, true]);
+});
+
+await check('Koffer: aufsteigen, zusammenfalten, im freien Fall', () => {
+  const kurier = [...game.cores, ...game.stands].find(s => game.player.setSuit(s.suit) || game.player.suit.kase).suit;
+  const drop = height => {
+    onFoot(height);
+    const { player } = game;
+    player.setSuit(kurier);
+    player.finishSuitUp();
+    player.undress();
+    return player;
+  };
+  const player = drop(0);
+  run(0.2);
+  const held = [player.suited, player.kase.root.visible];
+  press('KeyN');
+  run(6);
+  const worn = [player.suited, player.kase.root.visible];
+  press('KeyN');
+  run(4);
+  const folded = [player.suited, player.suitUp, player.kase.root.visible, player.pieces.some(p => p.mesh.visible)];
+  drop(60);
+  run(0.4);
+  press('KeyN');
+  run(4);
+  const saved = [player.suited, player.group.visible];
+  player.setSuit(0);
+  player.finishSuitUp();
+  return same([held, worn, folded, saved], [[false, true], [true, false], [false, null, true, false], [true, true]]);
+});
+
 await check('Offenes Menü schützt vor Schüssen, die schon fliegen', () => {
   fresh();
   press('KeyT');

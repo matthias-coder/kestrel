@@ -170,16 +170,24 @@ export class Squad {
     const { world } = this;
     const { velocity, group: { position } } = drone;
     // Kegeltürme zählt floorAt nur an der Spitze, am Fuß sind sie breiter
-    const roof = (x, z) => world.near(x, z).towers.reduce(
-      (top, t) => (Math.hypot(x - t.x, z - t.z) < t.radius + 2 ? Math.max(top, t.top) : top), world.floorAt(x, z)) + CLEARANCE;
+    // Der Flugzeugträger schwebt: Wer tiefer ist, fliegt darunter durch statt hinein
+    let ceiling = world.ceiling;
+    const roof = (x, z) => {
+      const { towers, boxes } = world.near(x, z);
+      const over = towers.filter(t => Math.hypot(x - t.x, z - t.z) < t.radius + 2);
+      const hang = [...over, ...boxes.filter(b => b.hang && world.insideBox(b, x, z))].find(o => o.hang > position.y)?.hang;
+      if (hang) ceiling = Math.min(ceiling, hang - 4);
+      return over.reduce((top, t) => (hang && t.hang ? top : Math.max(top, t.top)), world.floorAt(x, z, hang ?? Infinity)) + CLEARANCE;
+    };
     const low = Math.max(roof(position.x, position.z), roof(position.x + velocity.x * 0.7, position.z + velocity.z * 0.7));
-    const wish = new THREE.Vector3(goal.x, clamp(goal.y, low, Math.max(low, world.ceiling)), goal.z).sub(position).multiplyScalar(1.5).clampLength(0, speed);
+    const wish = new THREE.Vector3(goal.x, clamp(goal.y, low, Math.max(low, ceiling)), goal.z).sub(position).multiplyScalar(1.5).clampLength(0, speed);
     velocity.lerp(wish, 1 - Math.exp(-2.5 * dt));
     const next = position.clone().addScaledVector(velocity, dt);
     if (next.y < roof(next.x, next.z) - 2) { // Wand voraus: auf der Stelle steigen
       velocity.set(0, Math.max(18, speed), 0);
       next.copy(position).addScaledVector(velocity, dt);
     }
+    if (ceiling < world.ceiling && next.y > ceiling + 2) next.y = Math.min(next.y, Math.max(ceiling + 2, position.y));
     position.copy(next);
   }
 

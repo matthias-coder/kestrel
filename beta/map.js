@@ -1,5 +1,6 @@
 // map.js – Minimap am Bildrand und große, zoombare Karte
 import { DRONES } from './combat.js';
+import { CARRIER, carrierOutline, carrierTurbines } from './carrier.js';
 import { BOUNDS, BROADWAY, DISTRICTS, LIBERTY, PLACES, WATERS, brooklynShore, drawPark, jerseyShore, traceIsland } from './city.js';
 import { TOWER } from './tower.js';
 
@@ -85,6 +86,22 @@ export class CityMap {
     ctx.stroke();
     // Je höher das Haus, desto heller
     for (const b of buildings) box(b, `hsl(228 24% ${30 + Math.min(1, b.y1 / 130) * 42}%)`, -0.4);
+    // Fliegender Flugzeugträger über dem Hudson
+    ctx.fillStyle = '#59627a';
+    ctx.strokeStyle = '#dfe6f2';
+    ctx.lineWidth = 3;
+    for (const [x, z] of carrierTurbines()) {
+      ctx.beginPath();
+      ctx.arc(x, z, 28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    carrierOutline().forEach(([x, z], i) => (i ? ctx.lineTo(x, z) : ctx.moveTo(x, z)));
+    ctx.closePath();
+    ctx.fillStyle = '#8f9ab3';
+    ctx.fill();
+    ctx.stroke();
     drawPark(ctx, { grass: '#4c7a5c', path: '#a9b98a', lake: '#2d5f7d' });
     ctx.strokeStyle = '#c3bba9';
     ctx.lineWidth = 9;
@@ -325,6 +342,7 @@ export class CityMap {
       ctx.fill();
       if (close || Math.abs(p.z) > 200) text(p.name, p.x, p.z, 13, '#ffd9a6', 16, 600);
     }
+    text(`Flugzeugträger ${CARRIER.name}`, CARRIER.x, CARRIER.z, 13, '#e6edf8', 0, 600);
     this.drawLive(ctx, at, 8);
     const quest = this.quest();
     if (quest) text(quest.title, quest.target.x, quest.target.z, 15, quest.color, -28);

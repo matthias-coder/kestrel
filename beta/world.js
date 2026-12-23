@@ -6,6 +6,7 @@ import { buildHall } from './hall.js';
 import { buildTunnel } from './launch.js';
 import { terrainMaterial, waterMaterial } from './surfaces.js';
 import { BOUNDS, COURSE, buildCity, cityHeight, inland } from './city.js';
+import { buildCarrier } from './carrier.js';
 import { HORIZON, Sky } from './sky.js';
 
 
@@ -74,6 +75,7 @@ export class World {
     this.tunnel = buildTunnel(this);
     this.city = buildCity(this, [{ x: TOWER.x, z: TOWER.z, radius: 20 }]);
     this.landscape.push(this.city.group);
+    this.carrier = buildCarrier(this);
     this.buildIndex();
     this.spawn = this.hall.spawns.runway; // main.js wählt je nach Lage den Platz am Terminal
     this.buildDrones();
@@ -167,6 +169,12 @@ export class World {
     for (const b of this.boxes) put('boxes', b, Math.hypot(b.hx, b.hz) + 2);
     for (const t of this.towers) put('towers', t, t.radius + 2);
     for (const c of this.crowns) put('crowns', c, c.radius);
+  }
+
+  // Himmel spiegelt sich in Autolack, Scheiben und den Jets auf dem Träger
+  reflect(texture) {
+    for (const { material } of this.city.traffic.fleets) Object.assign(material, { envMap: texture, envMapIntensity: 0.8, needsUpdate: true });
+    this.carrier.reflect(texture);
   }
 
   near(x, z) {
@@ -503,7 +511,10 @@ export class World {
     this.time += dt;
     this.seaTime.value = this.time % 2000;
     if (this.underground) this.hall.update(this.time);
-    else this.city.update(this.time, dt, focus, standing);
+    else {
+      this.city.update(this.time, dt, focus, standing);
+      this.carrier.update(this.time);
+    }
     if (this.lapRunning) this.lapTime += dt;
     this.targetRing.scale.setScalar(1 + Math.sin(this.time * 4) * 0.04);
 

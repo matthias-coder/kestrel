@@ -6,6 +6,9 @@ import { FINISHES, FLIGHTS, GROWTH, loadMods } from './mods.js';
 import { BOUNDS } from './city.js';
 import { WATER_HOVER } from './world.js';
 import { PulseLook } from './fx.js';
+import { loadCharacter } from './charakter.js';
+import { dressCharacter } from './kleidung.js';
+import { CASE_HEIGHT, buildCase } from './koffer.js';
 
 // Stellschrauben für das Fluggefühl
 export const TUNING = {
@@ -113,6 +116,10 @@ const PIECE_FLIGHT = 0.78;
 const STEPS = [['shin', 0.9, 'low'], ['chest', 1.45, 'high'], ['thigh', 2.0, 'low'], ['arm', 2.65, 'high'], ['hip', 3.1, 'low'], ['forearm', 3.85, 'high'], ['helmet', 5.05, 'high'], ['visor', 5.7, 'high']];
 const SUIT_TIME = 6.8;
 const RUSH_TIME = 1.2; // so schnell wächst der Nano-Anzug im freien Fall
+// Koffer-Anzug: Wurf und Sprung, dann klettern die Zonen von den Füßen zum Kopf
+const CASE = { land: 0.75, open: 0.7, flight: 0.62, spread: 0.3, end: 4.5, steps: { shin: 1.15, thigh: 1.55, hip: 1.9, chest: 2.2, arm: 2.6, forearm: 2.95, helmet: 3.3, visor: 3.6 } };
+// Abstand der Zonen vom Magnetkern: so weit muss die Kristallfront sein, bis sie die Kleidung verdeckt
+const NANO_COVER = { 0: 1.35, 1: 0.95, 2: 0.6, 3: 0.3, 4: 0.5, 5: 0.8, 6: 0.42, 7: 0.42 };
 
 // Kratzer und Körnung für Glanz und Relief der Platten
 function wearTexture() {
@@ -147,6 +154,8 @@ function wearTexture() {
 
 // Nano-Anzug: Material erscheint als wachsende Kristalle rund um den Kern
 const NANO_REACH = 2.3;
+// Koffer hochkant neben dem Bein: Griff oben, Breitseite in Laufrichtung
+const CARRIED = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, -1, 0)));
 function growable(material, uniforms) {
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
@@ -198,6 +207,8 @@ export class Player {
     this.acceleration = new THREE.Vector3(); // geglättet, im Blickrahmen: x = rechts, y = hoch, z = vorwärts
     this.shots = [];
     this.events = [];
+    this.slim = 0;      // 1 = Körperbau ohne Panzer
+    this.under = [];    // Unteranzug, nur unter der Panzerung zu sehen
     this.pieces = [];   // alle Panzerteile, die beim Anlegen einzeln anfliegen
     this.struts = [];   // Kolben an Ellbogen und Knien
     this.suited = true;
@@ -208,6 +219,7 @@ export class Player {
     this.passives = { shotDamage: 1, drain: 1, recharge: 1 }; // aus dem Skilltree, Mitspieler behalten diese Werte
     this.mods = loadMods(); // Gestaltung aus der Werkstatt, je Anzug
     this.buildModel();
+    this.setCharacter(loadCharacter());
     this.buildShots(scene);
     scene.add(this.group);
     this.setSuit(0);
@@ -310,6 +322,7 @@ export class Player {
       parent.add(mesh);
       // Dunkle Teile sind der Unteranzug, alles andere ist Panzerung
       if (material !== dark || helmet) this.pieces.push({ mesh, zone, only, not });
+      else this.under.push({ mesh, zone });
       return mesh;
     };
     // Panzerplatte mit gebrochenen Kanten aus einem Umriss
@@ -663,6 +676,11 @@ export class Player {
       this.exhaust.add(flame);
     }
 
+    // Der Anzug „Kurier“ als Koffer in der rechten Hand oder unter den Füßen
+    this.kase = buildCase({ armor: petrol, trim: bone, steel, glow, dark });
+    this.kase.root.visible = false;
+    this.group.add(this.kase.root);
+
     // Offene Schalen brauchen beidseitiges Zeichnen
     for (const material of [petrol, bone]) material.side = THREE.DoubleSide;
     for (const piece of this.pieces) {
@@ -723,6 +741,7 @@ export class Player {
     for (const piece of this.pieces) {
       const bulk = piece.zone >= ZONE.helmet ? 1 : suit.bulk;
       piece.mesh.scale.copy(piece.size).multiply(new THREE.Vector3(bulk, 1, bulk));
+      piece.full = piece.mesh.scale.clone();
     }
     this.showPieces(this.suited);
   }
@@ -730,14 +749,139 @@ export class Player {
   // Alle Teile an ihrem Platz zeigen oder ausblenden
   showPieces(visible) {
     for (const piece of this.pieces) {
-      const { mesh, home, turn } = piece;
+      const { mesh, home, turn, full } = piece;
       mesh.visible = visible && this.fits(piece);
       mesh.position.copy(home);
       mesh.quaternion.copy(turn);
+      if (full) mesh.scale.copy(full);
     }
     for (const { sleeve, rod } of this.struts) sleeve.visible = rod.visible = visible;
     // Der Kern sitzt auf der jeweils äußersten Brustschicht
-    this.core.position.z = !visible ? -0.184 : { basalt: -0.35, zenit: -0.254 }[this.suit.plates] ?? -0.25;
+    this.core.position.z = !visible ? -this.outfit.front : { basalt: -0.35, zenit: -0.254 }[this.suit.plates] ?? -0.25;
+  }
+
+  // Person im Anzug neu aufbauen, siehe charakter.js
+  setCharacter(character) {
+    this.outfit?.dispose();
+    this.character = character;
+    this.outfit = dressCharacter(this, character, ZONE);
+    if (this.suit && !this.suited) this.core.position.z = -this.outfit.front;
+  }
+
+  // Diese Anzüge hat man immer dabei: als Magnetkern auf der Brust oder als Koffer
+  get portable() { return !!(this.suit.nano || this.suit.kase); }
+
+  startCarried(reverse) {
+    if (this.suit.nano) this.startNano(reverse);
+    else this.startCase(reverse);
+  }
+
+  // Koffer hinwerfen und draufspringen; reverse = der Anzug faltet sich wieder zusammen
+  startCase(reverse) {
+    const rush = !reverse && this.peak !== null;
+    if (!rush) this.velocity.set(0, 0, 0);
+    this.suited = false;
+    this.maskOpen = false;
+    this.showPieces(reverse);
+    const steps = Object.entries(CASE.steps).map(([name, start]) => {
+      const pieces = this.pieces.filter(p => p.zone === ZONE[name] && this.fits(p));
+      return { zone: ZONE[name], pieces: pieces.map((piece, i) => ({ piece, start: start + CASE.spread * i / pieces.length, k: reverse ? 1 : 0 })), k: reverse ? 1 : 0 };
+    });
+    this.suitUp = { kase: true, time: 0, clock: reverse ? CASE.end : rush ? CASE.land : 0, end: rush ? RUSH_TIME : reverse ? 2.7 : CASE.end, reverse, rush, steps };
+    this.emit('servo');
+  }
+
+  updateCase() {
+    const s = this.suitUp;
+    const share = clamp(s.time / s.end, 0, 1);
+    const before = s.clock;
+    s.clock = s.reverse ? CASE.end * (1 - share) : s.rush ? lerp(CASE.land, CASE.end, share) : s.time;
+    const passed = at => (before < at) !== (s.clock < at);
+    if (passed(CASE.land)) this.events.push({ type: 'clamp', strength: 1, position: this.position.clone(), velocity: this.velocity });
+    this.group.updateMatrixWorld(true);
+    const center = this.kase.root.getWorldPosition(new THREE.Vector3());
+    const [home, bow, inverse] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Quaternion()];
+    for (const step of s.steps) {
+      let least = 1;
+      for (const entry of step.pieces) {
+        const { piece, start } = entry;
+        const k = clamp((s.clock - start) / CASE.flight, 0, 1);
+        least = Math.min(least, k);
+        if (k === entry.k && (k === 0 || k === 1)) continue;
+        entry.k = k;
+        const { mesh } = piece;
+        mesh.visible = k > 0;
+        if (k === 1) { mesh.position.copy(piece.home); mesh.quaternion.copy(piece.turn); mesh.scale.copy(piece.full); continue; }
+        // Vom Koffer außen am Körper hoch, dabei klappt die Platte auf
+        const p = smoothstep(k, 0, 1);
+        mesh.parent.localToWorld(home.copy(piece.home));
+        bow.copy(home).sub(center).setY(0);
+        if (bow.lengthSq() < 0.0004) bow.set(-Math.sin(this.heading), 0, -Math.cos(this.heading)).multiplyScalar(0.1);
+        bow.setLength(0.42).add(center);
+        bow.y = lerp(center.y, home.y, 0.72);
+        const a = center.clone().lerp(bow, p);
+        mesh.position.copy(mesh.parent.worldToLocal(a.lerp(bow.lerp(home, p), p)));
+        mesh.quaternion.copy(piece.turn).multiply(inverse.setFromAxisAngle(new THREE.Vector3(1, 0, 0), (1 - p) * 4));
+        mesh.scale.copy(piece.full).multiplyScalar(lerp(0.12, 1, p));
+      }
+      if ((step.k < 1 && least === 1) || (step.k === 1 && least < 1)) this.events.push({ type: 'clamp', strength: 1, position: home.copy(this.position).setY(this.position.y + 0.3 + step.zone * 0.22), velocity: this.velocity });
+      if (step.k === 0 && least > 0) this.emit('servo');
+      step.k = least;
+    }
+    if (s.time >= s.end) this.skipSuitUp();
+  }
+
+  // Koffer: in der Hand, im Wurf, unter den Füßen. Rückgabe: so hoch steht die Figur darüber
+  placeCase() {
+    const { root } = this.kase;
+    const s = this.suitUp?.kase ? this.suitUp : null;
+    root.visible = !!s || (!!this.suit.kase && !this.suited && !this.suitUp);
+    if (!root.visible) return 0;
+    const { elbow } = this.arms[1];
+    const clock = s ? s.clock : 0;
+    const drop = s ? smoothstep(clock, 0.12, CASE.land - 0.1) : 0;
+    // In der Hand hängt er senkrecht, die Schmalseite nach außen
+    this.group.updateWorldMatrix(true, true);
+    const hand = elbow.localToWorld(new THREE.Vector3(0, -0.4, -0.004));
+    const carried = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, this.heading, 0)).multiply(CARRIED);
+    const held = new THREE.Vector3(0, -CASE_HEIGHT / 2, 0.245).applyQuaternion(carried).add(hand);
+    const flat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, this.heading, 0));
+    root.quaternion.slerpQuaternions(carried, flat, drop);
+    root.position.copy(this.group.worldToLocal(held)).lerp(new THREE.Vector3(0, 0, 0), drop);
+    root.position.y += Math.sin(drop * Math.PI) * 0.12;
+    const used = smoothstep(clock, CASE.steps.shin, CASE.end - 0.2);
+    this.kase.pose(smoothstep(clock, CASE.land, CASE.land + CASE.open), used);
+    root.scale.setScalar(Math.max(0.01, 1 - smoothstep(clock, CASE.end - 0.45, CASE.end)));
+    if (!s) return 0;
+    const hop = s.rush ? 0 : Math.sin(smoothstep(clock, 0.15, CASE.land) * Math.PI) * 0.42;
+    return hop + CASE_HEIGHT * 0.5 * smoothstep(clock, 0.35, 0.6) * (1 - used);
+  }
+
+  // Ist diese Zone schon unter der Panzerung verschwunden?
+  covered(zone) {
+    if (this.suited) return true;
+    const s = this.suitUp;
+    if (!s) return false;
+    if (s.nano) return this.nano.nanoFront.value > NANO_COVER[zone];
+    if (s.kase) return s.steps.find(step => step.zone === zone).k > 0.85;
+    const parts = s.groups.filter(g => g.pieces[0].zone === zone);
+    return parts.length > 0 && parts.every(g => g.k > 0.9);
+  }
+
+  // Kleidung und Unteranzug wechseln sich Zone für Zone ab
+  showOutfit(dt) {
+    const { outfit } = this;
+    const hidden = Object.values(ZONE).map(zone => this.covered(zone));
+    for (const { group, zone } of outfit.groups) group.visible = !hidden[zone];
+    for (const { mesh, zone } of this.under) mesh.visible = hidden[zone];
+    // Ohne Panzer sind Schultern und Hüfte schmaler
+    this.slim = this.suited ? 0 : !this.suitUp ? 1 : clamp(this.slim + (hidden[ZONE.chest] ? -dt : dt) / 0.35, 0, 1);
+    this.arms.forEach(({ shoulder }, i) => shoulder.position.set((i ? 1 : -1) * lerp(0.37, outfit.shoulder, this.slim), lerp(0.55, 0.488, this.slim), 0));
+    this.face.scale.setScalar(hidden[ZONE.helmet] ? 1 : outfit.headScale);
+    this.face.position.y = hidden[ZONE.helmet] ? 0 : -outfit.headDrop;
+    // Zopf, Schal und Umhang wehen dem Tempo hinterher
+    const drag = clamp(Math.hypot(this.velocity.x, this.velocity.z) / 10, 0, 1.4) + clamp(-this.velocity.y / 14, 0, 1.6);
+    for (const { node, amount } of outfit.swinging) node.rotation.x = -amount * (drag * 0.75 + Math.sin(this.time * (2 + drag * 7)) * (0.03 + drag * 0.07));
   }
 
   undress() {
@@ -832,6 +976,7 @@ export class Player {
   updateSuitUp(dt) {
     const time = this.suitUp.time += dt;
     if (this.suitUp.nano) { this.updateNano(); return; }
+    if (this.suitUp.kase) { this.updateCase(); return; }
     const { groups, reverse, end } = this.suitUp;
     const clock = this.suitUp.clock = reverse ? SUIT_TIME * (1 - time / end) : time;
     for (const group of groups) {
@@ -1326,7 +1471,8 @@ export class Player {
         const panic = smoothstep(this.peak - this.position.y, 2, 6);
         for (const i of [0, 1]) goal['armX' + i] += Math.sin(t * 13 + i * 2.4) * 1.1 * panic;
       }
-      mix('suitUp', this.suitUp && !this.suitUp.rush ? 1 : 0);
+      mix('suitUp', this.suitUp && !this.suitUp.rush ? (this.suitUp.kase ? smoothstep(this.suitUp.clock, CASE.land, 1.2) * 0.8 : 1) : 0);
+      if (this.suitUp?.kase && !this.suitUp.rush) mix('touchdown', smoothstep(this.suitUp.clock, 0.1, 0.35) * (1 - smoothstep(this.suitUp.clock, 0.6, 0.95)) * 0.8);
       if (this.suitUp?.nano && !this.suitUp.rush) mix('core', 1 - smoothstep(this.suitUp.time, 0.85, 1.2));
       mix('crouch', this.charge > 0 ? 1 : 0);
       mix('land', this.charge > 0 ? 0 : smoothstep(this.landTime, 0, 0.35) * (moving ? 0.35 : 1));
@@ -1411,8 +1557,13 @@ export class Player {
     if (this.suitUp?.nano && !this.suitUp.reverse && !this.suitUp.rush) {
       this.reachForCore(smoothstep(this.suitUp.time, 0.05, 0.45) * (1 - smoothstep(this.suitUp.time, 0.95, 1.35)));
     }
+    if (this.suit.kase && !this.suited && !this.suitUp) { // mit Koffer in der Hand schwingt der Arm kaum
+      this.arms[1].shoulder.rotation.x *= 0.3;
+      this.arms[1].elbow.rotation.x *= 0.2;
+    }
+    this.showOutfit(dt);
     this.legs.forEach(({ hip }, i) => {
-      hip.position.x = (i ? 1 : -1) * lerp(0.13, 0.075, this.fuse);
+      hip.position.x = (i ? 1 : -1) * lerp(lerp(0.13, this.outfit.hip, this.slim), 0.075, this.fuse);
       hip.visible = this.fuse < 0.85;
     });
     this.animateStruts();
@@ -1420,7 +1571,7 @@ export class Player {
     // Einen Kern trägt nur, wer einen Anzug anhat; der Nano-Kern bleibt auch danach auf der Brust
     const chest = this.suitUp?.groups?.find(g => g.arm === 'high-1' && g.start < 2);
     this.nano.nanoTime.value = performance.now() / 1000 % 1000;
-    this.core.visible = this.suited || !!this.suit.nano || (!!chest && chest.k === 1);
+    this.core.visible = this.suited || !!this.suit.nano || (!!chest && chest.k === 1) || (!!this.suitUp?.kase && this.covered(ZONE.chest));
     // Maske: beim Anlegen offen, im Schub immer zu
     if (this.boosting) this.maskOpen = false;
     const open = pull(this.mask, this.suited && !this.maskOpen ? 0 : 1, 17, 0.75, dt);
@@ -1445,6 +1596,8 @@ export class Player {
     this.body.position.set(
       wobble(t * 0.7, 6) * 0.12 * heavy, lerp(reach, floating, this.airborne), wobble(t * 0.6, 8) * 0.1 * heavy
     );
+
+    this.body.position.y += this.placeCase();
 
     if (this.heroTime > 0) this.punchGround(smoothstep(this.heroTime, 0.25, 0.75));
     this.animateThrust(dt, fast, boost, braking);

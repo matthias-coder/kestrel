@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { SHIELD_RADIUS } from './missions.js';
 import { Player } from './player.js';
 import { SUITS } from './suits.js';
+import { cleanCharacter } from './charakter.js';
 import { FINISHES, LOOK_KEYS, NANO_OPTIONS, allows, defaultMods } from './mods.js';
 import { Trail } from './effects.js';
 import { Beam, Dome } from './ultlooks.js';
@@ -25,7 +26,7 @@ const round = (n, digits = 100) => Math.round(n * digits) / digits;
 export const lookOf = player => {
   const { armor, trim, glow, visor, finish, helm, plates } = player.suit;
   const nano = player.suit.nano ? Object.fromEntries(LOOK_KEYS.map(key => [key, player.suit[key]])) : null;
-  return { suit: player.suitIndex, armor, trim, glow, visor, finish, helm, plates, ...nano, sentry: player.sentrySpot?.map(n => round(n)) ?? null };
+  return { suit: player.suitIndex, armor, trim, glow, visor, finish, helm, plates, ...nano, character: player.character, sentry: player.sentrySpot?.map(n => round(n)) ?? null };
 };
 
 function cleanLook(look) {
@@ -37,7 +38,7 @@ function cleanLook(look) {
   if (Object.hasOwn(FINISHES, look?.finish ?? '')) mods.finish = look.finish;
   for (const key of ['helm', 'plates']) if (SUITS.some(s => s.id === look?.[key])) mods[key] = look[key];
   if (SUITS[suit].nano) for (const key of LOOK_KEYS) if (allows(NANO_OPTIONS, key, look?.[key])) mods[key] = look[key];
-  return { suit, mods };
+  return { suit, mods, character: cleanCharacter(look?.character) };
 }
 
 // Namensschild, immer gleich groß und auch durch Häuser zu sehen
@@ -90,7 +91,9 @@ class Mate extends Player {
   }
 
   setLook(look) {
-    const { suit, mods } = cleanLook(look);
+    const { suit, mods, character } = cleanLook(look);
+    this.setCharacter(character);
+    this.group.traverse(o => { o.castShadow = false; });
     this.mods[suit] = mods;
     this.setSuit(suit);
     // Abgestellter Anzug im Wächter-Modus

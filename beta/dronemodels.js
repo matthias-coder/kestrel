@@ -91,7 +91,7 @@ function wing(points, thick, side, y) {
 }
 
 // Alle Teile eines Materials in einem Netz, sonst wären es Dutzende Zeichenaufrufe
-function merge(parts) {
+export function merge(parts) {
   const flat = parts.flat().map(part => (part.index ? part.toNonIndexed() : part));
   const merged = new THREE.BufferGeometry();
   for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]]) {

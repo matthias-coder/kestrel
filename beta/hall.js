@@ -25,7 +25,7 @@ const PAINTS = [
 ];
 // Belegung [Reihe, Fach]: unten die Werksanzüge, darüber die Lackierungen
 // Der Nano-Anzug (null) steht nicht im Regal, sein Kern schwebt im Reaktor, siehe lab.js
-const FACTORY = [[0, 0], [0, -1], [0, 1], null, [0, 2]];
+const FACTORY = [[0, 0], [0, -1], [0, 1], null, [0, 2], [0, -2]];
 const SPECIAL = [[3, 0], [3, -1], [3, 2], [2, -1], [2, 1], [1, 0], [1, -2]];
 
 function drawing(width, height, paint) {
@@ -475,9 +475,35 @@ export function buildHall(world) {
   const BENCH = [15.6, 3];
   can(black, 1.2, 0.05, BENCH[0], 0.055, BENCH[1]);
   add(new THREE.RingGeometry(1.05, 1.18, 6).rotateX(-Math.PI / 2), ice, BENCH[0], 0.09, BENCH[1]);
+  // Garderobe gegenüber: Standspiegel, Kleiderstange und Hutablage
+  const MIRROR = [-15.6, 3];
+  can(black, 1.2, 0.05, MIRROR[0], 0.055, MIRROR[1]);
+  add(new THREE.RingGeometry(1.05, 1.18, 40).rotateX(-Math.PI / 2), lamp, MIRROR[0], 0.09, MIRROR[1]);
+  {
+    const [mx, mz] = [-15.9, -0.4];
+    box(frame, 1.7, 3, 0.12, mx, 1.6, mz);
+    box(lamp, 1.52, 2.82, 0.04, mx, 1.6, mz + 0.06);
+    add(new THREE.PlaneGeometry(1.36, 2.66), new THREE.MeshStandardMaterial({ color: 0xaec6dc, metalness: 0.9, roughness: 0.12, emissive: 0x24344a }), mx, 1.6, mz + 0.09);
+    for (const s of [-1, 1]) box(black, 0.14, 0.12, 0.9, mx + s * 0.6, 0.06, mz);
+    block(mx, mz, 0.9, 0.3, -0.5, 3);
+    // Kleiderstange mit Jacken
+    const [rx, rz] = [-16.4, 6.6];
+    for (const s of [-1, 1]) { beam(metal, [rx, 0, rz + s * 1.2], [rx, 2, rz + s * 1.2], 0.06); box(black, 0.8, 0.05, 0.08, rx, 0.03, rz + s * 1.2); }
+    beam(metal, [rx, 2, rz - 1.25], [rx, 2, rz + 1.25], 0.05);
+    [0x1d6470, 0x7a2b3c, 0xc9963c, 0x26345c, 0xd9694f, 0x8f7cc0, 0x4d6345].forEach((color, i) => {
+      const cloth = new THREE.MeshStandardMaterial({ color, roughness: 0.9 });
+      const z = rz - 0.95 + i * 0.32;
+      add(new THREE.CylinderGeometry(0.2, 0.29, 0.85, 4, 1).scale(1.25, 1, 0.32), cloth, rx, 1.42, z);
+      for (const s of [-1, 1]) add(new THREE.CylinderGeometry(0.055, 0.07, 0.75, 8).rotateZ(s * 0.22), cloth, rx + s * 0.33, 1.42, z);
+      beam(metal, [rx, 1.82, z], [rx, 2.02, z], 0.02);
+    });
+    block(rx, rz, 0.45, 1.35, -0.5, 2);
+    add(new THREE.PlaneGeometry(2.4, 0.45).rotateY(Math.PI / 2), letters('GARDEROBE', 64), -21.25, 3.72, 3);
+  }
   const spawnAt = (x, z, yaw) => { const [wx, wz] = toWorld(x, z); return { x: wx, y: VAULT.floor + 0.1, z: wz, yaw }; };
   const spawns = { runway: spawnAt(0, -15, TOWER.yaw), terminal: spawnAt(0, 8, TOWER.yaw + Math.PI) };
   const bench = { ...spawnAt(...BENCH, TOWER.yaw + Math.PI / 2) };
+  const mirror = { ...spawnAt(...MIRROR, TOWER.yaw - Math.PI / 2) };
 
   // ---------- Startbahn: vom Podest durch das Tor in den Tunnel ----------
   const lane = -9 - VAULT.front;
@@ -545,5 +571,5 @@ export function buildHall(world) {
     screens.wave.map.offset.x = time * 0.12;
     holograms.forEach((mesh, i) => { mesh.rotation.y = time * (0.5 + i * 0.2); });
   };
-  return { group: root, stands, cores: lab.cores, rig, bench, spawns, bulbs, update };
+  return { group: root, stands, cores: lab.cores, rig, bench, mirror, spawns, bulbs, update };
 }

@@ -1,6 +1,7 @@
 // befehle.js – was die Entwicklerkonsole kann. Alles wirkt nur im eigenen Spiel, nicht bei Freunden
 import { ABILITIES, MAX_LEVEL, SKILLS, xpForLevel } from './skills.js';
 import { SUITS } from './suits.js';
+import { carrierSpot } from './carrier.js';
 
 const BACKUP = 'kestrel-beta-dev-backup-v1';
 const KINDS = { späher: 'scout', jäger: 'hunter', brecher: 'breaker' };
@@ -29,7 +30,7 @@ export class DevTools {
       xp: { hint: 'Menge', info: 'Erfahrung dazugeben', run: n => { const amount = Math.floor(number(n, 1, 20000)); this.backup(); this.gainXp(amount); return `Jetzt Level ${this.progress.level}`; } },
       alles: { info: 'höchstes Level und alle Skills', run: () => this.everything() },
       zurück: { info: 'Skillstand von vor dem Schummeln', run: () => this.restore() },
-      tp: { hint: 'turm|halle|einsatz|hoch', info: 'versetzen, auch mit x y z', run: (...words) => this.teleport(words) },
+      tp: { hint: 'turm|halle|träger|einsatz|hoch', info: 'versetzen, auch mit x y z', run: (...words) => this.teleport(words) },
       anzug: { hint: SUITS.map(suit => suit.id).join('|'), info: 'Anzug sofort anziehen', run: id => this.wear(id) },
       einsatz: { hint: 'Wort aus dem Namen', info: 'Einsatz starten', run: (...words) => this.mission(words.join(' ')) },
       sieg: { info: 'laufenden Einsatz gewinnen', run: () => { if (!this.missions.active) throw new Error('Gerade läuft kein Einsatz'); this.missions.win(); return 'Geschafft'; } },
@@ -86,18 +87,20 @@ export class DevTools {
     let goal;
     if (place === 'turm') goal = spawns.runway;
     else if (place === 'halle') goal = spawns.terminal;
+    else if (place === 'träger') goal = carrierSpot();
     else if (place === 'hoch') goal = { x: player.position.x, y: Math.min(world.ceiling - 5, Math.max(0, player.position.y) + 300), z: player.position.z };
     else if (place === 'einsatz') {
       const target = missions.active?.target;
       if (!target) throw new Error('Gerade läuft kein Einsatz');
       goal = { x: target.x, y: Math.max(target.y, world.floorAt(target.x, target.z)) + 25, z: target.z };
     } else if (words.length === 3) goal = { x: number(words[0], -1500, 1500), y: number(words[1], 0, world.ceiling - 5), z: number(words[2], -1500, 1500) };
-    else throw new Error('Wohin? turm, halle, einsatz, hoch oder x y z');
+    else throw new Error('Wohin? turm, halle, träger, einsatz, hoch oder x y z');
+    const onGround = ['turm', 'halle', 'träger'].includes(place);
     world.setUnderground(place === 'halle');
     this.dress();
     player.velocity.set(0, 0, 0);
-    player.position.set(goal.x, place === 'turm' || place === 'halle' ? world.floorAt(goal.x, goal.z, goal.y + 0.5) : goal.y, goal.z);
-    player.flying = place !== 'turm' && place !== 'halle';
+    player.position.set(goal.x, onGround ? world.floorAt(goal.x, goal.z, goal.y + 0.5) : goal.y, goal.z);
+    player.flying = !onGround;
     return 'Da';
   }
 

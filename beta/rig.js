@@ -242,7 +242,7 @@ export class Dresser {
     const { player, stand } = this;
     if (this.phase === 'move' && player.suited) {
       this.go('off');
-      if (player.suit.nano) player.startNano(true);
+      if (player.portable) player.startCarried(true);
       else player.stripSuit(this.trays);
     } else if (!stand) this.finish();
     else if (stand.core && this.phase !== 'fetch') {
@@ -260,7 +260,7 @@ export class Dresser {
     } else {
       this.go('on');
       this.wear();
-      if (stand.core) player.startNano(false);
+      if (player.portable) player.startCarried(false);
       else player.startSuitUp(this.trays);
     }
   }
