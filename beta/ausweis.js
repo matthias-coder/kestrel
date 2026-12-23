@@ -4,7 +4,7 @@
 // Achtung: Das Spiel läuft ganz im Browser. Das hält Mitspieler fern, aber niemanden, der den Quelltext bei sich umbaut.
 
 // Öffentliche Kennung des Entwicklers. Er findet sie mit F2; sie ist nicht geheim
-export const OWNER = '';
+export const OWNER = 'BFzu6Qmujo8aGDj88x0XXgJjjxhB5gnjULXw_N87JOV9dHhFmrkOAyXBHT4eaV3ZoZ6inXJq95IjMx9BebhoTcg';
 
 // Gesperrt, auch ohne Treffen im Raum: die sechs Zeichen, die in der Spielerliste hinter dem Namen stehen
 export const BLOCKED = [];
