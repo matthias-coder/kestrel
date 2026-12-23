@@ -10,7 +10,7 @@ const pick = list => list[Math.floor(Math.random() * list.length)];
 const vec = (x, y, z) => new THREE.Vector3(x, y, z);
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const facing = (from, to) => Math.atan2(from.x - to.x, from.z - to.z);
-const STORE = 'kestrel-beta-quests-v1';
+export const STORE = 'kestrel-beta-quests-v1';
 const AVENUE = 52;
 const LAKES = [[285, -56, 32, 20], [395, -52, 46, 26], [495, -30, 18, 15]];
 const SMOKE = new THREE.Color(0x3a3638);

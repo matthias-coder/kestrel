@@ -1,24 +1,21 @@
-// abilities.js – wählbare Fähigkeiten, je zwei pro Anzug auf den Tasten 1 und 2
+// abilities.js – wählbare Fähigkeiten, je drei pro Anzug auf den Tasten 1 bis 3
 import * as THREE from 'three';
+import { ABILITIES } from './skills.js';
 
-export const ABILITIES = {
-  dash: { name: 'Sprungschub', note: 'Schießt dich im Flug schlagartig in Blickrichtung', cost: 20, cooldown: 4 },
-  swarm: { name: 'Suchpulse', note: 'Fünf Pulse jagen die nächsten Drohnen von selbst', cost: 30, cooldown: 7 },
-  nova: { name: 'Stoßwelle', note: 'Zerstört alle Drohnen im Umkreis von 60 Metern', cost: 40, cooldown: 9 },
-  slow: { name: 'Zeitlupe', note: 'Verlangsamt alles für 3 Sekunden, die Rundenzeit läuft weiter', cost: 25, cooldown: 10 },
-  core: { name: 'Kernladung', note: '5 Sekunden lang voller Schub ohne Verbrauch', cost: 0, cooldown: 16 },
-  magnet: { name: 'Ringmagnet', note: '8 Sekunden lang zählen Ringe schon beim Vorbeiflug', cost: 15, cooldown: 18 },
-};
+export { ABILITIES };
 
+const { clamp } = THREE.MathUtils;
 const NOVA_RADIUS = 60;
+const NOVA_WIDE = 90;
 const SWARM_RANGE = 240;
 const SWARM_COUNT = 5;
+const SWARM_BIG = 8;
 const DASH_SPEED = 150;
 
 export class AbilityDeck {
-  constructor(scene, { player, world, effects, sound, say }) {
-    Object.assign(this, { player, world, effects, sound, say });
-    this.missiles = Array.from({ length: SWARM_COUNT * 2 }, () => {
+  constructor(scene, { player, world, effects, sound, say, progress }) {
+    Object.assign(this, { player, world, effects, sound, say, progress });
+    this.missiles = Array.from({ length: SWARM_BIG * 2 }, () => {
       const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.28), new THREE.MeshBasicMaterial());
       mesh.scale.z = 2.6;
       mesh.visible = false;
@@ -37,24 +34,43 @@ export class AbilityDeck {
     this.kills = 0;
   }
 
-  get timeScale() { return this.active.slow > 0 ? 0.4 : 1; }
+  // Nach dem Zurücksetzen der Punkte: was nicht mehr freigeschaltet ist, hört sofort auf
+  sync() {
+    const free = this.progress.abilities;
+    for (const id in this.active) if (!free.includes(id)) this.active[id] = 0;
+    for (const id in this.cooldowns) this.cooldowns[id] = free.includes(id) ? Math.min(this.cooldowns[id], this.charges(id) * ABILITIES[id].cooldown) : 0;
+    this.world.ringReach = this.active.magnet > 0 ? 3.5 : 1;
+  }
 
-  // Anzeige: 0 = gerade benutzt, 1 = bereit
+  get timeScale() { return this.active.slow > 0 ? 0.4 : 1; }
+  // Die Figur bleibt normal schnell, während die Welt langsamer läuft
+  get ownPace() { return this.active.slow > 0 && this.progress.has('slowfree'); }
+
+  charges(id) { return id === 'dash' && this.progress.has('dash2') ? 2 : 1; }
+
+  // Restliche Pause bis zur nächsten Ladung; Pausen mehrerer Ladungen stapeln sich
+  wait(id) { return Math.max(0, (this.cooldowns[id] ?? 0) - (this.charges(id) - 1) * ABILITIES[id].cooldown); }
+
+  // Anzeige: ready 0 = gerade benutzt, 1 = bereit. Leere Taste: null
   status(slot) {
     const id = this.player.suit.abilities[slot];
+    if (!id) return null;
     const { name, cooldown } = ABILITIES[id];
-    return { name, ready: 1 - (this.cooldowns[id] ?? 0) / cooldown, active: this.active[id] > 0 };
+    const max = this.charges(id);
+    return { name, ready: 1 - this.wait(id) / cooldown, active: this.active[id] > 0, charges: clamp(max - Math.ceil((this.cooldowns[id] ?? 0) / cooldown), 0, max) };
   }
 
   use(slot, direction) {
     const { player } = this;
     const id = player.suit.abilities[slot];
+    if (!player.suited) return false;
+    if (!id) { this.say(`Taste ${slot + 1} ist leer`); return false; }
     const { name, cost, cooldown } = ABILITIES[id];
-    if (!player.suited || this.cooldowns[id] > 0) return false;
+    if (this.wait(id) > 0) return false;
     if (player.energy < cost) { this.say(`${name}: zu wenig Energie`); return false; }
     if (!this[id](direction)) return false;
     player.energy -= cost;
-    this.cooldowns[id] = cooldown;
+    this.cooldowns[id] = (this.cooldowns[id] ?? 0) + cooldown;
     return true;
   }
 
@@ -73,7 +89,7 @@ export class AbilityDeck {
       .filter(d => d.respawn <= 0 && d.group.position.distanceTo(position) < SWARM_RANGE)
       .sort((a, b) => a.group.position.distanceTo(position) - b.group.position.distanceTo(position));
     if (!targets.length) { this.say('Kein Ziel in Reichweite'); return false; }
-    const free = this.missiles.filter(m => m.life <= 0).slice(0, SWARM_COUNT);
+    const free = this.missiles.filter(m => m.life <= 0).slice(0, this.progress.has('swarm8') ? SWARM_BIG : SWARM_COUNT);
     free.forEach((m, i) => {
       m.target = targets[i % targets.length];
       m.life = 6;
@@ -81,7 +97,7 @@ export class AbilityDeck {
       m.mesh.material.color.setHex(suit.glow);
       m.mesh.position.copy(position).y += 2;
       // Fächerförmig nach oben ausstoßen, dann einlenken
-      m.velocity.set((i - 2) * 9, 18, 0).applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.player.heading)
+      m.velocity.set((i - (free.length - 1) / 2) * 9, 18, 0).applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.player.heading)
         .addScaledVector(direction, 25).add(this.player.velocity);
     });
     this.sound.play('swarm');
@@ -90,11 +106,12 @@ export class AbilityDeck {
 
   nova() {
     const center = this.player.position;
-    this.effects.nova(center, NOVA_RADIUS, this.player.suit.glow);
+    const radius = this.progress.has('nova90') ? NOVA_WIDE : NOVA_RADIUS;
+    this.effects.nova(center, radius, this.player.suit.glow);
     this.sound.play('launch');
-    if (!this.world.underground) this.world.city.traffic.blast(center, NOVA_RADIUS * 0.6, 15, 2);
+    if (!this.world.underground) this.world.city.traffic.blast(center, radius * 0.6, 15, 2);
     for (const drone of this.world.targets) {
-      if (drone.respawn <= 0 && drone.group.position.distanceTo(center) < NOVA_RADIUS) this.destroy(drone);
+      if (drone.respawn <= 0 && drone.group.position.distanceTo(center) < radius) this.destroy(drone);
     }
     return true;
   }

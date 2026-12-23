@@ -10,11 +10,12 @@ import { SpeedLines } from './rush.js';
 import { SUITS } from './suits.js';
 import { ABILITIES, AbilityDeck } from './abilities.js';
 import { defaultMods, saveMods } from './mods.js';
+import { Progress, SLOTS, cleanSlots } from './skills.js';
 import { Station } from './station.js';
 import { Terminal } from './terminal.js';
 import { Dresser } from './rig.js';
 import { Sentry } from './sentry.js';
-import { Missions } from './missions.js';
+import { Missions, STORE as QUEST_STORE } from './missions.js';
 import { Board, metres, questIcon } from './board.js';
 import { Lift, TOWER } from './tower.js';
 import { Launch } from './launch.js';
@@ -57,6 +58,39 @@ let environment;
 }
 
 // Anzüge ins Regal stellen, den Nano-Kern in seinen Reaktor hängen
+// ---------- Level und Skilltree ----------
+
+const SKILL_STORE = 'kestrel-beta-skills-v1';
+const RING_ENERGY = 25; // mit dem Skill Ringenergie
+const progress = loadProgress();
+
+function loadProgress() {
+  let saved = null;
+  let done = 0;
+  try {
+    saved = localStorage.getItem(SKILL_STORE);
+    done = Number(localStorage.getItem(QUEST_STORE));
+  } catch { /* dann eben von vorn */ }
+  return Progress.parse(saved, done);
+}
+
+function saveProgress() {
+  try { localStorage.setItem(SKILL_STORE, progress.serialize()); } catch { /* gilt dann bis zum Neuladen */ }
+}
+
+// Nach jeder Änderung am Baum: Tasten, Anzugwerte und laufende Wirkungen anpassen
+function applyProgress() {
+  for (const mods of player.mods) mods.abilities = cleanSlots(mods.abilities, progress.abilities);
+  player.passives = progress.passives;
+  player.setSuit(player.suitIndex);
+  deck.sync();
+}
+
+function gainXp(amount) {
+  progress.gain(amount);
+  saveProgress();
+}
+
 const { stands, cores, rig, bench, spawns } = world.hall;
 stands.sort((a, b) => !!a.paint - !!b.paint || a.suit - b.suit); // Werksanzüge zuerst, so steht es auch im Terminal
 const allStands = [...stands, ...cores];
@@ -79,7 +113,9 @@ function updateStands() {
 player.undress();
 updateStands();
 
-const deck = new AbilityDeck(scene, { player, world, effects, sound, say: text => toast(text) });
+const deck = new AbilityDeck(scene, { player, world, effects, sound, say: text => toast(text), progress });
+
+applyProgress();
 
 const lift = new Lift(world.tower, player, world, sound);
 const launch = new Launch(world.tower, world.tunnel, player, world, sound);
@@ -911,10 +947,10 @@ function updateHud() {
   if (pad) $('promptText').textContent = 'Startstrecke zünden';
   if (way) $('promptText').textContent = way === 'down' ? 'Andocken und zur Anzughalle fahren' : 'Zum Landedeck hochfahren';
   if (atStation()) $('promptText').textContent = 'Werkstatt öffnen';
-  for (const slot of [0, 1]) {
-    const { name, ready, active } = deck.status(slot);
+  for (let slot = 0; slot < SLOTS; slot++) {
+    const { name, ready, active, charges } = deck.status(slot) ?? { name: 'leer', ready: 0, active: false };
     const box = $('ability' + slot);
-    box.querySelector('span').textContent = name;
+    box.querySelector('span').textContent = charges > 1 ? `${name} ×${charges}` : name;
     box.querySelector('i').style.transform = `scaleX(${ready})`;
     box.classList.toggle('ready', ready === 1);
     box.classList.toggle('active', active);
@@ -1078,6 +1114,7 @@ function handleEvents() {
 
 function step(real) {
   const dt = real * deck.timeScale; // Zeitlupe
+  const own = deck.ownPace ? real : dt; // Zeit für Figur und Kamera
   if (station.open) look.yaw = player.heading;
   if (terminal.open && !calm.matches) rig.spin.angle += real * 0.35;
   if (world.underground) rig.update(real, performance.now() / 1000, dresser.atRig && player.suitUp?.groups ? player.suitUp : null, dresser.active && dresser.atRig);
@@ -1099,7 +1136,7 @@ function step(real) {
       look.pitch = 0.05;
       lift.reset(); // Fahrkorb wartet wieder oben auf dem Deck
     }
-    const hits = player.update(dt, readInput(), look) + deck.update(real, dt);
+    const hits = player.update(own, readInput(), look) + deck.update(real, dt);
     missions.update(dt);
     sentry.collide();
     if (sentry.out && !sentry.busy && player.suited) { // Absturz ohne Anzug: er kommt von selbst
@@ -1112,6 +1149,7 @@ function step(real) {
     kills += hits;
     const event = world.checkRing(player.position);
     if (event) sound.play('ring');
+    if (event && progress.has('magnetfuel')) player.energy = Math.min(100, player.energy + RING_ENERGY);
     if (event?.type === 'ring') toast(`Ring ${world.nextRing} von ${world.rings.length}`);
     if (event?.type === 'lap') {
       const record = bestLap === null || event.time < bestLap;
@@ -1134,7 +1172,7 @@ function step(real) {
   renderer.shadowMap.autoUpdate = !world.underground;
   if (world.lapRunning) world.lapTime += real - dt; // Rundenzeit bleibt echt
   if (player.heroTime > 0.9) look.pitch = damp(look.pitch, -0.08, 6, dt); // nach dem Sturzflug wieder geradeaus blicken
-  updateCamera(dt);
+  updateCamera(own);
   updateScanner();
   camera.updateMatrixWorld();
   if (terminal.open) placeTags();
@@ -1147,7 +1185,7 @@ function step(real) {
       aimPoint.copy(camera.position).addScaledVector(direction, 130);
       if (lock.drone && lock.amount === 1) {
         // Erfasstes Ziel: auf den Punkt zielen, an dem die Drohne beim Einschlag ist
-        const flight = lock.last.distanceTo(camera.position) / player.tuning.shotSpeed;
+        const flight = lock.last.distanceTo(camera.position) / player.tuning.shotSpeed * (deck.ownPace ? deck.timeScale : 1);
         aimPoint.copy(lock.last).addScaledVector(lock.velocity, flight);
       }
       const shot = player.shoot(aimPoint);
@@ -1192,4 +1230,4 @@ renderer.setAnimationLoop(() => {
 });
 
 // Zugriff für die Browser-Konsole, z. B. game.player.energy = 100
-window.game = { missions, board, sentry, terminal, dresser, rig, stands, cores, room, crew, map, lift, launch, player, deck, station, effects, sound, world, look, camera, keys, step, render: () => renderer.render(scene, camera) };
+window.game = { progress, applyProgress, gainXp, missions, board, sentry, terminal, dresser, rig, stands, cores, room, crew, map, lift, launch, player, deck, station, effects, sound, world, look, camera, keys, step, render: () => renderer.render(scene, camera) };

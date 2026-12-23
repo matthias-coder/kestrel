@@ -397,10 +397,10 @@ export class World {
   }
 
   // Trifft ein Puls etwas? Liefert 'target', 'drone', 'car', 'solid' oder null
-  hitTest(point, reach = 0, velocity = null, power = 1) {
+  hitTest(point, reach = 0, velocity = null, power = 1, damage = 1) {
     for (const foe of this.foes) {
       if (foe.hp > 0 && foe.group.position.distanceTo(point) < foe.radius + reach * 0.4) {
-        foe.strike(1);
+        foe.strike(damage);
         return 'target';
       }
     }

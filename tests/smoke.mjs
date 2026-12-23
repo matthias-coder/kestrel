@@ -1,0 +1,210 @@
+// Spielt die Beta in einem echten Browser durch.
+// THREE_FILE=/pfad/three.module.js nimmt eine lokale Three.js-Datei statt des CDN, SHOTS=/ordner legt Bilder ab.
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript' };
+const { THREE_FILE, SHOTS } = process.env;
+
+const server = createServer(async (request, response) => {
+  let path = normalize(decodeURIComponent(new URL(request.url, 'http://x').pathname));
+  if (path.endsWith('/')) path += 'index.html';
+  try {
+    const body = await readFile(join(ROOT, path));
+    response.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' }).end(body);
+  } catch { response.writeHead(404).end(); }
+});
+await new Promise(done => server.listen(0, '127.0.0.1', done));
+
+const browser = await chromium.launch();
+const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+if (THREE_FILE) {
+  const body = await readFile(THREE_FILE);
+  await context.route('https://cdn.jsdelivr.net/npm/three@**', route => route.fulfill({ body, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } }));
+}
+const page = await context.newPage();
+page.setDefaultTimeout(60000);
+const problems = [];
+page.on('pageerror', error => problems.push(`Fehler: ${error.message}`));
+page.on('console', message => { if (message.type() === 'error' && !message.location().url.endsWith('favicon.ico')) problems.push(`Konsole: ${message.text()}`); });
+
+let failed = 0;
+const report = (name, result) => {
+  const trouble = problems.splice(0);
+  const ok = result === true && !trouble.length;
+  if (!ok) failed++;
+  console.log(`${ok ? 'ok  ' : 'FEHLT'} ${name}${ok ? '' : ` → ${JSON.stringify(result)} ${trouble.join(' | ')}`}`);
+};
+// fn läuft im Spiel und liefert true oder das, was stattdessen herauskam
+const check = async (name, fn, arg) => report(name, await page.evaluate(fn, arg).catch(error => error.message.split('\n')[0]));
+const step = async (name, fn) => report(name, await fn().catch(error => error.message.split('\n')[0]));
+
+// Nach jedem Laden: Spiel starten und Werkzeuge für die Prüfungen bereitlegen
+async function open() {
+  await page.goto(`http://127.0.0.1:${server.address().port}/beta/`);
+  await page.waitForFunction(() => window.game);
+  await page.evaluate(() => document.querySelector('#startButton').click());
+  await page.evaluate(() => {
+    // Ausgangslage: Level 30, nur diese Skills, Anzug an, hoch über der Stadt
+    window.fresh = (...skills) => {
+      const { progress, player, deck, world, applyProgress } = game;
+      progress.reset();
+      progress.xp = 13050;
+      for (const id of skills) if (!progress.buy(id)) throw new Error(`${id} nicht kaufbar`);
+      applyProgress();
+      deck.reset();
+      if (!player.suited) player.finishSuitUp();
+      world.setUnderground(false);
+      player.position.set(0, 400, 0);
+      player.velocity.set(0, 0, 0);
+      player.flying = true;
+      player.energy = 100;
+      player.exhausted = false;
+      for (const drone of world.drones) { drone.respawn = 0; drone.group.visible = true; }
+    };
+    window.ahead = player => player.velocity.clone().set(0, 0, -1);
+    window.bind = (...ids) => { game.player.suit.abilities = [ids[0] ?? null, ids[1] ?? null, ids[2] ?? null]; };
+    window.same = (a, b) => JSON.stringify(a) === JSON.stringify(b) || a;
+  });
+}
+
+await context.addInitScript(() => {
+  if (localStorage.getItem('kestrel-beta-mods-v1') === null) localStorage.setItem('kestrel-beta-mods-v1', JSON.stringify([{}, { abilities: ['nova', 'core'] }]));
+});
+await open();
+
+// ---------- Fähigkeiten, Buffs, Passive ----------
+
+await check('alter Stand: Gesperrtes ist weg', () => same(game.player.mods[1].abilities, ['dash', 'swarm', null]));
+
+await check('Suchpulse: fünf, mit Großem Schwarm acht', () => {
+  const count = (...skills) => {
+    fresh(...skills);
+    bind('swarm');
+    game.player.position.copy(game.world.drones[0].group.position);
+    game.deck.use(0, ahead(game.player));
+    return game.deck.missiles.filter(m => m.life > 0).length;
+  };
+  return same([count(), count('swarm8')], [5, 8]);
+});
+
+await check('Stoßwelle: 80 Meter nur mit Weiter Welle', () => {
+  const survives = (...skills) => {
+    fresh('nova', ...skills);
+    bind('nova');
+    const drone = game.world.drones[0];
+    game.player.position.copy(drone.group.position);
+    game.player.position.y += 80;
+    game.deck.use(0, ahead(game.player));
+    return drone.respawn <= 0;
+  };
+  return same([survives(), survives('nova90')], [true, false]);
+});
+
+await check('Sprungschub: Ladungen', () => {
+  const uses = (...skills) => {
+    fresh(...skills);
+    bind('dash');
+    return [0, 1, 2].map(() => { game.player.energy = 100; return game.deck.use(0, ahead(game.player)); });
+  };
+  return same([uses(), uses('dash2')], [[true, false, false], [true, true, false]]);
+});
+
+await check('Sprungschub: Ladungen kommen einzeln zurück', () => {
+  fresh('dash2');
+  bind('dash');
+  const { deck, player } = game;
+  const seen = [deck.status(0).charges];
+  deck.use(0, ahead(player)); seen.push(deck.status(0).charges);
+  deck.use(0, ahead(player)); seen.push(deck.status(0).charges, deck.status(0).ready);
+  deck.update(4, 0); seen.push(deck.status(0).charges);
+  deck.update(4, 0); seen.push(deck.status(0).charges, deck.status(0).ready);
+  return same(seen, [2, 1, 0, 0, 1, 2, 1]);
+});
+
+await check('Zeitlupe: eigene Zeit nur mit Buff', () => {
+  const own = (...skills) => {
+    fresh('slow', ...skills);
+    bind('slow');
+    const before = game.deck.ownPace;
+    game.deck.use(0, ahead(game.player));
+    return [before, game.deck.ownPace, game.deck.timeScale];
+  };
+  return same([own(), own('slowfree')], [[false, false, 0.4], [false, true, 0.4]]);
+});
+
+await check('Zeitlupe: Welt langsam, Figur normal', () => {
+  const run = (...skills) => {
+    fresh('slow', ...skills);
+    bind('slow');
+    game.deck.use(0, ahead(game.player));
+    const [world, own] = [game.world.time, game.player.time];
+    game.step(0.05);
+    return [game.world.time - world, game.player.time - own].map(t => Math.round(t * 1000));
+  };
+  return same([run(), run('slowfree')], [[20, 20], [20, 50]]);
+});
+
+await check('Ringenergie', () => {
+  const energy = (...skills) => {
+    fresh('core', 'magnet', ...skills);
+    game.world.resetCourse();
+    game.player.position.copy(game.world.targetRing.position);
+    game.player.energy = 50;
+    game.step(0);
+    return game.player.energy;
+  };
+  return same([energy(), energy('magnetfuel')], [50, 75]);
+});
+
+await check('Passive, auch nach Anzugwechsel', () => {
+  fresh();
+  const read = () => ['boostDrain', 'hyperDrain', 'recharge'].map(key => game.player.tuning[key]);
+  const before = read();
+  fresh('dash2', 'thrust', 'core', 'charge');
+  game.player.setSuit(1);
+  game.player.setSuit(0);
+  const factors = read().map((value, i) => Math.round(value / before[i] * 100) / 100);
+  return same(factors, [0.7, 0.7, 1.4]);
+});
+
+await check('Schwere Pulse treffen doppelt', () => {
+  const damage = (...skills) => {
+    fresh(...skills);
+    const { missions, player } = game;
+    const at = player.position.clone();
+    at.z -= 6;
+    const foe = missions.foe({ hp: 10, radius: 3, range: 90, lift: 0, at, beaten() {} });
+    at.y += 1.4;
+    player.cooldown = 0;
+    player.shoot(at);
+    player.updateShots(0.1);
+    missions.foes.length = 0;
+    return 10 - foe.hp;
+  };
+  return same([damage(), damage('swarm8', 'pulse')], [1, 2]);
+});
+
+await check('Zurücksetzen beendet laufende Wirkungen', () => {
+  fresh('core', 'magnet');
+  game.player.mods[0].abilities = ['dash', 'swarm', 'magnet'];
+  game.applyProgress();
+  game.deck.use(2, ahead(game.player));
+  game.deck.update(0, 0);
+  const during = [game.deck.active.magnet > 0, game.world.ringReach];
+  game.progress.reset();
+  game.applyProgress();
+  return same([during, game.deck.active.magnet, game.world.ringReach, game.player.suit.abilities], [[true, 3.5], 0, 1, ['dash', 'swarm', null]]);
+});
+
+// ---------- Ende ----------
+
+await browser.close();
+server.close();
+console.log(failed ? `${failed} Prüfungen fehlgeschlagen` : 'Alles in Ordnung');
+process.exit(failed ? 1 : 0);

@@ -2,7 +2,7 @@
 
 import { Color } from 'three';
 import { SUITS } from './suits.js';
-import { ABILITIES } from './abilities.js';
+import { ABILITIES, DEFAULT_SLOTS, SLOTS } from './skills.js';
 
 const STORE = 'kestrel-beta-mods-v1';
 
@@ -81,11 +81,9 @@ export const FINISHES = {
   pearl: { metalness: [0.45, 0.3], roughness: [0.35, 0.4], clearcoat: 1, iridescence: 0.3 },
 };
 
-const DEFAULT_ABILITIES = { kestrel: ['dash', 'swarm'], basalt: ['nova', 'core'], mistral: ['dash', 'slow'], polar: ['nova', 'slow'], zenit: ['dash', 'core'] };
-
 export function defaultMods(index) {
   const { id, armor, trim, glow, nano } = SUITS[index];
-  return { armor, trim, glow, visor: glow, finish: 'metal', helm: id, plates: id, abilities: [...DEFAULT_ABILITIES[id]], ...(nano && NANO_DEFAULT) };
+  return { armor, trim, glow, visor: glow, finish: 'metal', helm: id, plates: id, abilities: [...DEFAULT_SLOTS], ...(nano && NANO_DEFAULT) };
 }
 
 // Gespeichertes nur übernehmen, wenn es die Auswahl noch gibt
@@ -101,7 +99,8 @@ export function loadMods() {
     }
     if (SUITS[i].nano) for (const key of Object.keys(NANO_OPTIONS)) if (allows(NANO_OPTIONS, key, entry[key])) mods[key] = entry[key];
     const picked = entry.abilities;
-    if (Array.isArray(picked) && picked.length === 2 && picked[0] !== picked[1] && picked.every(a => Object.hasOwn(ABILITIES, a))) mods.abilities = [...picked];
+    // Ob sie freigeschaltet sind, prüft main.js; ältere Spielstände haben nur zwei Tasten
+    if (Array.isArray(picked)) mods.abilities = Array.from({ length: SLOTS }, (_, k) => (Object.hasOwn(ABILITIES, picked[k]) ? picked[k] : null));
     return mods;
   });
 }

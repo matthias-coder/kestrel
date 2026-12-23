@@ -233,6 +233,7 @@ export class Player {
     this.suitUp = null;
     this.helmetView = false;
     this.tuning = { ...TUNING };
+    this.passives = { shotDamage: 1, drain: 1, recharge: 1 }; // aus dem Skilltree, Mitspieler behalten diese Werte
     this.mods = loadMods(); // Gestaltung aus der Werkstatt, je Anzug
     this.buildModel();
     this.buildShots(scene);
@@ -713,6 +714,10 @@ export class Player {
       Object.assign(suit, { hover, tuck, soles, stoop });
     }
     this.tuning = { ...TUNING, ...suit.tuning, ...(suit.nano && FLIGHTS[suit.flight]) };
+    const { drain, recharge } = this.passives;
+    this.tuning.boostDrain *= drain;
+    this.tuning.hyperDrain *= drain;
+    this.tuning.recharge *= recharge;
     this.pattern.value = suit.pattern ?? 0;
     this.nano.nanoGrain.value.set(...GROWTH[suit.growth ?? 'crystal']);
     this.armor.color.setHex(suit.armor);
@@ -1548,7 +1553,7 @@ export class Player {
       const steps = Math.max(1, Math.ceil(shot.velocity.length() * dt / 0.4));
       for (let i = 0; i < steps && shot.life > 0; i++) {
         at.addScaledVector(shot.velocity, dt / steps);
-        const hit = this.world.hitTest(at, this.tuning.shotReach, shot.velocity, this.tuning.shotSize);
+        const hit = this.world.hitTest(at, this.tuning.shotReach, shot.velocity, this.tuning.shotSize, this.passives.shotDamage);
         if (!hit) continue;
         if (hit === 'drone') kills++;
         shot.life = 0;
