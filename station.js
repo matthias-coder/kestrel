@@ -30,7 +30,7 @@ const element = (tag, props = {}, ...children) => {
 export class Station {
   // onChange(mods, done) nach jeder Wahl (done = false während des Ziehens) liefert die neuen Werte, onReset() liefert Werkseinstellungen, onClose() beim Verlassen
   constructor(root, { onChange, onReset, onClose }) {
-    Object.assign(this, { root, onChange, onReset, onClose, open: false, tab: 'Farben', target: 'armor' });
+    Object.assign(this, { root, onChange, onReset, onClose, open: false, tab: 'Farben', target: 'armor', slot: 0 });
   }
 
   // stats: [{ label, value (0..1), text }]
@@ -59,11 +59,13 @@ export class Station {
     this.changed(`${key}-${value}`);
   }
 
-  // Zwei Plätze: Neues ersetzt die ältere Wahl
+  // Legt die Fähigkeit auf die gewählte Taste; liegt sie schon auf der anderen, tauschen beide
   chooseAbility(id) {
-    const { abilities } = this.mods;
-    if (!abilities.includes(id)) this.mods.abilities = [abilities[1], id];
-    else this.mods.abilities = [abilities[1], abilities[0]]; // schon gewählt: Tasten tauschen
+    const abilities = [...this.mods.abilities];
+    const other = 1 - this.slot;
+    if (abilities[other] === id) abilities[other] = abilities[this.slot];
+    abilities[this.slot] = id;
+    this.mods.abilities = abilities;
     this.changed(`ability-${id}`);
   }
 
@@ -153,8 +155,19 @@ export class Station {
   }
 
   abilityCards() {
-    const hint = element('p', { textContent: 'Zwei Fähigkeiten passen in den Anzug. Eine neue Wahl ersetzt die ältere.' });
-    return [...(this.nano ? [this.row('flight')] : []), hint, ...Object.entries(ABILITIES).map(([id, { name, note, cost, cooldown }]) => {
+    const hint = element('p', { textContent: 'Wähle zuerst die Taste, dann die Fähigkeit dafür.' });
+    const slots = element('div', { className: 'parts slots', role: 'group' }, ...this.mods.abilities.map((id, k) => {
+      const button = element('button', { type: 'button', onclick: () => {
+        this.slot = k;
+        this.render();
+        this.root.querySelector(`[data-id="slot-${k}"]`).focus();
+      } }, `Taste ${k + 1}: ${ABILITIES[id].name}`);
+      button.dataset.id = `slot-${k}`;
+      button.setAttribute('aria-pressed', k === this.slot);
+      return button;
+    }));
+    slots.setAttribute('aria-label', 'Taste');
+    return [...(this.nano ? [this.row('flight')] : []), hint, slots, ...Object.entries(ABILITIES).map(([id, { name, note, cost, cooldown }]) => {
       const slot = this.mods.abilities.indexOf(id);
       const card = element('button', { type: 'button', className: 'card', onclick: () => this.chooseAbility(id) },
         icon(id),

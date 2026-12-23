@@ -113,7 +113,7 @@ function openBoard() {
 }
 
 // Kleine Anzeige am Rand
-let shownQuest = null;
+let shownQuest; // noch nichts gezeichnet
 function drawQuest() {
   const m = missions.active;
   if (m !== shownQuest) {
