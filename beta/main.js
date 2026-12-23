@@ -968,8 +968,7 @@ function readWarnings(dt) {
       if ((probe.y < 0 && !world.underground) || world.blocked(probe)) { list.push(player.velocity.y < -12 ? 'Hochziehen' : 'Hindernis voraus'); break; }
     }
   }
-  if (player.vigor.down) list.push(`Neustart in ${Math.ceil(player.vigor.down)} s`);
-  else if (player.vigor.value < WEAK) list.push('Integrität niedrig');
+  if (player.vigor.value < WEAK) list.push('Integrität niedrig');
   if (player.exhausted) list.push('Schub leer');
   else if (player.energy < 25) list.push('Energie niedrig');
   warnTimer -= dt;
@@ -1058,7 +1057,7 @@ function updateHud() {
   $('marker').style.visibility = world.underground ? 'hidden' : '';
   $('hud').classList.toggle('dressing', !!player.suitUp || dresser.active || sentry.busy);
   $('hud').classList.toggle('bare', !player.suited && !dresser.active && !sentry.busy); // ohne Anzug keine Anzugdaten
-  $('hurt').style.opacity = player.vigor.down ? 0.7 : hurt > 0.02 ? hurt * 0.6 : 0;
+  $('hurt').style.opacity = hurt > 0.02 ? hurt * 0.6 : 0;
   drawSuitHud();
 
   // Markierung für den nächsten Ring, am Bildrand festgehalten
@@ -1105,7 +1104,6 @@ function drawSuitHud() {
     topSpeed: player.hyper ? tuning.hyperSpeed : tuning.boostSpeed,
     energy: player.energy,
     integrity: player.vigor.value,
-    down: player.vigor.down,
     power: Math.min(1, player.power / 2.4),
     load: player.flying ? Math.hypot(player.acceleration.x, player.acceleration.y + 9.81, player.acceleration.z) / 9.81 : 1,
     altitude: Math.max(0, pos.y - world.floorAt(pos.x, pos.z, pos.y)),
@@ -1170,9 +1168,6 @@ function handleEvents() {
       if (!world.underground) world.city.traffic.blast(position, 14, 6 + strength * 7, 1.5);
       shake = 1;
       punch = 6;
-    } else if (type === 'reboot') {
-      sound.play('visor');
-      toast('Anzug läuft wieder');
     } else if (type === 'frost') {
       effects.frost(position, player.nano.nanoTint.value);
     } else if (type === 'nano') {
@@ -1259,7 +1254,7 @@ function step(real) {
     look.yaw = player.heading + Math.PI + 0.45 + Math.sin(performance.now() / 4000) * 0.25;
     player.update(dt, { forward: 0, right: 0, up: 0, boost: false }, look);
   }
-  squad.update(dt, { peace: !started || sheltered() || onDeck() || menuOpen(), hold: player.vigor.safe });
+  squad.update(dt, { peace: !started || sheltered() || onDeck() || menuOpen() });
   world.update(dt, player.position, started && !player.flying && !player.carried);
   const { x, y, z } = player.position;
   world.setUnderground(world.inVault(x, y, z) || (lift.active && y < TOWER.deck - 5) || (launch.active && !launch.high));

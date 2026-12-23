@@ -8,14 +8,15 @@ const MAX_ATTACKERS = 3;
 const LEASH = 160;       // weiter weg gibt sie auf
 const FIRE_RANGE = 120;
 const FIRST_SHOT = 1.5;  // Sekunden Vorwarnung nach dem Angriffsbeginn
-const BOLT_SPEED = 55;
-const LEAD = 0.85;       // so weit hält sie vor; schneller oder mit Haken entkommt man
+const BOLT = { speed: 90, lead: 1, reach: 1.7 };
+const TURN = [0.12, 0.42]; // so stark zieht ein Schuss nach, je Schuss zufällig; dagegen helfen Haken und Rollen
+const SPREAD = 0.03;     // zufällige Streuung im Bogenmaß
 const HOME_SPEED = 26;
 const CLEARANCE = 5;     // Abstand zu Dächern
 const BAR = 5;
 
 export class Squad {
-  // bolt(from, tempo, seitenwinkel, vorhalt, stumm) feuert auf die Figur
+  // bolt(from, optionen) feuert auf die Figur, siehe missions.js
   constructor(world, { player, bolt }) {
     Object.assign(this, { world, player, bolt });
     this.spot = new THREE.Vector3();
@@ -75,8 +76,8 @@ export class Squad {
     });
   }
 
-  // peace: niemand greift an. hold: Angreifer bleiben dran, schießen aber nicht
-  update(dt, { peace = false, hold = false }) {
+  // peace: niemand greift an
+  update(dt, { peace = false }) {
     const { drones } = this.world;
     const { position } = this.player;
     let attackers = drones.filter(d => d.mode === 'attack' && d.respawn <= 0).length;
@@ -96,7 +97,7 @@ export class Squad {
         drone.reload = FIRST_SHOT;
         attackers++;
       }
-      if (drone.mode === 'attack') this.attack(drone, spec, dt, hold);
+      if (drone.mode === 'attack') this.attack(drone, spec, dt);
       else if (drone.mode === 'return') {
         this.fly(drone, this.spot, HOME_SPEED, dt);
         if (group.position.distanceTo(this.spot) < 5) {
@@ -114,7 +115,7 @@ export class Squad {
         group.rotation.set(0, turn, 0);
       }
       // Kurz vor dem Schuss flammt das Auge als Warnung auf
-      const charge = drone.mode === 'attack' && !hold ? clamp(1 - drone.reload / 0.5, 0, 1) : 0;
+      const charge = drone.mode === 'attack' ? clamp(1 - drone.reload / 0.5, 0, 1) : 0;
       drone.eye.scale.setScalar(1 + charge * 2);
       for (const blade of drone.rotors) blade.rotation.y += dt * 28;
       this.drawBar(drone, spec);
@@ -129,7 +130,7 @@ export class Squad {
     return a * 3;
   }
 
-  attack(drone, spec, dt, hold) {
+  attack(drone, spec, dt) {
     const { group } = drone;
     const { position } = this.player;
     // Langsam um die Figur kreisen, auf Abstand und etwas darüber
@@ -146,11 +147,12 @@ export class Squad {
     const aim = this.probe.copy(position).sub(group.position);
     group.rotation.set(-Math.atan2(aim.y, Math.hypot(aim.x, aim.z)), Math.atan2(aim.x, aim.z), 0, 'YXZ');
 
-    if (hold) { drone.reload = Math.max(drone.reload, 0.6); return; }
     if ((drone.reload -= dt) > 0) return;
     if (group.position.distanceTo(position) > FIRE_RANGE || !this.clear(group.position, position)) { drone.reload = 0.3; return; }
     drone.reload = spec.reload;
-    for (let i = 0; i < spec.fan; i++) this.bolt(group.position, BOLT_SPEED, (i - (spec.fan - 1) / 2) * 0.09, LEAD, i > 0);
+    for (let i = 0; i < spec.fan; i++) {
+      this.bolt(group.position, { ...BOLT, turn: THREE.MathUtils.randFloat(...TURN), side: (i - (spec.fan - 1) / 2) * 0.07 + (Math.random() - 0.5) * 2 * SPREAD, silent: i > 0 });
+    }
   }
 
   // Freie Sicht vom Geschütz zur Brust?

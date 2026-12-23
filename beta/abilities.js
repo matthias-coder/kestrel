@@ -1,6 +1,5 @@
 // abilities.js – wählbare Fähigkeiten, je drei pro Anzug auf den Tasten 1 bis 3
 import * as THREE from 'three';
-import { REBOOT } from './player.js';
 import { DAMAGE } from './combat.js';
 import { ABILITIES } from './skills.js';
 
@@ -66,7 +65,6 @@ export class AbilityDeck {
     const { player } = this;
     const id = player.suit.abilities[slot];
     if (!player.suited) return false;
-    if (player.vigor.down) { this.say(REBOOT); return false; }
     if (!id) { this.say(`Taste ${slot + 1} ist leer`); return false; }
     const { name, cost, cooldown } = ABILITIES[id];
     if (this.wait(id) > 0) return false;

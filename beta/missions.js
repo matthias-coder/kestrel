@@ -1,4 +1,5 @@
 // missions.js – Einsätze in der Stadt: Angebote auswürfeln, laufenden Einsatz steuern
+import { buildDrone } from './dronemodels.js';
 import * as THREE from 'three';
 import { DISTRICTS, GROUND, PARK, inland, shoreAt } from './city.js';
 import { TOWER } from './tower.js';
@@ -187,7 +188,7 @@ export const TYPES = {
   crooks: {
     name: 'Verbrecher besiegen', color: '#ff6a5c', level: 2, armed: true,
     icon: 'M1 8c5-3 17-3 22 0 0 6-3 9-7 9-2 0-3-3-4-3s-2 3-4 3c-4 0-7-3-7-9zM5 10l5 1.500c-1 2.500-4.500 1.500-5-1.500zM19 10l-5 1.500c1 2.500 4.500 1.500 5-1.500z',
-    steps: ['Zum Tatort fliegen', 'Alle mit Pulsen betäuben', 'Schüssen ausweichen, sie kosten Integrität'],
+    steps: ['Zum Tatort fliegen', 'Drei Wellen mit Pulsen betäuben', 'Zum Schluss kommt der Anführer'],
     plan(places) {
       const from = places.street({ r: 3 });
       const [title, text] = pick([
@@ -203,23 +204,41 @@ export const TYPES = {
       const loot = parcel('loot'); // Beute liegt in der Mitte
       loot.position.copy(plan.from);
       m.root.add(loot);
-      const gang = Array.from({ length: plan.count }, (_, i) => {
+      const gang = [];
+      const sizes = [plan.count, plan.count + 1, plan.count + 1];
+      const total = sizes.reduce((sum, n) => sum + n, 0);
+      let wave = 0;
+      const recruit = (at, chief) => {
         const body = person({ crook: true });
-        const angle = i / plan.count * 6.28;
-        body.group.position.copy(plan.from).add(vec(Math.cos(angle) * 1.6, 0, Math.sin(angle) * 1.6));
+        if (chief) body.group.scale.setScalar(1.35);
+        body.group.position.copy(at);
         m.root.add(body.group);
-        const crook = kit.foe({ hp: 6, radius: 1.15, range: 75, lift: 1.05, at: body.group.position, beaten() {
+        const crook = kit.foe({ hp: chief ? 45 : 8, radius: chief ? 1.5 : 1.15, range: 90, lift: chief ? 1.4 : 1.05, at: body.group.position, beaten() {
           body.sit();
           crook.cuff = shackle();
           body.group.add(crook.cuff);
           kit.sound.play('clamp');
         } });
-        return Object.assign(crook, { body, goal: body.group.position.clone(), rest: rand(0, 1), shot: rand(1.5, 3.5) });
-      });
+        gang.push(Object.assign(crook, { body, chief, goal: chief ? plan.from.clone() : spot(6), rest: rand(0, 1), shot: rand(1.5, 3.5) }));
+      };
+      // Freier Platz um die Beute; Verstärkung startet weiter weg und rennt heran
+      const spot = (far, near = 0) => {
+        for (let i = 0; i < 40; i++) {
+          const angle = rand(0, 6.28);
+          const r = rand(near, far);
+          const [x, z] = [plan.from.x + Math.cos(angle) * r, plan.from.z + Math.sin(angle) * r];
+          if ([1, 0.7, 0.4].every(k => kit.places.open(lerp(plan.from.x, x, k), lerp(plan.from.z, z, k), 1))) return vec(x, GROUND, z);
+        }
+        return plan.from.clone();
+      };
+      for (let i = 0; i < sizes[0]; i++) {
+        const angle = i / sizes[0] * 6.28;
+        recruit(plan.from.clone().add(vec(Math.cos(angle) * 1.6, 0, Math.sin(angle) * 1.6)));
+      }
       const count = () => {
         const left = gang.filter(c => c.hp > 0).length;
-        m.task = `Noch ${left} von ${plan.count} Verbrechern`;
-        m.progress = 1 - left / plan.count;
+        m.task = `Welle ${wave + 1} von ${sizes.length}: noch ${left} Verbrecher`;
+        m.progress = (gang.length - left) / total;
         return left;
       };
       count();
@@ -249,13 +268,18 @@ export const TYPES = {
               }
             }
             if (seen && (c.shot -= dt) < 0) {
-              c.shot = rand(2, 4);
+              c.shot = c.chief ? 1.6 : rand(2, 4);
               c.body.group.rotation.y = facing(p, position);
               c.body.aim();
-              kit.bolt(vec(p.x, p.y + 1.35, p.z));
+              for (const side of c.chief ? [-0.08, 0, 0.08] : [0]) kit.bolt(vec(p.x, p.y + (c.chief ? 1.8 : 1.35), p.z), { side, silent: side > 0 });
             }
           }
-          if (count() === 0) kit.win();
+          if (count() > 0) return;
+          if (++wave === sizes.length) { kit.win(); return; }
+          const last = wave === sizes.length - 1;
+          for (let i = 0; i < sizes[wave]; i++) recruit(spot(24, 13), last && i === 0);
+          kit.say(last ? 'Der Anführer kommt' : 'Verstärkung rückt an');
+          count();
         },
         action: () => null,
       };
@@ -317,7 +341,7 @@ export const TYPES = {
       let turn = -way * Math.PI / 2;
       let chased = false;
       const driver = person({ crook: true });
-      const HP = 16;
+      const HP = 40;
       const foe = kit.foe({ hp: HP, radius: 2.7, range: 130, lift: 0.8, at: p, beaten() {
         driver.group.position.set(p.x, p.y, p.z + 1.9);
         m.root.add(driver.group);
@@ -615,7 +639,7 @@ export const TYPES = {
   boss: {
     name: 'Riesendrohne ausschalten', color: '#c69bff', level: 3, armed: true,
     icon: 'M12 8l5 4-5 5-5-5zM2 4h7v2H2zM15 4h7v2h-7zM2 19h7v2H2zM15 19h7v2h-7zM5 6h1.500l3 4-1 1zM19 6h-1.500l-3 4 1 1zM5 19h1.500l3-4-1-1zM19 19h-1.500l-3-4 1-1z',
-    steps: ['Zur Spindel fliegen', 'Schüssen ausweichen', 'So lange treffen, bis sie abstürzt'],
+    steps: ['Zur Spindel fliegen', 'Treffen, bis sie den Schild hochfährt', 'Begleiter zerstören, dann bricht der Schild'],
     plan(places) {
       const R = 52;
       let y = TOWER.deck ?? 0;
@@ -629,7 +653,23 @@ export const TYPES = {
       const drone = giantDrone();
       const p = drone.group.position.copy(m.plan.from);
       m.root.add(drone.group);
-      const HP = 80;
+      const HP = 210;
+      const phases = [[HP * 2 / 3, 2], [HP / 3, 3]]; // bei so viel Leben kommt der Schild mit so vielen Begleitern
+      const guards = [];
+      const bubble = new THREE.Mesh(new THREE.IcosahedronGeometry(8, 3), new THREE.MeshBasicMaterial({ color: 0x9a7dff, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }));
+      bubble.visible = false;
+      drone.group.add(bubble);
+      const escort = i => {
+        const at = p.clone();
+        const body = new THREE.Group();
+        body.add(...buildDrone('hunter').parts);
+        m.root.add(body);
+        guards.push(Object.assign(kit.foe({ hp: 8, radius: 3.5, range: 230, lift: 0, at, beaten() {
+          body.visible = false;
+          kit.effects.nova(at, 9, 0xffab3d);
+          kit.sound.play('hit');
+        } }), { body, turn: i * 2.1, reload: rand(1, 3) }));
+      };
       let angle = 0;
       let hurt = 0;
       let reload = 2;
@@ -640,9 +680,26 @@ export const TYPES = {
         kit.sound.play('crash');
         kit.shake(1);
       } });
+      foe.floor = phases[0][0]; // kein Treffer überspringt den Schild
       return {
         update(dt, t) {
           if (foe.hp <= 0) return;
+          if (phases.length && foe.hp <= phases[0][0]) {
+            const [, crew] = phases.shift();
+            foe.shield = true;
+            foe.floor = phases[0]?.[0] ?? 0;
+            for (let i = 0; i < crew; i++) escort(i);
+            kit.sound.play('warn');
+            kit.say('Schild aktiv: Begleiter zerstören');
+          }
+          const alive = guards.filter(g => g.hp > 0);
+          if (foe.shield && !alive.length) {
+            foe.shield = false;
+            kit.effects.nova(p, 14, 0x9a7dff);
+            kit.say('Schild gebrochen');
+          }
+          bubble.visible = !!foe.shield;
+          bubble.scale.setScalar(1 + Math.sin(t * 5) * 0.03);
           angle += dt * 0.32;
           p.set(TOWER.x + Math.cos(angle) * R, y + Math.sin(t * 0.8) * 3, TOWER.z + Math.sin(angle) * R);
           if (foe.hp < last) hurt = 1;
@@ -654,11 +711,18 @@ export const TYPES = {
           if (foe.hp < HP / 2) kit.smoke(p, dt * 16);
           m.target.copy(p);
           const near = p.distanceTo(kit.player.position) < 170;
-          m.task = near ? 'Mit Pulsen zerstören' : 'Zur Spindel fliegen';
+          for (const g of alive) {
+            const a = t * 0.9 + g.turn;
+            g.at.set(p.x + Math.cos(a) * 15, p.y + Math.sin(t * 1.3 + g.turn) * 5, p.z + Math.sin(a) * 15);
+            g.body.position.copy(g.at);
+            g.body.lookAt(kit.player.position);
+            if (near && (g.reload -= dt) < 0) { g.reload = 2.5; kit.bolt(g.at, { speed: 80, lead: 0.9, reach: 1.5 }); }
+          }
+          m.task = !near ? 'Zur Spindel fliegen' : foe.shield ? `Schild: noch ${alive.length} Begleiter` : 'Mit Pulsen zerstören';
           m.progress = 1 - foe.hp / HP;
           if (near && (reload -= dt) < 0) {
             reload = foe.hp < HP / 2 ? 1.1 : 1.8;
-            for (const s of [-1, 0, 1]) kit.bolt(p.clone().add(vec(0, -0.5, 0)), 46, s * 0.09);
+            for (const s of foe.hp < HP / 3 ? [-2, -1, 0, 1, 2] : [-1, 0, 1]) kit.bolt(p.clone().add(vec(0, -0.5, 0)), { speed: 70, side: s * 0.08, lead: 0.9, reach: 1.5, silent: s !== 0 });
           }
         },
         late() { if (foe.hp <= 0) kit.win(); },
@@ -695,7 +759,7 @@ export class Missions {
 
     const ball = new THREE.SphereGeometry(0.22, 10, 8);
     const hot = new THREE.MeshBasicMaterial({ color: 0xffa040 });
-    this.bolts = Array.from({ length: 32 }, () => {
+    this.bolts = Array.from({ length: 60 }, () => {
       const mesh = new THREE.Mesh(ball, hot);
       mesh.visible = false;
       this.root.add(mesh);
@@ -827,7 +891,8 @@ export class Missions {
       get respawn() { return this.hp > 0 ? 0 : 1; },
       strike(power) {
         if (this.hp <= 0) return;
-        this.hp = Math.max(0, this.hp - power);
+        // shield hält alles ab, floor ist die Grenze, an der die nächste Phase beginnt
+        if (!this.shield) this.hp = Math.max(this.floor ?? 0, this.hp - power);
         sound.play('impact', 0.7);
         if (foam) for (let i = 0; i < 10; i++) effects.particles.add(this.group.position, vec(rand(-3, 3), rand(1, 5), rand(-3, 3)), { color: STEAM, size: rand(0.5, 1), grow: 1.6, life: rand(0.5, 1.1), alpha: 0.6, drag: 2 });
         if (this.hp === 0) beaten();
@@ -843,13 +908,19 @@ export class Missions {
     this.effects.particles.add(at, vec(rand(-0.6, 0.6), rand(2, 4.5), rand(-0.6, 0.6)), { color: SMOKE, size: rand(0.7, 1.3), grow: 1.8, life: rand(1, 2), alpha: 0.45, drag: 0.8 });
   }
 
-  // lead: 0 zielt auf die jetzige Stelle, 1 dorthin, wo die Figur beim Einschlag wäre
-  bolt(from, speed = 30, side = 0, lead = 0, silent = false) {
+  // lead: 0 zielt auf die jetzige Stelle, 1 dorthin, wo die Figur beim Einschlag ist. reach = Trefferabstand,
+  // turn = so stark zieht der Schuss nach, im Bogenmaß pro Sekunde
+  bolt(from, { speed = 45, side = 0, lead = 0.5, reach = 1.1, turn = 0, silent = false } = {}) {
     const b = this.bolts.find(o => o.life <= 0);
     if (!b) return;
     const { position, velocity } = this.player;
     b.mesh.position.copy(from);
-    b.velocity.set(position.x, position.y + 1.1, position.z).addScaledVector(velocity, position.distanceTo(from) / speed * lead).sub(from).setLength(speed).applyAxisAngle(THREE.Object3D.DEFAULT_UP, side);
+    const chest = vec(position.x, position.y + 1.1, position.z);
+    const goal = chest.clone();
+    for (let i = 0; i < 4; i++) goal.copy(chest).addScaledVector(velocity, Math.min(2, goal.distanceTo(from) / speed) * lead); // Flugzeit nähert sich an
+    b.velocity.copy(goal).sub(from).setLength(speed).applyAxisAngle(THREE.Object3D.DEFAULT_UP, side);
+    b.reach = reach;
+    b.turn = turn;
     b.life = 5;
     b.mesh.visible = true;
     if (!silent) this.sound.playAt('shot', clamp(1 - position.distanceTo(from) / 140, 0.15, 0.8));
@@ -862,14 +933,17 @@ export class Missions {
     for (const b of this.bolts) {
       if (b.life <= 0) continue;
       b.life -= dt;
+      if (b.turn) {
+        const way = body.clone().sub(b.mesh.position);
+        const angle = way.angleTo(b.velocity);
+        // Nach dem Vorbeiflug fliegt er geradeaus weiter
+        if (angle > 0.001 && angle < 1.2) b.velocity.applyAxisAngle(b.velocity.clone().cross(way).normalize(), Math.min(angle, b.turn * dt));
+      }
       const steps = Math.ceil(b.velocity.length() * dt / 0.6) || 1;
       for (let i = 0; i < steps && b.life > 0; i++) {
         b.mesh.position.addScaledVector(b.velocity, dt / steps);
-        if (b.mesh.position.distanceTo(body) < 1.1 && !player.roll && !safe && !player.vigor.safe) {
-          if (player.vigor.hit() === 'down') {
-            this.sound.play('crash');
-            this.say('Anzug ausgefallen, Neustart läuft');
-          }
+        if (b.mesh.position.distanceTo(body) < b.reach && !player.roll && !safe) {
+          player.takeHit();
           this.onHit();
           this.sound.play('impact', 1);
           this.effects.clamp(b.mesh.position);

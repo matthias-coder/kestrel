@@ -97,8 +97,8 @@ Pro Anzug ist eine freigeschaltete Ult belegt, Taste **X**. Sie kostet keine Ene
 
 - 0 bis 100. Ein Schuss kostet 12 Integrität, nicht mehr 10 Energie **(E)**.
 - Nach 6 s ohne Treffer kommen 8 pro Sekunde zurück **(E)**.
-- Bei 0 fällt der Anzug 4 s aus **(E)**: kein Schub, keine Schüsse, keine Fähigkeiten, er sinkt gebremst. Danach startet er mit 50. Ein laufender Einsatz geht weiter.
-- Unverwundbar **(E)**: in Halle, Turm, Aufzug und Startstrecke, beim An- und Ablegen, ohne Anzug, beim Ausfall und 3 s danach.
+- Der Anzug fällt nie aus (Wunsch von Matthias nach dem Testen). Bei 0 kostet ein Treffer stattdessen 10 Energie, aber nie unter 25, damit der Schub frei bleibt.
+- Unverwundbar **(E)**: in Halle, Aufzug und Startstrecke, beim An- und Ablegen, ohne Anzug, bei offenem Menü.
 
 ## Drohnen
 
@@ -114,6 +114,8 @@ Es bleiben zehn Stadtdrohnen, ihre Art hängt vom Level ab **(E)**:
 - Höchstens drei greifen gleichzeitig an. Sie kehren um, wenn du mehr als 160 m weg bist.
 - Art und Leben sind an Form und Farbe erkennbar, angeschlagene Drohnen zeigen einen Lebensbalken.
 - Ist im Raum ein Menü offen, greifen sie nicht an. Allein pausiert das Spiel ohnehin.
+- Drohnenschüsse halten vor und ziehen leicht nach; Haken und Rollen helfen dagegen. Jäger fliegen 46, Brecher 20 m/s.
+- Verbrecher kommen in drei Wellen, am Ende mit Anführer. Die Riesendrohne fährt zweimal einen Schild hoch, bis ihre Begleiter zerstört sind.
 - Schaden vorhandener Fähigkeiten: Puls 1, Suchpuls 2, Stoßwelle 4. Einsatzgegner nutzen dieselben Werte. Riesendrohne und Verbrecher werden in Etappe 2 nachgestellt, falls sie zu leicht werden.
 
 ## Was man sieht

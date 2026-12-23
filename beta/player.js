@@ -219,8 +219,8 @@ function pulseMaterial() {
   });
 }
 
-export const REBOOT = 'Der Anzug startet gerade neu';
-const SINK = -0.4; // so stark sinkt er im Ausfall, 1 = volles Steigtempo
+const HIT_ENERGY = 10;  // kostet ein Treffer, wenn die Integrität weg ist
+const HIT_RESERVE = 25; // darunter nimmt kein Treffer Energie, der Schub bleibt also immer frei
 
 export class Player {
   constructor(scene, world) {
@@ -1035,7 +1035,7 @@ export class Player {
 
   shoot(aimPoint) {
     const shot = this.shots.find(s => s.life <= 0);
-    if (!this.suited || this.vigor.down || this.cooldown > 0 || this.energy < this.tuning.shotCost || !shot) return null;
+    if (!this.suited || this.cooldown > 0 || this.energy < this.tuning.shotCost || !shot) return null;
     this.cooldown = this.tuning.shotCooldown;
     this.aimTime = 0.35;
     this.energy -= this.tuning.shotCost;
@@ -1053,8 +1053,12 @@ export class Player {
     return shot;
   }
 
+  takeHit() {
+    if (!this.vigor.hit() && this.energy > HIT_RESERVE) this.energy = Math.max(HIT_RESERVE, this.energy - HIT_ENERGY);
+  }
+
   startRoll(direction) {
-    if (!this.flying || this.roll > 0 || !this.suited || this.vigor.down) return;
+    if (!this.flying || this.roll > 0 || !this.suited) return;
     this.roll = this.tuning.rollTime;
     this.rollDirection = direction;
     this.velocity.x += Math.cos(this.heading) * direction * this.tuning.rollKick;
@@ -1066,7 +1070,6 @@ export class Player {
   toggleHyper() {
     if (this.hyper) { this.stopHyper(); return null; }
     if (!this.suited || this.suitUp) return null;
-    if (this.vigor.down) return REBOOT;
     if (!this.tuning.hyperSpeed) return `${this.suit.name} ist zu schwer für Überschall`;
     if (!this.flying) return 'Für Überschall erst abheben';
     if (this.exhausted || this.energy < 25) return 'Zu wenig Energie für Überschall';
@@ -1100,12 +1103,7 @@ export class Player {
     if (this.suitUp) input = { forward: 0, right: 0, up: 0, boost: false };
     else if (!this.suited) input = { ...input, up: 0, boost: false }; // ohne Anzug nur zu Fuß
     if (this.suitUp) this.updateSuitUp(dt);
-    if (this.vigor.update(dt)) this.emit('reboot');
-    if (this.vigor.down) { // Ausfall: gebremst sinken, am Boden bleibt nur Laufen
-      this.stopHyper();
-      this.charge = 0;
-      input = this.flying ? { forward: 0, right: 0, up: SINK, boost: false } : { ...input, up: 0, boost: false };
-    }
+    this.vigor.update(dt);
     if (this.hyper) {
       if (!this.flying || input.forward < 0 || this.exhausted) this.stopHyper();
       else input = { ...input, forward: 1, boost: true };

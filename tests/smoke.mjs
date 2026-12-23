@@ -132,6 +132,20 @@ if (SHOTS) {
     });
     drawFrames(1);
   });
+  await shot('schild', () => {
+    const { missions, player, look } = game;
+    missions.refill();
+    missions.accept(missions.offers.find(o => o.type === 'boss'));
+    missions.foes[0].strike(999);
+    const { target } = missions.active;
+    player.position.set(target.x + 34, target.y - 4, target.z);
+    player.flying = true;
+    look.yaw = Math.PI / 2; look.pitch = 0.05;
+    for (const d of game.world.drones) game.squad.dress(d, 'scout');
+    player.vigor.reset();
+    drawFrames(2);
+    missions.cancel();
+  });
   await shot('helm', () => { press('KeyV'); drawFrames(1); });
   await browser.close();
   process.exit(problems.length ? 1 : 0);
@@ -273,7 +287,7 @@ await page.evaluate(() => {
       const from = player.position.clone();
       from.y += 1.1;
       from.x += 1.5;
-      missions.bolt(from, 30);
+      missions.bolt(from, { speed: 30 });
       missions.updateBolts(0.05);
     }
   };
@@ -309,52 +323,28 @@ await check('Rolle und Halle schützen', () => {
   return same(game.player.vigor.value, 100);
 });
 
-await check('Ausfall: nichts geht, der Anzug sinkt und startet neu', () => {
+await check('Anzug fällt nie aus: bei 0 kosten Treffer Energie, aber nur bis 25', () => {
   fresh('core');
   bind('dash', 'swarm', 'core');
   const { player, deck } = game;
-  player.position.y = game.world.ceiling - 20;
-  player.hyper = true;
   shootMe(9);
-  player.update(0, { forward: 1, right: 0, up: 1, boost: true }, { yaw: 0, pitch: 0 });
-  const blocked = [player.vigor.down > 0, player.hyper, player.shoot(player.position.clone()), deck.use(0, ahead(player)), deck.use(2, ahead(player)), player.toggleHyper()];
+  const seen = [player.vigor.value, player.energy];
+  shootMe();
+  seen.push(player.energy);
+  shootMe(20);
+  seen.push(player.energy, player.exhausted);
+  player.cooldown = 0;
+  seen.push(!!player.shoot(ahead(player)), deck.use(0, ahead(player)));
   player.startRoll(1);
-  blocked.push(player.roll);
-  const before = player.position.y;
-  const look = { yaw: 0, pitch: 0 };
-  for (let i = 0; i < 60; i++) player.update(0.05, { forward: 1, right: 0, up: 1, boost: true }, look);
-  const sunk = before - player.position.y;
-  const boosted = player.boosting;
-  for (let i = 0; i < 25; i++) player.update(0.05, { forward: 1, right: 0, up: 0, boost: true }, look);
-  return same([blocked, sunk > 10 && sunk < 40, boosted, player.boosting, Math.round(player.vigor.value), player.flying], [[true, false, null, false, false, 'Der Anzug startet gerade neu', 0], true, false, true, 50, true]) ;
-});
-
-await check('Ausfall am Boden: laufen geht, abheben nicht', () => {
-  fresh();
-  const { player, world } = game;
-  world.resetCourse();
-  player.position.set(world.spawn.x, 0, world.spawn.z);
-  player.reset();
-  shootMe(9);
-  player.vigor.hit(100);
-  const start = player.position.clone();
-  for (let i = 0; i < 20; i++) player.update(0.05, { forward: 0, right: 0, up: 1, boost: true }, { yaw: 0, pitch: 0 });
-  return same([player.flying, player.position.y - start.y < 1], [false, true]);
-});
-
-await check('Ausfall über Wasser und Neustart mit R', () => {
-  fresh();
-  const { player, world } = game;
-  let x = 0;
-  while (!world.isWater(x, 0) && x > -2000) x -= 20;
-  player.position.set(x - 60, 6, 0);
-  player.vigor.hit(100);
-  for (let i = 0; i < 90; i++) player.update(0.05, { forward: 0, right: 0, up: 0, boost: false }, { yaw: 0, pitch: 0 });
-  const wet = [player.position.y >= 0, player.vigor.down, Math.round(player.vigor.value)];
-  player.vigor.guard = 0;
-  player.vigor.hit(100);
-  press('KeyR');
-  return same([wet, player.vigor.value, player.vigor.down], [[true, 0, 50], 100, 0]);
+  seen.push(player.roll > 0);
+  player.energy = 60;
+  for (let i = 0; i < 10; i++) player.update(0.05, { forward: 1, right: 0, up: 0, boost: true }, { yaw: 0, pitch: 0 });
+  seen.push(player.boosting);
+  player.energy = 10;
+  player.roll = 0;
+  shootMe();
+  seen.push(player.energy);
+  return same(seen, [0, 100, 90, 25, false, true, true, true, true, 10]);
 });
 
 await check('Notreparatur heilt 40', () => {
@@ -459,14 +449,41 @@ await check('Höchstens drei greifen an', () => {
   return same(world.drones.filter(d => d.mode === 'attack').length, 3);
 });
 
-await check('Friedenszeit schickt heim, Schonzeit hält das Feuer', () => {
+await check('Friedenszeit schickt heim', () => {
   fresh();
   const hunter = foeAt('hunter', 50);
-  const { squad, missions } = game;
-  for (let i = 0; i < 100; i++) squad.update(0.05, { hold: true });
-  const seen = [hunter.mode, missions.bolts.some(b => b.life > 0)];
-  squad.update(0.05, { peace: true });
-  return same([...seen, hunter.mode], ['attack', false, 'return']);
+  for (let i = 0; i < 20; i++) game.squad.update(0.05, {});
+  const seen = [hunter.mode];
+  game.squad.update(0.05, { peace: true });
+  return same([...seen, hunter.mode], ['attack', 'return']);
+});
+
+await check('Drohnen treffen auch Fliegende, Haken helfen', () => {
+  // Anteil der Treffer bei dieser Bahn, Figur fliegt dabei wirklich durch die Luft
+  const rate = path => {
+    fresh();
+    const { player, missions, squad } = game;
+    foeAt('hunter', 50);
+    let [shots, hits] = [0, 0];
+    const { bolt } = squad;
+    squad.bolt = (...args) => { shots++; bolt(...args); };
+    const start = player.position.clone();
+    for (let t = 0; t < 60; t += 0.05) {
+      const before = player.position.clone();
+      path(t, player.position, start);
+      player.velocity.copy(player.position).sub(before).divideScalar(0.05);
+      player.vigor.reset();
+      squad.update(0.05, {});
+      missions.updateBolts(0.05);
+      if (player.vigor.value < 100) hits++;
+    }
+    squad.bolt = bolt;
+    return Math.round(hits / shots * 100);
+  };
+  const circle = speed => (t, p, s) => { p.x = s.x + Math.sin(t * speed / 80) * 80; p.z = s.z + (1 - Math.cos(t * speed / 80)) * 80; };
+  const zigzag = (t, p, s) => { circle(34)(t, p, s); p.y = s.y - 20 + Math.abs((t * 25) % 40 - 20); };
+  const result = { steht: rate(() => {}), langsam: rate(circle(17)), normal: rate(circle(34)), haken: rate(zigzag) };
+  return (result.steht > 70 && result.normal >= 20 && result.haken < result.normal) || result;
 });
 
 await check('Ohne Anzug und im Menü des Raums greift niemand an', () => {
@@ -594,9 +611,7 @@ await check('Integrität steht in beiden Ansichten, Warnung unter 35', () => {
     player.vigor.reset();
     player.vigor.hit(70);
     const low = read();
-    player.vigor.hit(100);
-    const down = read();
-    seen.push(low.includes('Integrität'), inside ? low.includes('Integrität niedrig') : low.includes('30 %'), down.some(word => /Neustart/.test(word)));
+    seen.push(low.includes('Integrität'), inside ? low.includes('Integrität niedrig') : low.includes('30 %'));
   }
   press('KeyV');
   return seen.every(Boolean) || seen;
@@ -885,6 +900,69 @@ await check('Punkte werden nur angepriesen, wenn es etwas zu kaufen gibt', () =>
   seen.push(text('#skilltree header p'));
   press('KeyT');
   return same(seen, ['Skilltree (29)', 'Skilltree', '16 Punkte übrig für spätere Skills']);
+});
+
+await page.evaluate(() => {
+  window.accept = type => {
+    fresh();
+    game.missions.refill();
+    game.missions.accept(game.missions.offers.find(o => o.type === type));
+    return game.missions;
+  };
+  window.runMission = seconds => { for (let t = 0; t < seconds; t += 0.05) game.missions.update(0.05); };
+});
+
+await check('Verbrecher: drei Wellen, am Ende der Anführer', () => {
+  const missions = accept('crooks');
+  const waves = [];
+  for (let i = 0; i < 5 && missions.active; i++) {
+    const alive = missions.foes.filter(f => f.hp > 0);
+    waves.push(alive.length, Math.max(...alive.map(f => f.hp)));
+    alive.forEach(f => f.strike(99));
+    runMission(0.1);
+  }
+  return same([waves.length, waves[2] > waves[0], waves[5] >= 40, missions.active], [6, true, true, null]);
+});
+
+await check('Riesendrohne: zweimal Schild mit Begleitern', () => {
+  const missions = accept('boss');
+  const boss = missions.foes[0];
+  const full = boss.hp;
+  const seen = [];
+  for (const left of [2 / 3, 1 / 3]) {
+    boss.strike(boss.hp - full * left + 1);
+    runMission(0.1);
+    const guards = missions.foes.filter(f => f !== boss && f.hp > 0);
+    const before = boss.hp;
+    boss.strike(10);
+    seen.push(guards.length, boss.hp === before);
+    guards.forEach(f => f.strike(99));
+    runMission(0.1);
+    boss.strike(10);
+    seen.push(boss.hp < before);
+  }
+  const jump = boss.hp;
+  boss.strike(999);
+  runMission(0.1);
+  return same([full >= 200, ...seen, jump > 0, missions.active], [true, 2, true, true, 3, true, true, true, null]);
+});
+
+await check('Riesendrohne trifft, wer in Sichtweite stillsteht', () => {
+  const missions = accept('boss');
+  const { player } = game;
+  const at = missions.active.target.clone().sub(TOWER_AT).setY(0).normalize().multiplyScalar(100);
+  player.position.set(TOWER_AT.x + at.x, missions.active.target.y, TOWER_AT.z + at.z);
+  runMission(6);
+  const { value } = player.vigor;
+  missions.cancel();
+  return value < 80 || value;
+});
+
+await check('Riesendrohne: ein großer Treffer überspringt keinen Schild', () => {
+  const missions = accept('boss');
+  missions.foes[0].strike(9999);
+  runMission(0.1);
+  return same([!!missions.active, missions.foes.filter(f => f.hp > 0).length], [true, 3]);
 });
 
 await check('Alle zehn Einsatzarten laufen', () => {
