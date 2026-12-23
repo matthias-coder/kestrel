@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kestrel – Flugprototyp</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --glow: #d2ff4a; --ink: #1c2140; --bone: #f4efe4; }
+  * { box-sizing: border-box; margin: 0; }
+  [hidden] { display: none !important; }
+  body { overflow: hidden; background: #f2b8a0; color: var(--bone); font: 500 15px/1.4 "Segoe UI", system-ui, sans-serif; }
+  canvas { position: fixed; inset: 0; display: block; }
+
+  #start { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 20px;
+    padding: 6vmin 8vmin; background: linear-gradient(90deg, rgb(28 33 64 / .88), rgb(28 33 64 / .55) 45%, transparent 75%); }
+  h1 { font-size: clamp(48px, 9vw, 112px); line-height: .95; font-weight: 800; letter-spacing: -.03em; }
+  #start p { max-width: 36ch; font-size: 18px; }
+  dl { display: grid; grid-template-columns: auto auto; gap: 6px 20px; }
+  dt { font-weight: 700; color: var(--glow); }
+  button { padding: 14px 30px; border: 0; border-radius: 6px; background: var(--glow); color: var(--ink); font: inherit; font-size: 18px; font-weight: 700; line-height: 1; cursor: pointer; }
+  button:hover { background: #e4ff8c; }
+  button:focus-visible { outline: 3px solid var(--bone); outline-offset: 3px; }
+
+  #room { position: absolute; right: 8vmin; bottom: 8vmin; width: 330px; display: grid; gap: 12px; padding: 20px 22px 22px; border-radius: 8px; background: rgb(28 33 64 / .9); }
+  #room h2 { font-size: 24px; line-height: 1.1; font-weight: 800; }
+  #room label { display: grid; gap: 5px; font-size: 14px; font-weight: 600; }
+  #room input { min-width: 0; width: 100%; padding: 10px 12px; border: 1px solid rgb(244 239 228 / .45); border-radius: 6px; background: rgb(0 0 0 / .25); color: var(--bone); font: inherit; font-size: 17px; }
+  #room input:focus-visible { outline: 3px solid var(--bone); outline-offset: 1px; }
+  #roomCode { text-transform: uppercase; }
+  #room button { padding: 12px 16px; font-size: 16px; }
+  #room button:disabled { opacity: .5; cursor: default; }
+  #room form { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
+  #room .quiet { background: rgb(244 239 228 / .16); color: var(--bone); }
+  #room .quiet:hover:not(:disabled) { background: rgb(244 239 228 / .28); }
+  #start #roomStatus { max-width: none; font-size: 15px; min-height: 1.4em; }
+  #roomOpen { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+  #roomOpen strong { font-size: 34px; line-height: 1; letter-spacing: .08em; color: var(--glow); user-select: all; }
+  @media (max-width: 860px) { #start { justify-content: flex-start; overflow-y: auto; } #room { position: static; width: min(330px, 100%); } }
+  #crew { position: absolute; top: 392px; left: 20px; min-width: 158px; padding: 8px 14px; background: rgb(20 24 48 / .62); font-size: 14px; }
+  #crew ul { list-style: none; padding: 0; }
+  #crew li::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: var(--dot); }
+  @media (max-height: 720px) { #crew ul { display: none; } }
+  @media (max-height: 640px) { #crew { display: none; } }
+  #hud.inside #crew, #hud.dressing #crew { display: none; }
+
+  #hud { position: fixed; inset: 0; pointer-events: none; font-variant-numeric: tabular-nums; }
+  .panel { position: absolute; padding: 12px 16px; border-radius: 8px; background: rgb(28 33 64 / .72); }
+  .panel b { font-size: 20px; }
+  #course { top: 20px; left: 20px; display: grid; grid-template-columns: auto auto; gap: 2px 18px; align-items: baseline; }
+  #course b { text-align: right; }
+  /* Anzuganzeige: angeschrägte Flächen am Rand, Lichtfarbe des Anzugs in --glow */
+  #rush, #suitHud { position: absolute; width: 100%; height: 100%; }
+  #course { min-width: 172px; padding: 10px 18px 12px; border-radius: 0; background: rgb(20 24 48 / .62); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%); }
+  #course strong { grid-column: 1 / -1; font-size: 15px; }
+  #course span { color: var(--glow); font-size: 14px; }
+  #hotkeys { position: absolute; top: 158px; left: 20px; display: grid; gap: 4px; justify-items: start; list-style: none; padding: 0; font-size: 13.5px; }
+  #hotkeys li { min-width: 158px; padding: 4px 22px 4px 4px; background: rgb(20 24 48 / .62); clip-path: polygon(0 0, calc(100% - 13px) 0, 100% 50%, calc(100% - 13px) 100%, 0 100%); }
+  #hotkeys kbd { min-width: 30px; margin-right: 9px; padding: 1px 7px; border-radius: 0; text-align: center; font-size: 13px; }
+  #hotkeys .on { background: var(--glow); color: #161a34; }
+  #hotkeys .on kbd { background: #161a34; color: var(--glow); }
+  #hotkeys .off { color: rgb(244 239 228 / .55); }
+  #hotkeys .off kbd { background: rgb(244 239 228 / .35); }
+  @media (max-height: 540px) { #hotkeys { display: none; } }
+  #hud.inside #hotkeys, #hud.dressing #hotkeys, #hud.bare :is(#hotkeys, #cross, #course, #abilities, #marker, #minimap-frame) { display: none; }
+  #cross { position: absolute; top: 50%; left: 50%; width: 22px; height: 22px; margin: -11px; border: 2px solid var(--bone); border-radius: 50%; opacity: .85; }
+  #cross::after { content: ""; position: absolute; inset: 7px; border-radius: 50%; background: var(--glow); }
+  #marker { position: absolute; top: 0; left: 0; padding: 3px 9px; border-radius: 5px; background: var(--ink); color: #d2ff4a; font-weight: 700; }
+  #toast { position: absolute; top: 18%; left: 50%; transform: translateX(-50%); padding: 10px 22px; border-radius: 8px; background: var(--ink); font-size: 22px; font-weight: 700; opacity: 0; transition: opacity .2s; }
+  #toast.show { opacity: 1; }
+  #helmet { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #prompt, #skip { position: absolute; bottom: 14%; left: 50%; transform: translateX(-50%); padding: 10px 18px; border-radius: 8px; background: var(--ink); font-size: 18px; white-space: nowrap; }
+  kbd { display: inline-block; margin-right: 8px; padding: 1px 9px; border-radius: 4px; background: var(--glow); color: var(--ink); font: inherit; font-weight: 700; }
+  #abilities { position: absolute; right: 20px; bottom: 20px; display: grid; gap: 8px; width: 190px; }
+  #abilities > div { position: relative; padding: 9px 12px 13px; clip-path: polygon(12px 0, 100% 0, 100% 100%, 0 100%, 0 12px); background: rgb(20 24 48 / .72); color: rgb(244 239 228 / .65); }
+  #abilities .ready { color: var(--bone); }
+  #abilities i { position: absolute; left: 0; bottom: 0; width: 100%; height: 4px; background: var(--glow); transform-origin: left; }
+  #abilities .active { background: #46561a; color: var(--bone); }
+  #hud.dressing #abilities { display: none; }
+
+  #minimap-frame { position: absolute; top: 20px; right: 20px; width: 250px; height: 176px; padding: 0; overflow: hidden; border-radius: 8px; border: 3px solid var(--ink); background: #1d3b57; pointer-events: auto; }
+  #minimap { position: absolute; width: 100%; height: 100%; }
+  #minimap-frame span { position: absolute; left: 6px; bottom: 6px; padding: 3px 9px 3px 3px; border-radius: 5px; background: var(--ink); color: var(--bone); font-size: 13px; }
+  #hud.dressing #minimap-frame { display: none; }
+  #map { position: fixed; inset: 0; background: #1d3b57; }
+  #map canvas { width: 100%; height: 100%; cursor: grab; touch-action: none; }
+  #map canvas:active { cursor: grabbing; }
+  #map h2 { position: absolute; top: 22px; left: 26px; font-size: 34px; line-height: 1; font-weight: 800; letter-spacing: -.02em; pointer-events: none; }
+  #map .tools { position: absolute; top: 20px; right: 20px; display: flex; gap: 8px; }
+  #map .tools button { min-width: 46px; padding: 13px 16px; font-size: 16px; background: var(--ink); color: var(--bone); }
+  #map .tools button:hover { background: #333b6b; }
+  #map .tools [data-map=close] { background: var(--glow); color: var(--ink); }
+  #map ul { position: absolute; left: 20px; bottom: 20px; display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 10px 16px; border-radius: 8px; background: var(--ink); list-style: none; font-size: 14px; pointer-events: none; }
+  #map li::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 8px; border-radius: 50%; background: var(--dot); }
+  #map .you { --dot: #fff; } #map .home { --dot: #9ff5d8; } #map .place { --dot: #ffc27a; } #map .drone { --dot: #ff7ad9; } #map .mate { --dot: #6fe6ff; }
+  #map .ring::before { background: none; box-shadow: inset 0 0 0 3px var(--glow); }
+  #map .home::before { border-radius: 0; transform: rotate(45deg) scale(.85); }
+
+  /* Werkstatt: Hologramm in der Lichtfarbe des Anzugs */
+  #station { --suit: var(--glow); --line: color-mix(in srgb, var(--suit) 45%, transparent); --lift: color-mix(in srgb, var(--suit) 45%, white);
+    position: fixed; top: 20px; right: 20px; bottom: 20px; width: min(410px, calc(100vw - 40px)); display: flex; flex-direction: column; gap: 14px; padding: 24px 24px 22px 30px;
+    background: repeating-linear-gradient(0deg, rgb(255 255 255 / .025) 0 1px, transparent 1px 4px), linear-gradient(110deg, rgb(14 18 38 / .93), rgb(14 18 38 / .8));
+    clip-path: polygon(26px 0, 100% 0, 100% calc(100% - 26px), calc(100% - 26px) 100%, 0 100%, 0 26px); backdrop-filter: blur(9px); animation: unfold .32s cubic-bezier(.2, .8, .2, 1); }
+  #station::before { content: ""; position: absolute; left: 0; top: 26px; bottom: 0; width: 5px; background: var(--suit); }
+  #station::after { content: ""; position: absolute; left: 0; top: 0; width: 26px; height: 26px; background: linear-gradient(135deg, transparent calc(50% - 2.5px), var(--suit) calc(50% - 2.5px) calc(50% + 2.5px), transparent calc(50% + 2.5px)); }
+  @keyframes unfold { from { opacity: 0; transform: translateX(50px) skewX(-4deg); } }
+  #station h2 { font-size: 40px; line-height: 1; font-weight: 800; letter-spacing: -.02em; color: var(--lift); text-shadow: 0 0 22px var(--line); }
+  #station h3 { display: flex; justify-content: space-between; margin-bottom: 9px; font-size: 15px; color: var(--lift); }
+  #station h3 span { font-weight: 500; color: var(--bone); }
+  #station button { border-radius: 0; font-size: 15px; font-weight: 600; transition: background .15s, transform .15s; }
+  #station button:focus-visible { outline: 2px solid var(--bone); outline-offset: 2px; }
+  .stats { gap: 5px 14px; align-items: center; grid-template-columns: auto 1fr; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .stats dt { color: var(--bone); font-weight: 500; }
+  .stats dd { display: grid; grid-template-columns: 1fr 66px; gap: 10px; align-items: center; }
+  .stats dd span { text-align: right; }
+  .stats div { height: 8px; background: rgb(255 255 255 / .1); }
+  .stats i { display: block; height: 100%; background: repeating-linear-gradient(90deg, var(--suit) 0 7px, transparent 7px 10px); }
+  .tabs { display: flex; gap: 4px; }
+  #station .tabs button { flex: 1; padding: 12px 4px; background: rgb(255 255 255 / .08); color: var(--bone); clip-path: polygon(9px 0, 100% 0, calc(100% - 9px) 100%, 0 100%); }
+  #station .tabs button:hover { background: var(--line); }
+  #station .tabs [aria-selected=true] { background: var(--suit); color: #12162c; }
+  .options { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 20px; padding: 6px; }
+  .choices { display: flex; flex-wrap: wrap; gap: 9px 6px; }
+  #station .swatch { width: 35px; height: 40px; padding: 0; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); box-shadow: inset 0 0 0 2px rgb(255 255 255 / .2); }
+  #station .swatch:hover { transform: translateY(-2px); }
+  #station .swatch:focus-visible { box-shadow: inset 0 0 0 3px var(--bone); }
+  #station .swatch[aria-pressed=true]::after { content: ""; display: block; width: 16px; height: 16px; margin: auto; border: 4px solid #12162c; outline: 3px solid #fff; border-radius: 50%; background: #fff; }
+  #station .chip { padding: 12px 15px; background: rgb(255 255 255 / .1); color: var(--bone); clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
+  #station .chip:hover, #station .card:hover { background: var(--line); }
+  #station .chip[aria-pressed=true] { background: var(--suit); color: #12162c; }
+  #station .card { position: relative; display: grid; grid-template-columns: 34px 1fr; gap: 1px 14px; padding: 10px 14px; background: rgb(255 255 255 / .07); color: var(--bone); text-align: left; line-height: 1.35; font-weight: 500; font-size: 14px; }
+  #station .card > * { grid-column: 2; }
+  #station .card .icon { grid-area: 1 / 1 / 4 / 2; align-self: center; }
+  .icon svg { display: block; width: 34px; fill: none; stroke: var(--lift); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+  #station .card[aria-pressed=true] { background: color-mix(in srgb, var(--suit) 24%, transparent); box-shadow: inset 0 0 0 2px var(--suit); }
+  #station .card b { padding-right: 70px; font-size: 16px; }
+  #station .card small { opacity: .8; font-size: 13px; }
+  #station .card kbd { position: absolute; top: 10px; right: 10px; margin: 0; background: var(--suit); font-size: 13px; }
+  .options { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  .options:has(.wheel) { gap: 15px; }
+  .options:has(.card) { gap: 7px; }
+  .parts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+  #station .parts button { min-width: 0; font-size: 12.5px; display: grid; justify-items: center; gap: 7px; padding: 10px 4px; background: rgb(255 255 255 / .08); color: var(--bone); }
+  #station .parts button:hover { background: var(--line); }
+  #station .parts [aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--suit); }
+  .parts i { width: 100%; max-width: 74px; height: 16px; box-shadow: 0 0 0 1px rgb(255 255 255 / .35); }
+  .wheel-box { display: grid; grid-template-columns: 152px 1fr; gap: 16px 20px; align-items: center; }
+  .wheel { position: relative; grid-row: span 2; width: 152px; height: 152px; border-radius: 50%; cursor: crosshair; touch-action: none;
+    background: radial-gradient(closest-side, #fff, rgb(255 255 255 / 0)), conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); box-shadow: 0 0 0 3px #12162c, 0 0 0 5px var(--suit); }
+  .wheel:focus-visible { outline: 2px solid var(--bone); outline-offset: 8px; }
+  .shade { position: absolute; inset: 0; border-radius: 50%; background: #000; pointer-events: none; }
+  .knob { position: absolute; width: 22px; height: 22px; margin: -11px; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px #12162c; pointer-events: none; }
+  .wheel-box label { display: grid; gap: 8px; font-size: 14px; font-weight: 600; min-width: 0; }
+  .level { align-self: end; }
+  .code { align-self: start; }
+  .level input { appearance: none; width: 100%; height: 14px; margin: 0; background: linear-gradient(90deg, #000, var(--full)); outline: 1px solid rgb(255 255 255 / .35); cursor: pointer; }
+  .level input::-webkit-slider-thumb { appearance: none; width: 10px; height: 26px; background: #fff; box-shadow: 0 0 0 2px #12162c; }
+  .code input { width: 100%; padding: 9px 10px; border: 1px solid rgb(255 255 255 / .35); background: rgb(0 0 0 / .3); color: var(--bone); font: inherit; font-size: 15px; }
+  .level input:focus-visible, .code input:focus-visible { outline: 2px solid var(--bone); }
+  .foot { display: flex; gap: 10px; }
+  #station .foot button { flex: 1; background: var(--suit); color: #12162c; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 11px), calc(100% - 11px) 100%, 0 100%); }
+  #station .foot .quiet { background: rgb(255 255 255 / .12); color: var(--bone); }
+  @media (prefers-reduced-motion: reduce) { #station { animation: none; } }
+
+  #hud.inside .panel, #hud.inside #cross, #hud.dressing .panel, #hud.dressing #cross, #hud.dressing #marker { display: none; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+  <div id="hud" hidden>
+    <canvas id="rush"></canvas>
+    <canvas id="suitHud"></canvas>
+    <canvas id="helmet"></canvas>
+    <div id="cross"></div>
+    <div id="prompt" hidden><kbd>E</kbd><span id="promptText"></span></div>
+    <div id="skip" hidden><kbd>Leertaste</kbd>Überspringen</div>
+    <div id="marker"><span id="distance"></span></div>
+    <div id="toast" role="status"></div>
+    <div id="course" class="panel">
+      <strong>F.I.E.L.D.</strong>
+      <span>Ringe</span><b id="rings"></b>
+      <span>Zeit</span><b id="time"></b>
+      <span>Bestzeit</span><b id="best"></b>
+    </div>
+    <ul id="hotkeys">
+      <li id="keyBoost"><kbd>Umschalt</kbd>Schub</li>
+      <li id="keyHyper"><kbd>Q</kbd>Überschall</li>
+      <li id="keyFire"><kbd>F</kbd>Puls</li>
+      <li id="keyDown"><kbd>C</kbd>Sinken, landen</li>
+      <li id="keyMask"><kbd>H</kbd>Maske</li>
+      <li><kbd>V</kbd>Helmsicht</li>
+      <li id="keyNano"><kbd>N</kbd>Anzug ablegen</li>
+    </ul>
+    <div id="crew" hidden>Raum <b id="crewCode"></b><ul id="crewList"></ul></div>
+    <button id="minimap-frame" type="button" tabindex="-1" aria-label="Große Karte öffnen"><canvas id="minimap"></canvas><span><kbd>K</kbd>Karte</span></button>
+    <div id="abilities">
+      <div id="ability0"><kbd>1</kbd><span></span><i></i></div>
+      <div id="ability1"><kbd>2</kbd><span></span><i></i></div>
+    </div>
+
+  </div>
+
+  <section id="map" role="dialog" aria-label="Karte von New York" hidden>
+    <canvas></canvas>
+    <h2>New York</h2>
+    <div class="tools">
+      <button type="button" data-map="out" aria-label="Verkleinern">−</button>
+      <button type="button" data-map="in" aria-label="Vergrößern">+</button>
+      <button type="button" data-map="me">Mein Standort</button>
+      <button type="button" data-map="close">Schließen</button>
+    </div>
+    <ul><li class="you">Du</li><li class="ring">Nächster Ring</li><li class="home">Villa und Turm</li><li class="place">Wahrzeichen</li><li class="drone">Drohne</li><li class="mate">Mitspieler</li></ul>
+  </section>
+
+  <aside id="station" aria-label="Werkstatt" hidden></aside>
+
+  <main id="start">
+    <h1>Kestrel</h1>
+    <p>Leg im Horst deinen Anzug an, flieg den Ringkurs durch New York und hol die Drohnen vom Himmel.</p>
+    <dl>
+      <dt>Maus</dt><dd>Blick- und Flugrichtung</dd>
+      <dt>W A S D</dt><dd>Laufen und fliegen</dd>
+      <dt>Leertaste / C</dt><dd>Abheben, steigen / sinken, landen</dd>
+      <dt>Umschalt</dt><dd>Schub</dd>
+      <dt>Q</dt><dd>Überschall an / aus (Mistral, Polar, Zenit)</dd>
+      <dt>Linksklick / F</dt><dd>Puls abfeuern</dd>
+      <dt>2x A / 2x D</dt><dd>Rolle im Flug</dd>
+      <dt>V</dt><dd>Helmsicht</dd>
+      <dt>H</dt><dd>Maske auf und zu</dd>
+      <dt>N</dt><dd>Nano-Anzug Polar an- und ablegen</dd>
+      <dt>1 / 2</dt><dd>Fähigkeiten</dd>
+      <dt>E</dt><dd>Anzug wechseln, Werkstatt, am Turm andocken</dd>
+      <dt>K</dt><dd>Große Karte</dd>
+      <dt>M</dt><dd>Ton an / aus</dd>
+      <dt>R / Esc</dt><dd>Neustart / Maus freigeben</dd>
+    </dl>
+    <button id="startButton">Anzug anlegen</button>
+    <section id="room" aria-labelledby="roomTitle">
+      <h2 id="roomTitle">Mit Freunden fliegen</h2>
+      <label>Dein Name<input id="pilotName" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Pilot"></label>
+      <div id="roomChoose">
+        <button id="roomCreate" type="button">Raum erstellen</button>
+      </div>
+      <form id="roomJoin">
+        <label>Code von Freunden<input id="roomCode" maxlength="8" autocomplete="off" spellcheck="false"></label>
+        <button class="quiet">Beitreten</button>
+      </form>
+      <div id="roomOpen" hidden><strong id="roomShown"></strong><button id="roomCopy" class="quiet" type="button">Kopieren</button></div>
+      <p id="roomStatus" role="status"></p>
+    </section>
+  </main>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

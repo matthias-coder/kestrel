@@ -1,0 +1,877 @@
+// main.js – Renderer, Eingabe, Kamera, HUD und Spielschleife
+import * as THREE from 'three';
+import { World } from './world.js';
+import { Player } from './player.js';
+import { Effects } from './effects.js';
+import { Sound } from './audio.js';
+import { HelmetHud } from './hud.js';
+import { SuitHud } from './suithud.js';
+import { SpeedLines } from './rush.js';
+import { SUITS } from './suits.js';
+import { AbilityDeck } from './abilities.js';
+import { defaultMods, saveMods } from './mods.js';
+import { Station } from './station.js';
+import { Lift, TOWER } from './tower.js';
+import { Launch } from './launch.js';
+import { CityMap } from './map.js';
+import { Room, cleanCode, cleanName } from './net.js';
+import { Crew, lookOf } from './mates.js';
+
+const $ = id => document.getElementById(id);
+const { clamp, damp } = THREE.MathUtils;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+const canvas = renderer.domElement;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 2000);
+const world = new World(scene);
+const player = new Player(scene, world);
+const effects = new Effects(scene);
+const sound = new Sound();
+const helmet = new HelmetHud($('helmet'));
+const suitHud = new SuitHud($('suitHud'));
+const rush = new SpeedLines($('rush'));
+
+// Der Himmel spiegelt sich in der Rüstung
+let environment;
+{
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const studio = new THREE.Scene();
+  studio.add(new THREE.Mesh(new THREE.SphereGeometry(50, 24, 24), new THREE.MeshBasicMaterial({ map: world.sky.material.map, side: THREE.BackSide })));
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(7, 16, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(14, 11, 8) }));
+  lamp.position.copy(world.sunOffset).setLength(40);
+  studio.add(lamp);
+  environment = pmrem.fromScene(studio, 0.02).texture;
+  player.setEnvironment(environment);
+  pmrem.dispose();
+}
+
+// Anzüge auf die Sockel der Garage stellen
+const stands = world.villa.stands;
+const allStands = [...stands, ...world.hall.stands];
+function buildFigure(stand) {
+  if (stand.figure) {
+    stand.parent.remove(stand.figure);
+    stand.figure.traverse(o => o.material?.dispose());
+  }
+  stand.figure = player.makeMannequin(stand.suit, stand.paint);
+  stand.figure.position.copy(stand.local);
+  stand.light.material.color.setHex(stand.paint?.glow ?? player.mods[stand.suit].glow);
+  stand.parent.add(stand.figure);
+}
+allStands.forEach(buildFigure);
+const isWorn = stand => stand.suit === player.suitIndex && stand.paint === (player.paint ?? null);
+function updateStands() {
+  for (const stand of allStands) stand.figure.visible = !isWorn(stand);
+}
+updateStands();
+player.undress();
+
+const deck = new AbilityDeck(scene, { player, world, effects, sound, say: text => toast(text) });
+
+const lift = new Lift(world.tower, player, world, sound);
+const launch = new Launch(world.tower, world.tunnel, player, world, sound);
+const map = new CityMap($('minimap'), $('map'), { world, player, onClose: () => lockPointer() });
+
+// ---------- Mitspieler ----------
+
+const room = new Room({
+  join(id, name, suit) { crew.add(id, name, suit); showCrew(); if (started) toast(`${name} ist dabei`); },
+  leave(id, name) { crew.remove(id); showCrew(); if (started) toast(`${name} ist weg`); },
+  state(id, list) { crew.mates.get(id)?.addState(list); },
+  event(id, list) { crew.mates.get(id)?.addEvent(list); },
+  look(id, suit) { crew.mates.get(id)?.setLook(suit); },
+  close(text) { showCrew(); if (started) toast(text); },
+});
+const crew = new Crew(room, { scene, world, player, effects, sound, camera, launch, environment });
+map.crew = () => crew.list;
+
+// Raum-Menü auf dem Startbild und Liste im Spiel
+let roomNote = '';
+function showCrew() {
+  const { online } = room;
+  const names = [...crew.mates.values()];
+  $('roomChoose').hidden = $('roomJoin').hidden = online;
+  $('roomOpen').hidden = !online;
+  $('pilotName').disabled = online;
+  $('roomShown').textContent = $('crewCode').textContent = room.code ?? '';
+  $('roomStatus').textContent = roomNote || (!online ? '' : names.length ? `Mit dabei: ${names.map(m => m.name).join(', ')}` : 'Schick den Code deinen Freunden. Ihr könnt schon losfliegen.');
+  $('crew').hidden = !online;
+  $('crewList').replaceChildren(...[{ name: `${room.name} (du)`, color: '#fff' }, ...names].map(({ name, color }) => {
+    const item = document.createElement('li');
+    item.textContent = name;
+    item.style.setProperty('--dot', color);
+    return item;
+  }));
+}
+
+const NAME_STORE = 'kestrel-name';
+try { $('pilotName').value = localStorage.getItem(NAME_STORE) ?? ''; } catch { /* dann eben leer */ }
+
+async function enterRoom(action) {
+  const buttons = $('room').querySelectorAll('button');
+  buttons.forEach(b => { b.disabled = true; });
+  roomNote = 'Verbinde …';
+  showCrew();
+  try {
+    const name = cleanName($('pilotName').value);
+    try { localStorage.setItem(NAME_STORE, name); } catch { /* nicht überall erlaubt */ }
+    await action(name, lookOf(player));
+    roomNote = '';
+    room.sendLook(lookOf(player));
+  } catch (error) {
+    roomNote = error.message;
+  }
+  buttons.forEach(b => { b.disabled = false; });
+  showCrew();
+  roomNote = '';
+}
+$('roomCreate').addEventListener('click', () => enterRoom((name, suit) => room.create(name, suit)));
+$('roomJoin').addEventListener('submit', e => {
+  e.preventDefault();
+  const code = cleanCode($('roomCode').value);
+  if (code.length === 6) enterRoom((name, suit) => room.join(code, name, suit));
+  else $('roomStatus').textContent = 'Der Code hat sechs Zeichen.';
+});
+$('roomCopy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(room.code);
+    $('roomStatus').textContent = 'Code kopiert.';
+  } catch { getSelection().selectAllChildren($('roomShown')); }
+});
+
+function openMap() {
+  if (room.online) player.stopHyper(); // im Raum läuft das Spiel hinter der Karte weiter
+  document.exitPointerLock?.();
+  keys.clear();
+  firing = false;
+  map.show();
+}
+
+const look = { yaw: 0, pitch: -0.05 };
+let cameraDistance = 6;
+let baseFov = 65;
+let started = false;
+let kills = 0;
+let bestLap = null;
+let toastUntil = 0;
+let shake = 0;   // 0..1, klingt von selbst ab
+let punch = 0;   // kurzer Weitwinkel-Stoß bei Knall
+const cameraLag = new THREE.Vector3();
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+// ---------- Eingabe ----------
+
+const keys = new Set();
+const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyC', 'KeyF', 'ShiftLeft', 'ShiftRight']);
+let firing = false;
+
+function start() {
+  started = true;
+  sound.start();
+  restart();
+  player.startSuitUp(stands[player.suitIndex].position);
+  $('startButton').blur();
+  $('start').hidden = true;
+  $('hud').hidden = false;
+  lockPointer();
+}
+
+// Manche Umgebungen verweigern die Maussperre; dann dreht Ziehen die Kamera
+async function lockPointer() {
+  try { await canvas.requestPointerLock(); } catch { /* Ziehen funktioniert weiterhin */ }
+}
+
+function restart() {
+  if (!player.suited) player.finishSuitUp();
+  launch.reset();
+  lift.reset();
+  player.reset();
+  deck.reset();
+  effects.reset();
+  shake = punch = 0;
+  cameraLag.set(0, 0, 0);
+  world.resetCourse();
+  kills = 0;
+  look.yaw = world.spawn.yaw;
+  look.pitch = -0.05;
+  if (room.id) { // im Raum nebeneinander starten statt ineinander
+    const side = Math.ceil(room.id / 2) * (room.id % 2 ? 1.7 : -1.7);
+    player.position.x += Math.cos(player.heading) * side;
+    player.position.z -= Math.sin(player.heading) * side;
+  }
+}
+
+function toggleHelmet() {
+  if (!player.suited) return;
+  player.helmetView = !player.helmetView;
+  player.maskOpen = false;
+  $('hud').classList.toggle('inside', player.helmetView);
+  helmet.clear();
+  lock.drone = null;
+}
+
+// Sockel, vor dem die Figur gerade steht, sonst null
+function reachableSuit() {
+  if (player.flying || !player.suited || player.carried) return null;
+  const distance = stand => (isWorn(stand) ? Infinity : stand.position.distanceTo(player.position));
+  const nearest = allStands.reduce((a, b) => (distance(a) <= distance(b) ? a : b));
+  return distance(nearest) < 3 ? nearest : null;
+}
+
+const standName = stand => SUITS[stand.suit].name + (stand.name ? ` „${stand.name}“` : '');
+
+function changeSuit() {
+  const stand = reachableSuit();
+  if (!stand) return;
+  player.paint = stand.paint;
+  player.setSuit(stand.suit);
+  player.startSuitUp(stand.position);
+  updateStands();
+  room.sendLook(lookOf(player));
+  toast(`${standName(stand)}: ${SUITS[stand.suit].note}`);
+}
+
+// ---------- Werkstatt ----------
+
+const stationSpot = world.villa.station;
+let insideBefore = false;
+
+const station = new Station($('station'), {
+  onChange(mods, done) {
+    player.mods[player.suitIndex] = mods;
+    player.paint = null; // Sonderlackierung geht in die eigene Gestaltung über
+    player.setSuit(player.suitIndex);
+    if (!done) return;
+    room.sendLook(lookOf(player));
+    saveMods(player.mods);
+    sound.play('clamp');
+  },
+  onReset: () => defaultMods(player.suitIndex),
+  onClose() {
+    for (const stand of allStands) if (stand.suit === player.suitIndex && !stand.paint) buildFigure(stand);
+    updateStands();
+    if (insideBefore) toggleHelmet();
+    look.yaw = player.heading;
+    look.pitch = -0.05;
+    $('hud').hidden = false;
+    fitView();
+    lockPointer();
+  },
+});
+
+// Scanring, der in der Vorschau am Anzug auf und ab fährt
+const scanner = new THREE.Group();
+for (const [radius, tube, opacity] of [[0.95, 0.012, 1], [1.02, 0.05, 0.16]]) {
+  scanner.add(new THREE.Mesh(
+    new THREE.TorusGeometry(radius, tube, 8, 6).rotateX(Math.PI / 2),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity, depthWrite: false })
+  ));
+}
+scanner.visible = false;
+scene.add(scanner);
+function updateScanner() {
+  scanner.visible = station.open;
+  if (!station.open) return;
+  const t = performance.now() / 1000;
+  scanner.position.copy(player.position);
+  scanner.position.y += calm.matches ? 0.15 : 1.1 + Math.sin(t * 0.9) * 0.95;
+  scanner.rotation.y = calm.matches ? 0 : t * 0.5;
+  for (const ring of scanner.children) ring.material.color.setHex(player.suit.glow);
+}
+
+const atStation = () => !player.flying && player.suited && stationSpot.distanceTo(player.position) < 2.4;
+
+function openStation() {
+  document.exitPointerLock?.();
+  keys.clear();
+  firing = false;
+  insideBefore = player.helmetView;
+  if (insideBefore) toggleHelmet();
+  player.position.copy(stationSpot);
+  player.velocity.set(0, 0, 0);
+  player.heading = world.spawn.yaw - Math.PI / 2; // Blick in die Halle
+  $('hud').hidden = true;
+  const { flySpeed, boostSpeed, accel, launchSpeed, boostDrain } = player.tuning;
+  station.show(player.suit.name, { ...player.mods[player.suitIndex], ...player.paint }, [
+    { label: 'Flug', value: flySpeed / 45, text: `${Math.round(flySpeed * 3.6)} km/h` },
+    { label: 'Schub', value: boostSpeed / 100, text: `${Math.round(boostSpeed * 3.6)} km/h` },
+    { label: 'Wendigkeit', value: accel / 3.6, text: accel.toFixed(1) },
+    { label: 'Startwucht', value: launchSpeed / 34, text: String(launchSpeed) },
+    { label: 'Ausdauer', value: 100 / boostDrain / 7, text: `${(100 / boostDrain).toFixed(1)} s` },
+  ]);
+  fitView();
+}
+
+// Figur neben das Menü rücken statt dahinter
+function fitView() {
+  if (station.open && innerWidth > 800) camera.setViewOffset(innerWidth, innerHeight, 210, 0, innerWidth, innerHeight);
+  else camera.clearViewOffset();
+}
+
+// Zweimal schnell A oder D: Rolle
+const DOUBLE_TAP = 280;
+let lastTap = { code: '', time: 0 };
+function checkDoubleTap(code) {
+  const direction = { KeyA: -1, ArrowLeft: -1, KeyD: 1, ArrowRight: 1 }[code];
+  if (!direction) { lastTap.code = ''; return; }
+  const now = performance.now();
+  if (lastTap.code === code && now - lastTap.time < DOUBLE_TAP) {
+    player.startRoll(direction);
+    lastTap.code = '';
+  } else {
+    lastTap = { code, time: now };
+  }
+}
+
+addEventListener('keydown', e => {
+  if (!started) return;
+  if (station.open) {
+    const typing = e.target.matches?.('input[type=text]'); // E gehört auch in Farbcodes
+    if ((e.code === 'Escape' || (e.code === 'KeyE' && !typing)) && !e.repeat) station.close();
+    return;
+  }
+  if (map.open) { // allein steht das Spiel still, solange die große Karte offen ist
+    if ((e.code === 'KeyK' || e.code === 'Escape') && !e.repeat) map.close();
+    return;
+  }
+  if (e.code === 'KeyK' && !e.repeat) { openMap(); return; }
+  if (GAME_KEYS.has(e.code)) e.preventDefault();
+  if (lift.active && !['KeyV', 'KeyR', 'KeyM'].includes(e.code)) {
+    if (e.code === 'Space' && !e.repeat) lift.skip();
+    return;
+  }
+  if (launch.active && !['KeyV', 'KeyR', 'KeyM'].includes(e.code)) { keys.add(e.code); return; }
+  if (launch.ready && !e.repeat && (e.code === 'Space' || e.code === 'KeyE')) { keys.clear(); launch.start(); return; }
+  if (player.suitUp && !e.repeat && (e.code === 'Space' || e.code === 'Enter')) { player.skipSuitUp(); return; }
+  if (!e.repeat && !player.suitUp) {
+    if (!player.suited && (e.code === 'KeyN' || e.code === 'Space')) { player.startSuitUp(stands[player.suitIndex].position); return; }
+    if (player.suited && e.code === 'KeyN') {
+      if (!player.suit.nano) toast('Nur Polar lässt sich überall ablegen');
+      else if (player.flying) toast('Zum Ablegen erst landen');
+      else {
+        if (player.helmetView) toggleHelmet();
+        player.startNano(true);
+      }
+    }
+    if (player.suited && e.code === 'KeyH' && !player.helmetView) {
+      player.maskOpen = !player.maskOpen;
+      sound.play('mask');
+    }
+  }
+  if (e.code === 'KeyV' && !e.repeat) toggleHelmet();
+  if (e.code === 'KeyQ' && !e.repeat) {
+    const refusal = player.toggleHyper();
+    if (refusal) toast(refusal);
+  }
+  if (e.code === 'KeyE' && !e.repeat) {
+    if (atStation()) { openStation(); return; }
+    if (lift.ready) { keys.clear(); lift.start(); return; }
+    changeSuit();
+  }
+  const slot = ['Digit1', 'Digit2'].indexOf(e.code);
+  if (slot >= 0 && !e.repeat && deck.use(slot, direction)) punch = Math.max(punch, 5);
+  if (e.code === 'KeyR' && !e.repeat && !e.ctrlKey && !e.metaKey) restart();
+  if (e.code === 'KeyM' && !e.repeat) toast(sound.toggle() ? 'Ton aus' : 'Ton an');
+  if (!e.repeat) checkDoubleTap(e.code);
+  keys.add(e.code);
+});
+addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('blur', () => { keys.clear(); firing = false; });
+
+$('startButton').addEventListener('click', start);
+$('minimap-frame').addEventListener('click', e => { e.currentTarget.blur(); openMap(); });
+canvas.addEventListener('mousedown', e => {
+  if (!started || station.open || e.button !== 0) return;
+  if (document.pointerLockElement !== canvas) lockPointer();
+  firing = true;
+});
+addEventListener('mouseup', () => { firing = false; });
+addEventListener('mousemove', e => {
+  if (!started || map.open || (document.pointerLockElement !== canvas && !(e.buttons & 1))) return;
+  if (station.open) { // Ziehen dreht den Anzug in der Vorschau
+    if (e.target === canvas) player.heading += e.movementX * 0.01;
+    return;
+  }
+  look.yaw -= e.movementX * 0.0024;
+  look.pitch = clamp(look.pitch - e.movementY * 0.0024, -1.3, 1.3);
+});
+
+const axis = (plus, minus) => Number(plus.some(k => keys.has(k))) - Number(minus.some(k => keys.has(k)));
+function readInput() {
+  return {
+    forward: axis(['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']),
+    right: axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']),
+    up: axis(['Space'], ['KeyC']),
+    boost: keys.has('ShiftLeft') || keys.has('ShiftRight'),
+  };
+}
+
+// ---------- Kamera ----------
+
+const direction = new THREE.Vector3();
+const pivot = new THREE.Vector3();
+const offset = new THREE.Vector3();
+const probe = new THREE.Vector3();
+const blendPosition = new THREE.Vector3();
+const blendTurn = new THREE.Quaternion();
+let hyperHint = true;
+let blend = 0; // Rest der weichen Rückkehr aus der Anlege-Kamera
+
+// Abstand verkürzen, bevor die Kamera in Wand oder Fels steckt
+function freeDistance(wanted) {
+  for (let d = 0.5; d < wanted; d += 0.25) {
+    if (world.blocked(probe.copy(pivot).addScaledVector(direction, -d))) return Math.max(0.4, d - 0.6);
+  }
+  return wanted;
+}
+
+// Kamera umkreist den Piloten, während sich der Anzug schließt
+function placeSuitUpCamera() {
+  const k = player.suitUp.time / player.suitUp.end;
+  const angle = player.heading + Math.PI + 0.9 - k * 1.5;
+  const distance = 4.4 - k * 2.3;
+  pivot.copy(player.position);
+  pivot.y += 1.05 + k * 0.5;
+  camera.position.set(pivot.x + Math.sin(angle) * distance, pivot.y + 0.25 + (1 - k) * 0.4, pivot.z + Math.cos(angle) * distance);
+  camera.lookAt(pivot);
+  blendPosition.copy(camera.position);
+  blendTurn.copy(camera.quaternion);
+  blend = 1;
+}
+
+// Faustlandung: kurz von schräg vorn und tief gezeigt, wenn dort Platz ist
+function placeHeroCamera() {
+  const angle = player.heading + Math.PI - 0.55 + (player.heroTime - 1.6) * 0.18;
+  pivot.copy(player.position);
+  pivot.y += 0.75;
+  direction.set(-Math.sin(angle), -0.12, -Math.cos(angle)).normalize();
+  const distance = freeDistance(4.3);
+  if (distance < 3) return;
+  camera.position.copy(pivot).addScaledVector(direction, -distance);
+  camera.lookAt(pivot);
+  blendPosition.copy(camera.position);
+  blendTurn.copy(camera.quaternion);
+  blend = 1;
+}
+
+// Feste Kamera in der Halle, blickt auf den Leuchtring vor der Werkbank
+function placeStationCamera() {
+  pivot.copy(player.position);
+  pivot.y += 1.05;
+  const yaw = world.spawn.yaw - 0.25;
+  camera.position.set(pivot.x + Math.cos(yaw) * 3.3, pivot.y + 0.3, pivot.z - Math.sin(yaw) * 3.3);
+  camera.lookAt(pivot);
+  blendPosition.copy(camera.position);
+  blendTurn.copy(camera.quaternion);
+  blend = 1;
+}
+
+function placeLiftCamera() {
+  lift.placeCamera(camera, pivot);
+  blendPosition.copy(camera.position);
+  blendTurn.copy(camera.quaternion);
+  blend = 1;
+  look.yaw = player.heading;
+  look.pitch = -0.05;
+}
+
+function placeLaunchCamera() {
+  launch.placeCamera(camera, pivot);
+  blendPosition.copy(camera.position);
+  blendTurn.copy(camera.quaternion);
+  blend = 1;
+}
+
+function placeHelmetCamera() {
+  camera.position.copy(player.position);
+  camera.position.y += player.body.position.y + 0.95;
+  camera.position.addScaledVector(direction, 0.32);
+  camera.lookAt(pivot.copy(camera.position).add(direction));
+}
+
+function updateCamera(dt) {
+  direction.set(
+    -Math.sin(look.yaw) * Math.cos(look.pitch), Math.sin(look.pitch), -Math.cos(look.yaw) * Math.cos(look.pitch)
+  );
+  cameraDistance = damp(cameraDistance, player.hyper ? 11 : player.boosting ? 9.5 : player.flying ? 7.5 : 6, 4, dt);
+  // Kamera hängt etwas nach, so werden Beschleunigen und Bremsen spürbar
+  offset.copy(player.velocity).multiplyScalar(-0.035).clampLength(0, 1.7);
+  cameraLag.lerp(offset, 1 - Math.exp(-5 * dt));
+  pivot.copy(player.position).add(cameraLag);
+  pivot.y += 2.5; // Figur sitzt unter dem Fadenkreuz
+  camera.position.copy(pivot).addScaledVector(direction, -freeDistance(cameraDistance));
+  camera.position.y = Math.max(camera.position.y, world.floorAt(camera.position.x, camera.position.z, camera.position.y) + 0.5);
+  camera.lookAt(pivot.addScaledVector(direction, 60));
+  if (started && player.suitUp) placeSuitUpCamera();
+  else if (station.open) placeStationCamera();
+  else if (started && player.helmetView) placeHelmetCamera();
+  else if (lift.active) placeLiftCamera();
+  else if (launch.active) placeLaunchCamera();
+  else if (player.heroTime > 0.9 && !calm.matches) placeHeroCamera();
+  if (blend > 0 && !player.suitUp && !station.open && (!(lift.active || launch.active) || player.helmetView)) {
+    blend = Math.max(0, blend - dt / 0.8);
+    const k = blend * blend * (3 - 2 * blend);
+    camera.position.lerp(blendPosition, k);
+    camera.quaternion.slerp(blendTurn, k);
+  }
+
+  // Wackeln wächst quadratisch: leichte Stöße bleiben leicht, der Startknall sitzt
+  shake = Math.max(0, shake - dt * 1.5);
+  punch = damp(punch, 0, 6, dt);
+  const jolt = calm.matches ? 0 : Math.max(shake * shake, player.hyper ? player.fuse * 0.05 : 0);
+  const t = performance.now() / 1000;
+  camera.position.x += Math.sin(t * 71) * jolt * 0.45;
+  camera.position.y += Math.sin(t * 83 + 1) * jolt * 0.45;
+  camera.rotateZ(Math.sin(t * 59 + 2) * jolt * 0.05 - (calm.matches ? 0 : player.bank.x * (player.helmetView ? 0.35 : 0.1)));
+
+  baseFov = damp(baseFov, player.hyper && !calm.matches ? 84 + 16 * player.fuse : launch.active ? 68 : player.boosting ? 84 : 65, 4, dt);
+  const fov = baseFov + (calm.matches ? 0 : punch);
+  if (Math.abs(fov - camera.fov) > 0.001) {
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  }
+}
+
+// ---------- Zielerfassung, Warnungen im Helm ----------
+
+const LOCK_RANGE = 280;
+const LOCK_TIME = 0.55;
+const lock = { drone: null, amount: 0, last: new THREE.Vector3(), velocity: new THREE.Vector3() };
+
+// Winkel zwischen Blick und Drohne, unendlich wenn nicht erfassbar
+function lockAngle(drone) {
+  probe.copy(drone.group.position).sub(camera.position);
+  return drone.respawn > 0 || probe.length() > LOCK_RANGE ? Infinity : probe.angleTo(direction);
+}
+
+function updateLock(dt) {
+  if (lock.drone && lockAngle(lock.drone) > 0.3) lock.drone = null;
+  if (!lock.drone) {
+    const best = world.drones.reduce((a, b) => (lockAngle(a) <= lockAngle(b) ? a : b));
+    if (lockAngle(best) > 0.17) return;
+    lock.drone = best;
+    lock.amount = 0;
+    lock.last.copy(best.group.position);
+  }
+  const position = lock.drone.group.position;
+  if (dt > 0) lock.velocity.copy(position).sub(lock.last).divideScalar(dt);
+  lock.last.copy(position);
+  const before = lock.amount;
+  lock.amount = Math.min(1, lock.amount + dt / LOCK_TIME);
+  if (before < 1 && lock.amount === 1) sound.play('lock');
+}
+
+// Zielrahmen in Bildschirmpunkten, für Helm- und Außenansicht
+function lockTarget() {
+  if (!lock.drone) return null;
+  probe.copy(lock.drone.group.position);
+  const distance = probe.distanceTo(camera.position);
+  probe.project(camera);
+  return { x: (probe.x * 0.5 + 0.5) * innerWidth, y: (0.5 - probe.y * 0.5) * innerHeight, amount: lock.amount, distance };
+}
+
+let warnTimer = 0;
+function readWarnings(dt) {
+  const list = [];
+  const pos = player.position;
+  if (player.flying && player.speed > 20) {
+    for (let t = 0.2; t <= 1.4; t += 0.1) {
+      probe.copy(pos).addScaledVector(player.velocity, t);
+      probe.y += 1;
+      if ((probe.y < 0 && !world.underground) || world.blocked(probe)) { list.push(player.velocity.y < -12 ? 'Hochziehen' : 'Hindernis voraus'); break; }
+    }
+  }
+  if (player.exhausted) list.push('Schub leer');
+  else if (player.energy < 25) list.push('Energie niedrig');
+  warnTimer -= dt;
+  if (list.length && warnTimer <= 0) { sound.play('warn'); warnTimer = 0.45; }
+  return list;
+}
+
+function drawHelmet(dt) {
+
+  const pos = player.position;
+  helmet.draw({
+    color: `color-mix(in srgb, #${player.suit.glow.toString(16).padStart(6, '0')} 55%, white)`,
+    suit: player.suit.name,
+    pitch: look.pitch,
+    roll: calm.matches ? 0 : player.bank.x * -0.35,
+    fov: camera.fov,
+    speed: player.speed * 3.6,
+    altitude: Math.max(0, pos.y - world.floorAt(pos.x, pos.z, pos.y)),
+    energy: player.energy,
+    ring: `${world.nextRing}/${world.rings.length}`,
+    lap: formatTime(world.lapTime),
+    kills,
+    lock: lockTarget(),
+    warnings: readWarnings(dt),
+    time: performance.now() / 1000,
+  });
+}
+
+// ---------- HUD ----------
+
+const formatTime = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
+
+function toast(text) {
+  $('toast').textContent = text;
+  $('toast').classList.add('show');
+  toastUntil = performance.now() + 2200;
+}
+
+const marker = new THREE.Vector3();
+function updateHud() {
+  const pos = player.position;
+
+  $('rings').textContent = `${world.nextRing}/${world.rings.length}`;
+  $('time').textContent = formatTime(world.lapTime);
+  $('best').textContent = bestLap === null ? '–' : formatTime(bestLap);
+
+  if (performance.now() > toastUntil) $('toast').classList.remove('show');
+  const way = lift.ready;
+  const pad = launch.ready;
+  const near = atStation() || way || pad ? null : reachableSuit();
+  $('prompt').hidden = !near && !way && !pad && !atStation();
+  if (pad) $('promptText').textContent = 'Startstrecke zünden';
+  if (way) $('promptText').textContent = way === 'down' ? 'Andocken und zur Anzughalle fahren' : 'Zum Landedeck hochfahren';
+  if (atStation()) $('promptText').textContent = 'Werkstatt öffnen';
+  for (const slot of [0, 1]) {
+    const { name, ready, active } = deck.status(slot);
+    const box = $('ability' + slot);
+    box.querySelector('span').textContent = name;
+    box.querySelector('i').style.transform = `scaleX(${ready})`;
+    box.classList.toggle('ready', ready === 1);
+    box.classList.toggle('active', active);
+  }
+  if (near) $('promptText').textContent = `${standName(near)} anlegen (${SUITS[near.suit].note})`;
+  $('skip').hidden = !player.suitUp && !(lift.active && lift.stage === 2);
+  $('marker').style.visibility = world.underground ? 'hidden' : '';
+  $('hud').classList.toggle('dressing', !!player.suitUp);
+  $('hud').classList.toggle('bare', !player.suited); // ohne Anzug keine Anzugdaten
+  drawSuitHud();
+
+  // Markierung für den nächsten Ring, am Bildrand festgehalten
+  marker.copy(world.targetRing.position);
+  marker.y += 14; // Schild über dem Ring, damit die Öffnung frei bleibt
+  marker.applyMatrix4(camera.matrixWorldInverse);
+  const behind = marker.z > 0;
+  marker.applyMatrix4(camera.projectionMatrix);
+  let { x, y } = marker;
+  if (behind) { x = -x; y = -y; }
+  const reach = Math.max(Math.abs(x) / 0.9, Math.abs(y) / 0.8);
+  if (behind || reach > 1) { x /= reach; y /= reach; }
+  $('marker').style.transform =
+    `translate(${(x * 0.5 + 0.5) * innerWidth}px, ${(0.5 - y * 0.5) * innerHeight}px) translate(-50%, -50%)`;
+  $('distance').textContent = `${Math.round(world.targetRing.position.distanceTo(pos))} m`;
+}
+
+// Himmelsrichtung im Uhrzeigersinn ab Uptown (+x), Osten ist +z
+const bearingOf = (x, z) => Math.atan2(z, x);
+const suitColor = () => `color-mix(in srgb, #${player.suit.glow.toString(16).padStart(6, '0')} 65%, white)`;
+let shownColor = '';
+let lastDraw = 0;
+
+function drawSuitHud() {
+  if (!player.suited || player.suitUp || player.helmetView) { suitHud.clear(); return; }
+  const color = suitColor();
+  if (color !== shownColor) $('hud').style.setProperty('--glow', shownColor = color);
+  const { position: pos, tuning } = player;
+  const ring = world.targetRing.position;
+  const now = performance.now() / 1000;
+  const canHyper = tuning.hyperSpeed > 0;
+  suitHud.draw({
+    color, canHyper, kills,
+    lock: lockTarget(),
+    dt: Math.min(0.05, now - lastDraw),
+    calm: calm.matches,
+    suit: player.suit.name,
+    speed: player.speed,
+    topSpeed: player.hyper ? tuning.hyperSpeed : tuning.boostSpeed,
+    energy: player.energy,
+    power: Math.min(1, player.power / 2.4),
+    load: player.flying ? Math.hypot(player.acceleration.x, player.acceleration.y + 9.81, player.acceleration.z) / 9.81 : 1,
+    altitude: Math.max(0, pos.y - world.floorAt(pos.x, pos.z, pos.y)),
+    bearing: bearingOf(direction.x, direction.z),
+    ringBearing: bearingOf(ring.x - pos.x, ring.z - pos.z),
+    maskOpen: player.maskOpen,
+    flying: player.flying,
+    boosting: player.boosting,
+    hyper: player.hyper,
+    fuse: player.fuse,
+    firing: player.aimTime > 0,
+  });
+  lastDraw = now;
+  const mark = (id, on, off = false) => {
+    $(id).classList.toggle('on', on);
+    $(id).classList.toggle('off', off);
+  };
+  mark('keyBoost', player.boosting && !player.hyper, player.exhausted);
+  mark('keyHyper', player.hyper, !player.hyper && (!canHyper || player.energy < 25));
+  mark('keyFire', player.aimTime > 0, player.energy < tuning.shotCost);
+  mark('keyDown', keys.has('KeyC'), !player.flying);
+  mark('keyMask', player.maskOpen);
+  $('keyNano').hidden = !player.suit.nano;
+}
+
+// ---------- Schleife ----------
+
+const aimPoint = new THREE.Vector3();
+
+const SHARED = new Set(['launch', 'sonic', 'mach', 'hero', 'land', 'crash', 'roll', 'rocket']); // sehen und hören auch die anderen
+function handleEvents() {
+  for (const event of player.events) {
+    const { type, strength, position, velocity } = event;
+    sound.play(type, strength);
+    if (SHARED.has(type)) crew.sendEvent(type, position, velocity, type === 'roll' ? player.rollDirection : strength);
+    if (type === 'impact') effects.impact(event, player.suit.glow);
+    if (type === 'launch') {
+      effects.launch(position);
+      shake = 1;
+      punch = 15;
+    } else if (type === 'sonic') {
+      effects.sonic(position, velocity);
+      shake = Math.max(shake, 0.75);
+      punch = 9;
+      if (hyperHint && player.tuning.hyperSpeed && !player.hyper) {
+        toast('Mit Q auf Überschall gehen');
+        hyperHint = false;
+      }
+    } else if (type === 'mach') {
+      effects.sonic(position, velocity);
+      shake = 1;
+      punch = 14;
+      toast('Mach 1 durchbrochen');
+    } else if (type === 'rocket') {
+      hyperHint = false;
+      shake = Math.max(shake, 0.4);
+    } else if (type === 'crash') {
+      effects.land(position, 1);
+      shake = 1;
+    } else if (type === 'hero') {
+      effects.hero(position, strength, player.suit.glow, world);
+      shake = 1;
+      punch = 6;
+    } else if (type === 'frost') {
+      effects.frost(position, player.nano.nanoTint.value);
+    } else if (type === 'nano') {
+      shake = Math.max(shake, 0.35);
+    } else if (type === 'clamp') {
+      effects.clamp(position);
+      shake = Math.max(shake, 0.16);
+    } else if (type === 'land') {
+      effects.land(position, strength);
+      shake = Math.max(shake, strength * 0.75);
+    }
+  }
+  player.events.length = 0;
+}
+
+function step(real) {
+  const dt = real * deck.timeScale; // Zeitlupe
+  if (station.open) look.yaw = player.heading;
+  if (started) {
+    lift.update(dt);
+    const exit = launch.update(dt);
+    if (launch.active) {
+      look.yaw = TOWER.yaw;
+      look.pitch = 0;
+    }
+    if (exit === 'open') {
+      toast('Luke öffnet sich');
+      crew.sendEvent('hatch', player.position, player.velocity);
+      effects.trails.forEach(t => t.reset());
+    }
+    if (exit === 'out') {
+      look.pitch = 0.05;
+      lift.reset(); // Fahrkorb wartet wieder oben auf dem Deck
+    }
+    const hits = player.update(dt, readInput(), look) + deck.update(real, dt);
+    if (hits) sound.play('hit');
+    kills += hits;
+    const event = world.checkRing(player.position);
+    if (event) sound.play('ring');
+    if (event?.type === 'ring') toast(`Ring ${world.nextRing} von ${world.rings.length}`);
+    if (event?.type === 'lap') {
+      const record = bestLap === null || event.time < bestLap;
+      if (record) bestLap = event.time;
+      toast(`${record ? 'Bestzeit' : 'Runde geschafft'}: ${formatTime(event.time)}`);
+    }
+  } else {
+    // Titelansicht: Figur steht im Licht, die Kamera pendelt vor ihr
+    player.heading = world.spawn.yaw;
+    look.yaw = player.heading + Math.PI + 0.45 + Math.sin(performance.now() / 4000) * 0.25;
+    player.update(dt, { forward: 0, right: 0, up: 0, boost: false }, look);
+  }
+  world.update(dt, player.position);
+  const { x, y, z } = player.position;
+  world.setUnderground(world.inVault(x, y, z) || (lift.active && y < TOWER.deck - 5) || (launch.active && !launch.high));
+  // Tunnel und Aufzugschacht kreuzen sich, deshalb ist immer nur eines von beiden zu sehen
+  const showTunnel = launch.visible || (world.underground && !lift.active);
+  world.tunnel.group.visible = showTunnel;
+  world.tower.shaft.visible = !showTunnel;
+  renderer.shadowMap.autoUpdate = !world.underground;
+  if (world.lapRunning) world.lapTime += real - dt; // Rundenzeit bleibt echt
+  if (player.heroTime > 0.9) look.pitch = damp(look.pitch, -0.08, 6, dt); // nach dem Sturzflug wieder geradeaus blicken
+  updateCamera(dt);
+  updateScanner();
+  camera.updateMatrixWorld();
+  if (started) {
+    if (player.suited && !player.suitUp && !lift.active && !launch.active && !station.open && !world.underground && player.heroTime <= 0.9) updateLock(dt);
+    else lock.drone = null;
+    const speed = player.flying && !calm.matches ? player.speed : 0;
+    rush.update(dt, THREE.MathUtils.smoothstep(speed, 42, 105) * 0.55 + THREE.MathUtils.smoothstep(speed, 105, 340) * 0.45);
+    if (!lift.active && !launch.active && (firing || keys.has('KeyF'))) {
+      aimPoint.copy(camera.position).addScaledVector(direction, 130);
+      if (lock.drone && lock.amount === 1) {
+        // Erfasstes Ziel: auf den Punkt zielen, an dem die Drohne beim Einschlag ist
+        const flight = lock.last.distanceTo(camera.position) / player.tuning.shotSpeed;
+        aimPoint.copy(lock.last).addScaledVector(lock.velocity, flight);
+      }
+      const shot = player.shoot(aimPoint);
+      if (shot) crew.sendEvent('shot', shot.mesh.position, probe.copy(shot.velocity).normalize());
+    }
+    updateHud();
+    map.drawMini();
+    if (player.helmetView && !player.suitUp) drawHelmet(dt);
+    else helmet.clear();
+  }
+  handleEvents();
+  if (started) crew.sendState(real, readInput(), look);
+  crew.update(dt);
+  effects.update(dt, player, world, camera, canvas.height);
+  sound.update(started ? player.power : 0, started ? player.speed : 0);
+}
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight);
+  helmet.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, 2));
+  suitHud.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, 2));
+  rush.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, 2));
+  fitView();
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+let mapWait = 0;
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (map.open && !room.online) return;
+  step(dt);
+  if (map.open) { // Mitspieler warten nicht: Karte zeigt sie live
+    if ((mapWait += dt) > 0.2) { mapWait = 0; map.drawBig(); }
+    return;
+  }
+  renderer.render(scene, camera);
+});
+
+// Zugriff für die Browser-Konsole, z. B. game.player.energy = 100
+window.game = { room, crew, map, lift, launch, player, deck, station, effects, sound, world, look, camera, keys, step, render: () => renderer.render(scene, camera) };

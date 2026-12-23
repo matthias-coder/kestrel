@@ -1,0 +1,58 @@
+// suits.js – die Anzüge: Werksfarben, Körperbau und Flugverhalten
+// (eigene Farben und Teile aus der Werkstatt liegen darüber, siehe mods.js)
+// tuning überschreibt einzelne Werte aus TUNING in player.js
+
+export const SUITS = [
+  {
+    id: 'kestrel',
+    name: 'Kestrel',
+    note: 'ausgewogen',
+    armor: 0x0f5964, trim: 0xe6dfd0, glow: 0xd2ff4a,
+    bulk: 1,
+    tuning: {},
+  },
+  {
+    id: 'basalt',
+    name: 'Basalt',
+    note: 'schwer, harter Start, dicke Pulse',
+    armor: 0x3b404e, trim: 0x93a6b8, glow: 0x6fe6ff,
+    bulk: 1.22,
+    tuning: {
+      flySpeed: 28, boostSpeed: 64, climbSpeed: 17, accel: 2.1, launchSpeed: 32, boostDrain: 15, sonicSpeed: 52,
+      shotCost: 9, shotCooldown: 0.34, shotSize: 2.4, shotReach: 4, rollTime: 0.85,
+    },
+  },
+  {
+    id: 'mistral',
+    name: 'Mistral',
+    note: 'leicht, schnell, durstig',
+    armor: 0xd5d8ea, trim: 0x54468f, glow: 0xff9be6,
+    bulk: 0.88,
+    tuning: {
+      flySpeed: 41, boostSpeed: 94, climbSpeed: 25, accel: 3.4, boostDrain: 29, sonicSpeed: 76, hyperSpeed: 390,
+      shotCost: 3, shotCooldown: 0.11, shotSize: 0.7, rollTime: 0.55, rollKick: 21,
+    },
+  },
+  {
+    id: 'polar',
+    name: 'Polar',
+    note: 'Nanokristalle, überall an- und ablegbar mit N',
+    nano: true, // wächst aus dem Magnetkern statt aus Einzelteilen
+    armor: 0x1d2b5c, trim: 0xc3cbd6, glow: 0x6fe6ff,
+    bulk: 0.94,
+    tuning: {
+      flySpeed: 37, boostSpeed: 85, climbSpeed: 22, accel: 3, boostDrain: 24, recharge: 24, sonicSpeed: 68, hyperSpeed: 360,
+    },
+  },
+  {
+    id: 'zenit',
+    name: 'Zenit',
+    note: 'glatte Schalen, kräftiger Schub aus Handgelenken und Sohlen',
+    armor: 0x12774c, trim: 0xd9dfe0, glow: 0xb8f2ff,
+    bulk: 1,
+    hover: 'glide', tuck: true, soles: true, stoop: 0.14,
+    tuning: {
+      flySpeed: 36, boostSpeed: 90, climbSpeed: 24, accel: 2.8, launchSpeed: 28, boostDrain: 25, recharge: 18, sonicSpeed: 70, hyperSpeed: 370,
+    },
+  },
+];

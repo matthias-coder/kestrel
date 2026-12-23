@@ -1,0 +1,219 @@
+// audio.js – alle Klänge entstehen live im Browser, ohne Audiodateien
+
+const VOLUME = 0.55;
+
+export class Sound {
+  constructor() {
+    this.muted = false;
+  }
+
+  // Erst nach einem Klick aufrufen, vorher erlaubt der Browser keinen Ton
+  start() {
+    if (this.ctx) { this.ctx.resume(); return; }
+    const ctx = this.ctx = new AudioContext();
+    this.master = ctx.createGain();
+    this.master.gain.value = this.muted ? 0 : VOLUME;
+    const limiter = ctx.createDynamicsCompressor();
+    this.master.connect(limiter).connect(ctx.destination);
+
+    this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const data = this.noise.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+
+    this.roar = this.loop('lowpass', 300, 0.8);
+    this.wind = this.loop('bandpass', 700, 0.6);
+    this.hum = ctx.createOscillator();
+    this.hum.type = 'sawtooth';
+    this.hum.frequency.value = 60;
+    const soften = ctx.createBiquadFilter();
+    soften.type = 'lowpass';
+    soften.frequency.value = 220;
+    this.humGain = ctx.createGain();
+    this.humGain.gain.value = 0;
+    this.hum.connect(soften).connect(this.humGain).connect(this.master);
+    this.hum.start();
+  }
+
+  loop(type, frequency, q) {
+    const source = this.ctx.createBufferSource();
+    source.buffer = this.noise;
+    source.loop = true;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = type;
+    filter.frequency.value = frequency;
+    filter.Q.value = q;
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0;
+    source.connect(filter).connect(gain).connect(this.master);
+    source.start();
+    return { filter, gain };
+  }
+
+  toggle() {
+    this.muted = !this.muted;
+    if (this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : VOLUME, this.ctx.currentTime, 0.03);
+    return this.muted;
+  }
+
+  // Dauerklang folgt Schubkraft und Tempo
+  update(power, speed) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const set = (param, value) => param.setTargetAtTime(value, t, 0.07);
+    set(this.roar.gain.gain, Math.min(power, 2.5) * 0.2);
+    set(this.roar.filter.frequency, 220 + power * 420);
+    set(this.humGain.gain, Math.min(power, 2) * 0.06);
+    set(this.hum.frequency, 52 + power * 34);
+    set(this.wind.gain.gain, Math.min(1, speed / 80) ** 2 * 0.4);
+    set(this.wind.filter.frequency, 350 + speed * 16);
+  }
+
+  // Ton, dessen Höhe gleitet
+  sweep(type, from, to, length, volume, delay = 0) {
+    const t = this.ctx.currentTime + delay;
+    const osc = this.ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(from, t);
+    osc.frequency.exponentialRampToValueAtTime(to, t + length);
+    osc.connect(this.envelope(t, length, volume));
+    osc.start(t);
+    osc.stop(t + length + 0.05);
+  }
+
+  // Rauschstoß, dessen Filter gleitet
+  hiss(type, from, to, length, volume, delay = 0) {
+    const t = this.ctx.currentTime + delay;
+    const source = this.ctx.createBufferSource();
+    source.buffer = this.noise;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = type;
+    filter.frequency.setValueAtTime(from, t);
+    filter.frequency.exponentialRampToValueAtTime(to, t + length);
+    source.connect(filter).connect(this.envelope(t, length, volume));
+    source.start(t, Math.random());
+    source.stop(t + length + 0.05);
+  }
+
+  envelope(t, length, volume) {
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(volume, t + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+    gain.connect(this.bus ?? this.master);
+    return gain;
+  }
+
+  // Klang eines Mitspielers, volume 0..1 je nach Entfernung
+  playAt(type, volume, strength = 1) {
+    if (!this.ctx || volume < 0.03) return;
+    this.bus = this.ctx.createGain();
+    this.bus.gain.value = volume;
+    this.bus.connect(this.master);
+    this.play(type, strength);
+    this.bus = null;
+  }
+
+  play(type, strength = 1) {
+    if (!this.ctx) return;
+    switch (type) {
+      case 'clamp':
+        this.hiss('highpass', 3200, 1500, 0.05, 0.3);
+        this.sweep('triangle', 240 + Math.random() * 160, 90, 0.09, 0.4);
+        break;
+      case 'visor':
+        this.hiss('bandpass', 700, 2600, 0.3, 0.4);
+        this.sweep('sine', 220, 880, 0.45, 0.25, 0.15);
+        this.sweep('sine', 330, 1320, 0.45, 0.15, 0.2);
+        break;
+      case 'nano':
+        this.sweep('sine', 90, 760, 2.4, 0.3);
+        for (let i = 0; i < 26; i++) this.sweep('triangle', 1400 + Math.random() * 2600, 900, 0.06, 0.07, i * 0.09);
+        break;
+      case 'nanoBack':
+        this.sweep('sine', 760, 80, 1.1, 0.3);
+        for (let i = 0; i < 14; i++) this.sweep('triangle', 3400 - i * 170, 700, 0.06, 0.07, i * 0.07);
+        break;
+      case 'mask':
+        this.hiss('bandpass', 1800, 700, 0.14, 0.35);
+        this.sweep('triangle', 300, 140, 0.1, 0.3, 0.1);
+        break;
+      case 'lift':
+        this.sweep('sine', 48, 96, 3.2, 0.5);
+        this.sweep('sine', 96, 46, 3.4, 0.5, 3.2);
+        this.hiss('lowpass', 260, 700, 3.2, 0.25);
+        this.hiss('lowpass', 700, 200, 3.4, 0.25, 3.2);
+        break;
+      case 'swarm':
+        for (let i = 0; i < 5; i++) this.sweep('triangle', 420 + i * 90, 1500, 0.22, 0.16, i * 0.05);
+        break;
+      case 'slow':
+        this.sweep('sine', 500, 70, 0.8, 0.5);
+        break;
+      case 'lock':
+        this.sweep('square', 1400, 1410, 0.05, 0.08);
+        this.sweep('square', 1400, 1410, 0.08, 0.08, 0.09);
+        break;
+      case 'warn':
+        this.sweep('square', 620, 600, 0.12, 0.09);
+        break;
+      case 'charge':
+        this.sweep('sawtooth', 90, 620, 0.16, 0.14);
+        break;
+      case 'launch':
+        this.sweep('sine', 130, 26, 1.1, 1.3);
+        this.hiss('lowpass', 3800, 70, 1.3, 1.0);
+        this.hiss('highpass', 1800, 900, 0.09, 0.6);
+        break;
+      case 'sonic':
+        this.hiss('highpass', 900, 300, 0.08, 0.9);
+        this.sweep('sine', 170, 30, 0.7, 1.0);
+        this.sweep('sine', 140, 28, 0.7, 0.8, 0.09);
+        this.hiss('lowpass', 2600, 120, 0.9, 0.7);
+        break;
+      case 'rocket':
+        for (let i = 0; i < 5; i++) this.sweep('triangle', 200 + i * 70, 80, 0.09, 0.35, i * 0.12);
+        this.sweep('sawtooth', 60, 420, 0.9, 0.18);
+        this.hiss('lowpass', 200, 3600, 0.95, 0.5);
+        break;
+      case 'rocketOff':
+        this.sweep('sawtooth', 380, 55, 0.7, 0.16);
+        this.hiss('lowpass', 2600, 160, 0.8, 0.4);
+        break;
+      case 'mach':
+        this.hiss('highpass', 700, 200, 0.12, 1);
+        this.sweep('sine', 190, 22, 1.3, 1.3);
+        this.sweep('sine', 150, 20, 1.3, 1.1, 0.12);
+        this.hiss('lowpass', 3400, 60, 1.6, 1);
+        break;
+      case 'crash':
+      case 'hero':
+        this.sweep('sine', 120, 22, 0.9, 1.3);
+        this.hiss('lowpass', 2600, 70, 1, 0.9);
+        this.hiss('highpass', 2200, 700, 0.12, 0.6);
+        for (let i = 0; i < 7; i++) this.hiss('bandpass', 1500 - i * 130, 300, 0.07, 0.25, 0.15 + Math.random() * 0.6); // Brocken
+        break;
+      case 'land':
+        this.sweep('sine', 95, 30, 0.35, 0.25 + strength * 0.9);
+        this.hiss('lowpass', 1300, 120, 0.35, 0.12 + strength * 0.5);
+        break;
+      case 'roll':
+        this.hiss('bandpass', 400, 1900, 0.4, 0.5);
+        break;
+      case 'shot':
+        this.sweep('square', 1250, 210, 0.13, 0.09);
+        break;
+      case 'impact':
+        this.sweep('sine', 210, 48, 0.16, 0.6 * strength);
+        this.hiss('bandpass', 3200, 420, 0.17, 0.5 * strength);
+        this.hiss('highpass', 5200, 2600, 0.05, 0.25 * strength);
+        break;
+      case 'hit':
+        this.hiss('bandpass', 2400, 240, 0.4, 0.6);
+        break;
+      case 'ring':
+        this.sweep('triangle', 660, 665, 0.25, 0.22);
+        this.sweep('triangle', 990, 995, 0.4, 0.22, 0.09);
+        break;
+    }
+  }
+}
