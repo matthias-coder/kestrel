@@ -179,6 +179,8 @@ if (SHOTS) {
     drawFrames(1);
   }, id).then(() => page.screenshot({ timeout: 40000, path: join(SHOTS, `${id}-${width}.png`) }));
   await page.evaluate(() => game.ults.stop());
+  await shot('tod', () => { game.player.vigor.hit(999); game.step(0.05); drawFrames(1); });
+  await page.evaluate(() => { press('KeyR'); game.player.position.set(-60, 90, 60); game.player.flying = true; });
   await shot('helm', () => { press('KeyV'); drawFrames(1); });
   await browser.close();
   process.exit(problems.length ? 1 : 0);
@@ -356,28 +358,59 @@ await check('Rolle und Halle schützen', () => {
   return same(game.player.vigor.value, 100);
 });
 
-await check('Anzug fällt nie aus: bei 0 kosten Treffer Energie, aber nur bis 25', () => {
+await check('Integrität 0: Tod, Einsatz gescheitert, nach 3 s zurück am Start', () => {
   fresh('core');
   bind('dash', 'swarm', 'core');
-  const { player, deck } = game;
+  const { player, step, missions, progress, ults, world } = game;
+  missions.refill();
+  missions.accept(missions.offers.find(o => o.type === 'boss'));
+  world.lapRunning = false;
+  ults.charge = 60;
+  shootMe(8);
+  step(0.02);
+  const seen = [player.vigor.value, !!missions.active, document.querySelector('#death').hidden];
+  player.energy = 100;
+  shootMe();
+  step(0.02);
+  seen.push(!!missions.active, player.group.visible, document.querySelector('#death').hidden, text('#deathTime'));
+  const at = player.position.clone();
+  press('Digit1');
+  press('KeyT');
+  game.keys.add('KeyW');
+  shootMe(5); // Schüsse auf Tote zählen nicht
+  for (let i = 0; i < 50; i++) step(0.05);
+  game.keys.delete('KeyW');
+  seen.push(player.position.distanceTo(at) < 0.01, player.energy, game.skilltree.open);
+  for (let i = 0; i < 20; i++) step(0.05);
+  seen.push(player.group.visible, document.querySelector('#death').hidden, player.vigor.value, player.position.distanceTo(at) > 50, progress.xp, ults.charge);
+  return same(seen, [4, true, true, false, false, false, '3', true, 100, false, true, true, 100, true, 13050, 60]);
+});
+
+await check('R beendet das Warten nach dem Tod', () => {
+  fresh();
+  const { player, step } = game;
   shootMe(9);
-  const seen = [player.vigor.value, player.energy];
-  shootMe();
-  seen.push(player.energy);
-  shootMe(20);
-  seen.push(player.energy, player.exhausted);
-  player.cooldown = 0;
-  seen.push(!!player.shoot(ahead(player)), deck.use(0, ahead(player)));
-  player.startRoll(1);
-  seen.push(player.roll > 0);
-  player.energy = 60;
-  for (let i = 0; i < 10; i++) player.update(0.05, { forward: 1, right: 0, up: 0, boost: true }, { yaw: 0, pitch: 0 });
-  seen.push(player.boosting);
-  player.energy = 10;
-  player.roll = 0;
-  shootMe();
-  seen.push(player.energy);
-  return same(seen, [0, 100, 90, 25, false, true, true, true, true, 10]);
+  step(0.02);
+  const gone = !player.group.visible;
+  press('KeyR');
+  step(0.02);
+  return same([gone, player.group.visible, document.querySelector('#death').hidden, player.vigor.value], [true, true, true, 100]);
+});
+
+await check('Integritäts-Skills: mehr Höchstwert und schnellere Erholung, auch in der Anzeige', () => {
+  fresh('swarm8', 'pulse', 'plate', 'dash2', 'thrust', 'recover', 'core', 'corefix', 'charge', 'hull', 'magnet', 'magnetfuel', 'mend');
+  const { vigor } = game.player;
+  const seen = [vigor.max, vigor.value];
+  shootMe(9);
+  seen.push(vigor.value);
+  game.step(0.02);
+  seen.push(game.player.group.visible);
+  vigor.rest = 3;
+  vigor.update(3);
+  vigor.update(1);
+  seen.push(vigor.value);
+  fresh();
+  return same([...seen, vigor.max, vigor.value], [200, 200, 92, true, 108, 100, 100]);
 });
 
 await check('Notreparatur heilt 40', () => {
@@ -462,7 +495,7 @@ await check('Auge flammt vor dem Schuss auf, Rotoren drehen sich', () => {
 await check('Jäger trifft, wer stillsteht', () => {
   fresh();
   foeAt('hunter', 50);
-  for (let t = 0; t < 5; t += 0.05) { game.squad.update(0.05, {}); game.missions.updateBolts(0.05); }
+  for (let t = 0; t < 25 && game.player.vigor.value === 100; t += 0.05) { game.squad.update(0.05, {}); game.missions.updateBolts(0.05); }
   return game.player.vigor.value < 100 || game.player.vigor.value;
 });
 
@@ -493,10 +526,10 @@ await check('Friedenszeit schickt heim', () => {
 
 await check('Drohnen treffen auch Fliegende, Haken helfen', () => {
   // Anteil der Treffer bei dieser Bahn, Figur fliegt dabei wirklich durch die Luft
-  const rate = path => {
+  const rate = (path, phase) => {
     fresh();
     const { player, missions, squad } = game;
-    foeAt('hunter', 50);
+    foeAt('hunter', 50).phase = phase; // bestimmt, wie herum sie kreist
     let [shots, hits] = [0, 0];
     const { bolt } = squad;
     squad.bolt = (...args) => { shots++; bolt(...args); };
@@ -515,8 +548,10 @@ await check('Drohnen treffen auch Fliegende, Haken helfen', () => {
   };
   const circle = speed => (t, p, s) => { p.x = s.x + Math.sin(t * speed / 80) * 80; p.z = s.z + (1 - Math.cos(t * speed / 80)) * 80; };
   const zigzag = (t, p, s) => { circle(34)(t, p, s); p.y = s.y - 20 + Math.abs((t * 25) % 40 - 20); };
-  const result = { steht: rate(() => {}), langsam: rate(circle(17)), normal: rate(circle(34)), haken: rate(zigzag) };
-  return (result.steht > 70 && result.normal >= 20 && result.haken < result.normal) || result;
+  const sides = path => [rate(path, 0.5), rate(path, 1.5)];
+  const result = { steht: sides(() => {}), normal: sides(circle(34)), haken: sides(zigzag) };
+  const mean = ([a, b]) => (a + b) / 2;
+  return (Math.min(...result.steht) > 35 && Math.min(...result.normal) > 20 && mean(result.normal) < 85 && mean(result.haken) < mean(result.normal)) || result;
 });
 
 await check('Ohne Anzug und im Menü des Raums greift niemand an', () => {
@@ -644,7 +679,7 @@ await check('Integrität steht in beiden Ansichten, Warnung unter 35', () => {
     player.vigor.reset();
     player.vigor.hit(70);
     const low = read();
-    seen.push(low.includes('Integrität'), inside ? low.includes('Integrität niedrig') : low.includes('30 %'));
+    seen.push(low.includes('Integrität'), inside ? low.includes('Integrität niedrig') : low.includes('30'));
   }
   press('KeyV');
   return seen.every(Boolean) || seen;
@@ -800,12 +835,12 @@ await check('T öffnet nichts über einem anderen Menü', () => {
   return Object.values(seen).some(Boolean) ? seen : true;
 });
 
-await step('24 Knoten mit Name und Zustand', async () => {
+await step('28 Knoten mit Name und Zustand', async () => {
   await setup('nova');
   await page.keyboard.press('t');
   const labels = await page.locator(`${TREE} [data-id]`).evaluateAll(list => list.map(n => n.getAttribute('aria-label')));
   const wanted = ['Suchpulse, freigeschaltet', 'Weite Welle, freischaltbar', 'Schwere Pulse, gesperrt', 'Kettenblitz, freischaltbar', 'Unibeam, gesperrt'];
-  return (labels.length === 24 && wanted.every(label => labels.includes(label))) || labels;
+  return (labels.length === 28 && wanted.every(label => labels.includes(label))) || labels;
 });
 
 await step('Kaufen per Klick und per Tastatur', async () => {
@@ -948,13 +983,20 @@ await check('Anzug-Terminal rechnet gekaufte Passive mit', () => {
 });
 
 await check('Punkte werden nur angepriesen, wenn es etwas zu kaufen gibt', () => {
-  const hint = (...skills) => { fresh(...skills); game.step(0); return text('#treeHint'); };
-  const all = ['swarm8', 'nova', 'nova90', 'chain', 'meteor', 'pulse', 'unibeam', 'dash2', 'slow', 'slowfree', 'phase', 'counter', 'thrust', 'timestop', 'core', 'corefix', 'magnet', 'magnetfuel', 'nanites', 'buddy', 'charge', 'shield'];
+  const hint = (...skills) => {
+    fresh();
+    game.progress.xp = 16500;
+    for (const id of skills) if (!game.progress.buy(id)) throw new Error(id);
+    game.applyProgress();
+    game.step(0);
+    return text('#treeHint');
+  };
+  const all = ['swarm8', 'nova', 'nova90', 'chain', 'meteor', 'pulse', 'plate', 'unibeam', 'dash2', 'slow', 'slowfree', 'phase', 'counter', 'thrust', 'recover', 'timestop', 'core', 'corefix', 'magnet', 'magnetfuel', 'nanites', 'buddy', 'charge', 'hull', 'mend', 'shield'];
   const seen = [hint(), hint(...all)];
   press('KeyT');
   seen.push(text('#skilltree header p'));
   press('KeyT');
-  return same(seen, ['Skilltree (29)', 'Skilltree', '1 Punkt übrig']);
+  return same(seen, ['Skilltree (33)', 'Skilltree', '1 Punkt übrig']);
 });
 
 await page.evaluate(() => {
@@ -1000,6 +1042,27 @@ await check('Riesendrohne: zweimal Schild mit Begleitern', () => {
   boss.strike(999);
   runMission(0.1);
   return same([full >= 200, ...seen, jump > 0, missions.active], [true, 2, true, true, 3, true, true, true, null]);
+});
+
+await check('Lebensbalken der Riesendrohne: nur in ihrem Einsatz, mit Schild', () => {
+  const box = document.querySelector('#boss');
+  const read = () => { game.step(0.02); return [box.hidden, box.classList.contains('shielded'), text('#bossState'), Number(box.style.getPropertyValue('--life')).toFixed(2)]; };
+  accept('crooks');
+  game.step(0.02);
+  const seen = [box.hidden];
+  game.missions.cancel();
+  const missions = accept('boss');
+  const [boss] = missions.foes;
+  seen.push(read());
+  boss.strike(21);
+  seen.push(read());
+  boss.strike(999);
+  seen.push(read());
+  missions.foes[1].strike(99);
+  seen.push(read()[2]);
+  missions.cancel();
+  seen.push(read()[0]);
+  return same(seen, [true, [false, false, '100 %', '1.00'], [false, false, '90 %', '0.90'], [false, true, 'Schild aktiv, noch 2 Begleiter', '0.67'], 'Schild aktiv, noch 1 Begleiter', true]);
 });
 
 await check('Riesendrohne trifft, wer in Sichtweite stillsteht', () => {

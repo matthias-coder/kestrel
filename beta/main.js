@@ -4,7 +4,7 @@ import { World } from './world.js';
 import { Player, shownSpeed } from './player.js';
 import { Effects } from './effects.js';
 import { Sound } from './audio.js';
-import { DRONES, WEAK, droneKinds } from './combat.js';
+import { DRONES, droneKinds } from './combat.js';
 import { Squad } from './squad.js';
 import { Ults } from './ults.js';
 import { HelmetHud } from './hud.js';
@@ -67,6 +67,7 @@ let environment;
 const SKILL_STORE = 'kestrel-beta-skills-v1';
 const RING_ENERGY = 25; // mit dem Skill Ringenergie
 const progress = loadProgress();
+let dead = 0; // Rest der Zeit bis zur Rückkehr nach einem Abschuss
 let ults = null; // entsteht erst mit den Einsätzen
 
 function loadProgress() {
@@ -90,6 +91,7 @@ function applyProgress() {
     mods.ult = cleanUlt(mods.ult, progress.ults);
   }
   player.passives = progress.passives;
+  player.vigor.tune(player.passives);
   player.setSuit(player.suitIndex);
   deck.sync();
   ults?.sync();
@@ -150,7 +152,7 @@ squad.setLevel(progress.level);
 
 // Hier trifft kein Schuss: Halle, Turm, Aufzug, Startstrecke, An- und Ablegen, ohne Anzug
 function sheltered() {
-  return world.underground || !player.suited || player.carried || !!player.suitUp || lift.active || launch.active || dresser.active || sentry.busy;
+  return dead > 0 || world.underground || !player.suited || player.carried || !!player.suitUp || lift.active || launch.active || dresser.active || sentry.busy;
 }
 // Auf dem Landedeck lassen einen die Stadtdrohnen in Ruhe, die Riesendrohne nicht
 function onDeck() {
@@ -359,7 +361,34 @@ async function lockPointer() {
   if (cursorMenu()) document.exitPointerLock?.(); // inzwischen ist wieder ein Menü offen
 }
 
+// Integrität auf 0: Explosion, Einsatz gescheitert, nach kurzer Pause zurück am Start. Level und Ult-Ladung bleiben
+const DEATH_TIME = 3;
+
+function die() {
+  if (dead > 0) return;
+  dead = DEATH_TIME;
+  missions.finish(false, 'Abgeschossen, Einsatz gescheitert');
+  ults.stop();
+  deck.reset();
+  firing = false;
+  player.stopHyper();
+  player.group.visible = false;
+  effects.wreck(player.position);
+  effects.hero(player.position, 1, player.suit.glow, world);
+  crew.sendEvent('crash', player.position, player.velocity);
+  sound.play('crash');
+  shake = 1;
+}
+
+function revive() {
+  const shot = kills;
+  restart();
+  kills = shot;
+}
+
 function restart() {
+  dead = 0;
+  player.group.visible = true;
   dresser.skip();
   if (sentry.out) { sentry.clear(); player.finishSuitUp(); updateStands(); room.sendLook(lookOf(player)); }
   if (player.suitUp || (!player.suited && player.suit.nano)) player.finishSuitUp();
@@ -649,6 +678,10 @@ addEventListener('keydown', e => {
     if ((e.code === 'Escape' || e.code === 'KeyT') && !e.repeat) skilltree.close();
     const way = { ArrowDown: [0, 1], ArrowUp: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.code];
     if (way) { e.preventDefault(); skilltree.move(...way); }
+    return;
+  }
+  if (dead > 0 && !['KeyR', 'KeyM'].includes(e.code)) {
+    if (GAME_KEYS.has(e.code)) { e.preventDefault(); keys.add(e.code); } // Gehaltenes gilt nach der Rückkehr weiter
     return;
   }
   if (dresser.active && !['KeyR', 'KeyM'].includes(e.code)) {
@@ -992,7 +1025,7 @@ function readWarnings(dt) {
       if ((probe.y < 0 && !world.underground) || world.blocked(probe)) { list.push(player.velocity.y < -12 ? 'Hochziehen' : 'Hindernis voraus'); break; }
     }
   }
-  if (player.vigor.value < WEAK) list.push('Integrität niedrig');
+  if (player.vigor.weak) list.push('Integrität niedrig');
   if (player.exhausted) list.push('Schub leer');
   else if (player.energy < 25) list.push('Energie niedrig');
   warnTimer -= dt;
@@ -1013,6 +1046,8 @@ function drawHelmet(dt) {
     altitude: Math.max(0, pos.y - world.floorAt(pos.x, pos.z, pos.y)),
     energy: player.energy,
     integrity: player.vigor.value,
+    maxIntegrity: player.vigor.max,
+    weak: player.vigor.weak,
     ring: `${world.nextRing}/${world.rings.length}`,
     lap: formatTime(world.lapTime),
     kills,
@@ -1031,6 +1066,19 @@ function toast(text) {
   $('toast').textContent = text;
   $('toast').classList.add('show');
   toastUntil = performance.now() + 2200;
+}
+
+// Leben und Schild der Riesendrohne am oberen Rand
+function drawBoss() {
+  const boss = missions.active?.offer.type === 'boss' ? missions.foes.find(foe => foe.max) : null;
+  const box = $('boss');
+  box.hidden = !boss;
+  if (!boss) return;
+  const life = Math.max(0, boss.hp / boss.max);
+  box.classList.toggle('shielded', !!boss.shield);
+  box.style.setProperty('--life', life);
+  const left = missions.foes.filter(foe => foe !== boss && foe.hp > 0).length;
+  $('bossState').textContent = boss.shield ? `Schild aktiv, noch ${left} Begleiter` : `${Math.ceil(life * 100)} %`;
 }
 
 function drawUlt() {
@@ -1078,6 +1126,9 @@ function updateHud() {
     box.classList.toggle('active', active);
   }
   drawUlt();
+  drawBoss();
+  $('death').hidden = dead <= 0;
+  if (dead > 0) $('deathTime').textContent = Math.ceil(dead);
   if (near) $('promptText').textContent = isWorn(near) ? (player.suited ? 'Nano-Anzug gestalten' : 'Nano-Anzug anlegen') : 'Nano-Kern nehmen';
   const { action } = missions;
   if (action && !near && !pad) {
@@ -1142,6 +1193,8 @@ function drawSuitHud() {
     topSpeed: player.hyper ? tuning.hyperSpeed : tuning.boostSpeed,
     energy: player.energy,
     integrity: player.vigor.value,
+    maxIntegrity: player.vigor.max,
+    weak: player.vigor.weak,
     power: Math.min(1, player.power / 2.4),
     load: player.flying ? Math.hypot(player.acceleration.x, player.acceleration.y + 9.81, player.acceleration.z) / 9.81 : 1,
     altitude: Math.max(0, pos.y - world.floorAt(pos.x, pos.z, pos.y)),
@@ -1264,7 +1317,8 @@ function step(real) {
       look.pitch = 0.05;
       lift.reset(); // Fahrkorb wartet wieder oben auf dem Deck
     }
-    player.update(own, readInput(), look);
+    if (dead > 0 && (dead -= real) <= 0) revive();
+    if (dead <= 0) player.update(own, readInput(), look);
     deck.update(real, others);
     // Der Strahl zieht zum erfassten Ziel, sonst zum Fadenkreuz
     if (lock.drone && lock.amount === 1) aimPoint.copy(lock.last);
@@ -1272,6 +1326,7 @@ function step(real) {
     ults.update(real, aimPoint);
     const fallen = world.fallen.splice(0);
     missions.update(dt);
+    if (!player.vigor.value) die();
     sentry.collide();
     if (sentry.out && !sentry.busy && player.suited) { // Absturz ohne Anzug: er kommt von selbst
       sentry.clear();
@@ -1322,7 +1377,7 @@ function step(real) {
     else lock.drone = null;
     const speed = player.flying && !calm.matches ? player.speed : 0;
     rush.update(own, THREE.MathUtils.smoothstep(speed, 42, 105) * 0.55 + THREE.MathUtils.smoothstep(speed, 105, 200) * 0.45);
-    if (!lift.active && !launch.active && !dresser.active && !sentry.busy && (firing || keys.has('KeyF'))) {
+    if (!lift.active && !launch.active && !dresser.active && !sentry.busy && dead <= 0 && (firing || keys.has('KeyF'))) {
       aimPoint.copy(camera.position).addScaledVector(direction, 130);
       if (lock.drone && lock.amount === 1) {
         // Erfasstes Ziel: auf den Punkt zielen, an dem die Drohne beim Einschlag ist

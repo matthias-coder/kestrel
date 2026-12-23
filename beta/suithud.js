@@ -1,6 +1,5 @@
 // suithud.js – Anzuganzeige am Bildrand: Rundinstrument, Kompass, Höhenskala und Systembild
 // Alle Werte kommen aus dem Spiel, die Bildmitte bleibt frei
-import { WEAK } from './combat.js';
 import { drawLock } from './hud.js';
 import { MACH, shownSpeed } from './player.js';
 
@@ -97,9 +96,8 @@ export class SuitHud {
 
   readouts(s, x, y) {
     const { ctx } = this;
-    const weak = s.integrity < WEAK;
     const rows = [
-      ['Integrität', `${Math.ceil(s.integrity)} %`, s.integrity / 100, weak],
+      ['Integrität', String(Math.ceil(s.integrity)), s.integrity / s.maxIntegrity, s.weak],
       ['Mach', (shownSpeed(s.speed) / 343).toFixed(2), s.speed / MACH],
       ['Schub', `${Math.round(s.power * 100)} %`, s.power],
       ['Last', `${s.load.toFixed(1)} g`, s.load / 8],

@@ -2,16 +2,35 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Armor, DAMAGE, DRONES, droneKinds } from '../beta/combat.js';
 
-test('Treffer kosten 12, bei 0 bleibt der Anzug in Betrieb', () => {
+test('Treffer kosten 12, der neunte bringt den Anzug auf 0', () => {
   const a = new Armor();
-  assert.equal(a.hit(), true);
+  a.hit();
   assert.equal(a.value, 88);
-  for (let i = 0; i < 8; i++) a.hit();
+  for (let i = 0; i < 7; i++) a.hit();
+  assert.equal(a.value, 4);
+  a.hit();
   assert.equal(a.value, 0);
-  assert.equal(a.hit(), false); // nichts mehr abzufangen
-  a.update(6);
+});
+
+test('Skills: mehr Höchstwert, schnellere und frühere Erholung', () => {
+  const a = new Armor();
+  a.hit(40);
+  a.tune({ armor: 100, regrow: 2, rest: 0.5 });
+  assert.deepEqual([a.max, a.value], [200, 160]);
+  a.hit();
+  a.update(3);
   a.update(1);
-  assert.equal(Math.round(a.value), 8); // erholt sich von selbst
+  assert.equal(a.value, 164);
+  a.heal(500);
+  assert.equal(a.value, 200);
+  assert.equal(a.weak, false);
+  a.hit(131);
+  assert.equal(a.weak, true); // unter 35 % vom Höchstwert
+  a.heal(500);
+  a.tune({}); // Punkte zurückgesetzt
+  assert.deepEqual([a.max, a.value], [100, 100]);
+  a.reset();
+  assert.equal(a.value, 100);
 });
 
 test('Erholung nach 6 s ohne Treffer, 8 pro Sekunde, höchstens 100', () => {

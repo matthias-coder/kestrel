@@ -4,30 +4,44 @@ const FULL = 100;
 const SHOT = 12;       // so viel kostet ein Schuss
 const REST = 6;        // Sekunden ohne Treffer, dann erholt sich der Anzug
 const REGROW = 8;      // pro Sekunde
-export const WEAK = 35; // darunter warnt die Anzeige
+const WEAK = 0.35;     // Anteil, unter dem die Anzeige warnt
 
-// Fängt Treffer ab. Auch bei 0 läuft der Anzug weiter, dann geht es an die Energie (siehe Player.takeHit)
+// Bei 0 stirbt der Spieler (siehe die in main.js). Höchstwert und Erholung wachsen mit dem Skilltree
 export class Armor {
-  constructor() { this.reset(); }
+  constructor() {
+    this.max = FULL;
+    this.regrow = REGROW;
+    this.pause = REST;
+    this.reset();
+  }
+
+  // Neuer Höchstwert: was dazukommt, ist sofort gefüllt
+  tune({ armor = 0, regrow = 1, rest = 1 }) {
+    const max = FULL + armor;
+    this.value = Math.min(max, this.value + Math.max(0, max - this.max));
+    this.max = max;
+    this.regrow = REGROW * regrow;
+    this.pause = REST * rest;
+    this.rest = Math.min(this.rest, this.pause);
+  }
+
+  get weak() { return this.value < this.max * WEAK; }
 
   reset() {
-    this.value = FULL;
+    this.value = this.max;
     this.rest = 0;
   }
 
-  // Rückgabe: false, wenn nichts mehr da war, um den Treffer abzufangen
   hit(amount = SHOT) {
-    this.rest = REST;
-    if (this.value === 0) return false;
+    this.rest = this.pause;
     this.value = Math.max(0, this.value - amount);
-    return true;
   }
 
-  heal(amount) { this.value = Math.min(FULL, this.value + amount); }
+  heal(amount) { this.value = Math.min(this.max, this.value + amount); }
 
   update(dt) {
     if (this.rest > 0) this.rest = Math.max(0, this.rest - dt);
-    else this.heal(REGROW * dt);
+    else this.heal(this.regrow * dt);
   }
 }
 

@@ -219,8 +219,6 @@ function pulseMaterial() {
   });
 }
 
-const HIT_ENERGY = 10;  // kostet ein Treffer, wenn die Integrität weg ist
-const HIT_RESERVE = 25; // darunter nimmt kein Treffer Energie, der Schub bleibt also immer frei
 
 export class Player {
   constructor(scene, world) {
@@ -1053,9 +1051,7 @@ export class Player {
     return shot;
   }
 
-  takeHit() {
-    if (!this.vigor.hit() && this.energy > HIT_RESERVE) this.energy = Math.max(HIT_RESERVE, this.energy - HIT_ENERGY);
-  }
+  takeHit() { this.vigor.hit(); }
 
   startRoll(direction) {
     if (!this.flying || this.roll > 0 || !this.suited) return;

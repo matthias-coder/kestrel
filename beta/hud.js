@@ -1,5 +1,4 @@
 // hud.js – Anzeige im Helm: Horizont, Tempo, Höhe, Zielerfassung, Warnungen
-import { WEAK } from './combat.js';
 
 const RAD = Math.PI / 180;
 const AMBER = '#ffb45e';
@@ -170,7 +169,7 @@ export class HelmetHud {
     const count = 30;
     const gap = (right - left) / count;
     ctx.font = '600 12px "Segoe UI", sans-serif';
-    [['Energie', s.energy, s.energy < 25], ['Integrität', s.integrity, s.integrity < WEAK]].forEach(([label, amount, low], row) => {
+    [['Energie', s.energy, s.energy < 25], ['Integrität', s.integrity / s.maxIntegrity * 100, s.weak]].forEach(([label, amount, low], row) => {
       const top = y + 15 + row * 14;
       ctx.fillStyle = low ? AMBER : s.color;
       ctx.globalAlpha = 1;

@@ -42,8 +42,8 @@ Noch nicht gebaute Skills stehen im Baum als „Kommt bald“ und sind nicht kau
 ## Erfahrung und Level
 
 - XP **(E)**: Späher 10, Jäger 25, Brecher 60, Ring 5, Runde 50, Einsatz 150 / 300 / 500 je nach Schwierigkeit.
-- Von Level n auf n+1 braucht es 100 + 25 × (n − 1) XP, bis Level 30 also 13.050 **(E)**.
-- Jeder Aufstieg gibt einen Punkt, bis Level 30 also 29. Der ganze Baum kostet 28; ein Punkt bleibt übrig.
+- Von Level n auf n+1 braucht es 100 + 25 × (n − 1) XP, bis Level 34 also 16.500 **(E)**.
+- Jeder Aufstieg gibt einen Punkt, bis Level 34 also 33. Der ganze Baum kostet 32; ein Punkt bleibt übrig.
 - Früher geschaffte Einsätze zählen beim ersten Start einmalig je 150 XP, höchstens bis Level 10 **(E)**.
 - Neustart mit R lässt XP, Punkte und Ult-Ladung unberührt **(E)**.
 - Speicherplatz in der Beta: `kestrel-beta-skills-v1`. Ungültige Werte werden wie bei den Mods verworfen.
@@ -61,9 +61,11 @@ Er gilt für alle Anzüge. Skills kosten 1 Punkt, Ults 3. Sprungschub und Suchpu
 | 5 | Kettenblitz | Phasensprung | Reparatur-Naniten |
 | 6 | Meteorschlag | Konterrolle | Begleitdrohne |
 | 7 | Passiv: Pulse machen 2 statt 1 Schaden | Passiv: Schub kostet 30 % weniger | Passiv: Energie lädt 40 % schneller |
+| 8 | Passiv: 50 mehr Integrität | Passiv: Integrität erholt sich nach 3 statt 6 s | Passiv: 50 mehr Integrität |
+| 9 | | | Passiv: Integrität erholt sich doppelt so schnell |
 | Ult | Unibeam | Timestop | Nano-Schild |
 
-Voraussetzungen, in allen Ästen gleich **(E)**: 1 → 2 → 7, 1 → 3 → 4 und 3 → 5 → 6. Die Ult braucht fünf Skills aus ihrem Ast.
+Voraussetzungen, in allen Ästen gleich **(E)**: 1 → 2 → 7 → 8, 1 → 3 → 4 → 9 und 3 → 5 → 6. Die Ult braucht fünf Skills aus ihrem Ast.
 
 Punkte lassen sich im Baum jederzeit kostenlos zurücksetzen, mit Rückfrage **(E)**.
 
@@ -97,7 +99,8 @@ Alle drei Ults lassen sich freischalten, keine sperrt eine andere. Pro Anzug lie
 
 - 0 bis 100. Ein Schuss kostet 12 Integrität, nicht mehr 10 Energie **(E)**.
 - Nach 6 s ohne Treffer kommen 8 pro Sekunde zurück **(E)**.
-- Der Anzug fällt nie aus (Wunsch von Matthias nach dem Testen). Bei 0 kostet ein Treffer stattdessen 10 Energie, aber nie unter 25, damit der Schub frei bleibt.
+- Bei 0 stirbst du (Wunsch von Matthias): Explosion, laufender Einsatz gescheitert, nach 3 s zurück am Start mit voller Integrität. XP, Level und Ult-Ladung bleiben. Einen Systemausfall gibt es nicht.
+- Titanpanzer und Verstärkte Hülle heben den Höchstwert um je 50 auf bis zu 200, Selbstheilung verdoppelt die Regeneration, Schnelle Erholung startet sie nach 3 statt 6 s.
 - Unverwundbar **(E)**: in Halle, Aufzug und Startstrecke, beim An- und Ablegen, ohne Anzug, bei offenem Menü.
 
 ## Drohnen
@@ -115,7 +118,7 @@ Es bleiben zehn Stadtdrohnen, ihre Art hängt vom Level ab **(E)**:
 - Art und Leben sind an Form und Farbe erkennbar, angeschlagene Drohnen zeigen einen Lebensbalken.
 - Ist im Raum ein Menü offen, greifen sie nicht an. Allein pausiert das Spiel ohnehin.
 - Drohnenschüsse halten vor und ziehen leicht nach; Haken und Rollen helfen dagegen. Jäger fliegen 46, Brecher 20 m/s.
-- Verbrecher kommen in drei Wellen, am Ende mit Anführer. Die Riesendrohne fährt zweimal einen Schild hoch, bis ihre Begleiter zerstört sind.
+- Verbrecher kommen in drei Wellen, am Ende mit Anführer. Die Riesendrohne fährt zweimal einen Schild hoch, bis ihre Begleiter zerstört sind. Ihr Leben und der Schild stehen in einem Balken am oberen Bildschirmrand.
 - Schaden vorhandener Fähigkeiten: Puls 1, Suchpuls 2, Stoßwelle 4. Einsatzgegner nutzen dieselben Werte. Riesendrohne und Verbrecher werden in Etappe 2 nachgestellt, falls sie zu leicht werden.
 
 ## Was man sieht

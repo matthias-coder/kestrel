@@ -219,6 +219,16 @@
   #ult.active b { font-size: 30px; }
   #hud.inside #ult { right: 57px; bottom: 196px; }
   @media (max-width: 1240px) { #skilltree .node { font-size: 11px; } }
+  #boss { --life: 1; --tone: #ff4f6b; position: absolute; top: 52px; left: 50%; transform: translateX(-50%); width: min(460px, 38vw); padding: 7px 14px 11px; background: rgb(20 24 48 / .82); clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 14px 100%); }
+  #boss.shielded { --tone: #b18cff; }
+  #boss p { display: flex; justify-content: space-between; gap: 12px; margin: 0 6px 6px; font-size: 15px; white-space: nowrap; }
+  #boss i { position: relative; display: block; height: 12px; margin: 0 6px; background: linear-gradient(var(--tone) 0 0) 0 / calc(var(--life) * 100%) 100% no-repeat rgb(255 255 255 / .16); }
+  /* Marken bei einem und zwei Dritteln: dort kommt der Schild */
+  #boss i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent calc(33.3% - 1px), #171c39 0 calc(33.3% + 1px), transparent 0 calc(66.6% - 1px), #171c39 0 calc(66.6% + 1px), transparent 0); }
+  #hud.inside #boss { top: 60px; }
+  #death { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; background: rgb(60 6 14 / .55); font-size: 20px; }
+  #death b { font-size: 54px; line-height: 1; font-weight: 800; letter-spacing: -.02em; }
+  #boss[hidden], #death[hidden] { display: none; }
   body.timestop > canvas { filter: grayscale(.75) contrast(1.1) brightness(1.05); }
 
   #minimap-frame { position: absolute; top: 20px; right: 20px; width: 250px; height: 176px; padding: 0; overflow: hidden; border-radius: 8px; border: 3px solid var(--ink); background: #1d3b57; pointer-events: auto; }
@@ -397,6 +407,8 @@
       <div id="crew" hidden>Raum <b id="crewCode"></b><ul id="crewList"></ul></div>
     </div>
     <button id="minimap-frame" type="button" tabindex="-1" aria-label="Große Karte öffnen"><canvas id="minimap"></canvas><span><kbd>K</kbd>Karte</span></button>
+    <div id="boss" hidden><p><b>Riesendrohne</b><span id="bossState"></span></p><i></i></div>
+    <div id="death" role="alert" hidden><b>Abgeschossen</b><span>Zurück am Start in <span id="deathTime"></span></span></div>
     <div id="ult" hidden><b></b><span></span></div>
     <div id="abilities">
       <div id="ability0"><kbd>1</kbd><span></span><i></i></div>

@@ -24,7 +24,7 @@ export const ULT_CHARGE = { hit: 1, kill: 8, ring: 4, mission: 40 };
 
 export const BRANCHES = { power: 'Stärke', agility: 'Beweglichkeit', support: 'Support' };
 export const XP = { ring: 5, lap: 50, mission: [0, 150, 300, 500] }; // Einsätze nach Schwierigkeit, Drohnen siehe combat.js
-export const MAX_LEVEL = 30;
+export const MAX_LEVEL = 34;
 const LEGACY_LEVEL = 10;   // so weit bringen einen Einsätze aus der Zeit vor den Leveln
 const VERSION = 2;         // des gespeicherten Stands
 const ULT_COST = 3;
@@ -32,12 +32,12 @@ const ULT_NEEDS = 5;       // Skills aus dem eigenen Ast
 
 // ---------- Der Baum ----------
 
-// Voraussetzung je Stufe: 1 → 2 → 7, 1 → 3 → 4, 3 → 5 → 6
-const NEEDS = { 2: 1, 3: 1, 4: 3, 5: 3, 6: 5, 7: 2 };
+// Voraussetzung je Stufe: 1 → 2 → 7 → 8, 1 → 3 → 4 → 9, 3 → 5 → 6
+const NEEDS = { 2: 1, 3: 1, 4: 3, 5: 3, 6: 5, 7: 2, 8: 7, 9: 4 };
 const ability = id => ({ id, ability: id, name: ABILITIES[id].name, note: ABILITIES[id].note });
 const ult = id => ({ id, ult: id, name: ULTS[id].name, note: ULTS[id].note });
 
-// Stufen 1 bis 7, danach die Ult
+// Stufen ab 1, die letzte ist die Ult. Beim Laden wird sie so erst nach ihren Voraussetzungen gekauft
 const TREE = {
   power: [
     { ...ability('swarm'), free: true },
@@ -47,6 +47,7 @@ const TREE = {
     ability('chain'),
     ability('meteor'),
     { id: 'pulse', name: 'Schwere Pulse', note: 'Deine Pulse machen doppelten Schaden. Das spürst du bei Gegnern, die mehr als einen Treffer aushalten', passive: { shotDamage: 2 } },
+    { id: 'plate', name: 'Titanpanzer', note: '50 mehr maximale Integrität', passive: { armor: 50 } },
     ult('unibeam'),
   ],
   agility: [
@@ -57,6 +58,7 @@ const TREE = {
     ability('phase'),
     { id: 'counter', name: 'Konterrolle', note: 'Deine Rolle wirft Schüsse mit 2 Schaden auf den Schützen zurück' },
     { id: 'thrust', name: 'Sparsames Triebwerk', note: 'Schub und Überschall kosten 30 % weniger Energie', passive: { drain: 0.7 } },
+    { id: 'recover', name: 'Schnelle Erholung', note: 'Integrität regeneriert schon 3 statt 6 Sekunden nach dem letzten Treffer', passive: { rest: 0.5 } },
     ult('timestop'),
   ],
   support: [
@@ -67,6 +69,8 @@ const TREE = {
     ability('nanites'),
     ability('buddy'),
     { id: 'charge', name: 'Schnelllader', note: 'Energie lädt 40 % schneller', passive: { recharge: 1.4 } },
+    { id: 'hull', name: 'Verstärkte Hülle', note: '50 mehr maximale Integrität', passive: { armor: 50 } },
+    { id: 'mend', name: 'Selbstheilung', note: 'Integrität regeneriert doppelt so schnell', passive: { regrow: 2 } },
     ult('shield'),
   ],
 };
@@ -74,8 +78,8 @@ const TREE = {
 export const SKILLS = Object.entries(TREE).flatMap(([branch, list]) => list.map((skill, i) => ({
   ...skill,
   branch,
-  step: i === 7 ? 'ult' : i + 1,
-  cost: i === 7 ? ULT_COST : 1,
+  step: skill.ult ? 'ult' : i + 1,
+  cost: skill.ult ? ULT_COST : 1,
   needs: list[NEEDS[i + 1] - 1]?.id ?? null,
 })));
 const BY_ID = new Map(SKILLS.map(skill => [skill.id, skill]));
@@ -126,8 +130,12 @@ export class Progress {
   get ults() { return Object.keys(ULTS).filter(id => this.owned.has(id)); }
 
   get passives() {
-    const all = { shotDamage: 1, drain: 1, recharge: 1 };
-    for (const id of this.owned) Object.assign(all, BY_ID.get(id).passive);
+    const all = { shotDamage: 1, drain: 1, recharge: 1, armor: 0, regrow: 1, rest: 1 };
+    for (const id of this.owned) {
+      const { armor = 0, ...rest } = BY_ID.get(id).passive ?? {};
+      Object.assign(all, rest);
+      all.armor += armor; // zwei Skills, zusammen 100
+    }
     return all;
   }
 

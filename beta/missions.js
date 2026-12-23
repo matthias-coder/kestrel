@@ -681,6 +681,7 @@ export const TYPES = {
         kit.sound.play('crash');
         kit.shake(1);
       } });
+      foe.max = HP; // für den Lebensbalken am oberen Rand
       foe.floor = phases[0][0]; // kein Treffer überspringt den Schild
       return {
         update(dt, t) {
@@ -944,7 +945,9 @@ export class Missions {
       b.life -= dt;
       if (b.back) { this.returnBolt(b, dt); continue; }
       if (b.turn) {
-        const way = body.clone().sub(b.mesh.position);
+        // Zum Vorhaltepunkt ziehen, nicht dorthin, wo die Figur gerade ist
+        const flight = Math.min(2, b.mesh.position.distanceTo(body) / b.velocity.length());
+        const way = body.clone().addScaledVector(player.velocity, flight).sub(b.mesh.position);
         const angle = way.angleTo(b.velocity);
         // Nach dem Vorbeiflug fliegt er geradeaus weiter
         if (angle > 0.001 && angle < 1.2) b.velocity.applyAxisAngle(b.velocity.clone().cross(way).normalize(), Math.min(angle, b.turn * dt));

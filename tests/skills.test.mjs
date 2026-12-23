@@ -5,20 +5,20 @@ import { ABILITIES, MAX_LEVEL, Progress, SKILLS, ULTS, cleanSlots, cleanUlt, pla
 const at = (level, owned = []) => new Progress({ xp: xpForLevel(level), owned });
 
 test('Levelkurve', () => {
-  assert.deepEqual([1, 2, 3, 10, 30].map(xpForLevel), [0, 100, 225, 1800, 13050]);
+  assert.deepEqual([1, 2, 3, 10, 30, 34].map(xpForLevel), [0, 100, 225, 1800, 13050, 16500]);
   assert.equal(new Progress({ xp: 99 }).level, 1);
   assert.equal(new Progress({ xp: 100 }).level, 2);
   const p = at(1);
   assert.equal(p.gain(230), 2);
   assert.deepEqual([p.level, p.into, p.need], [3, 5, 150]);
   p.gain(1e6);
-  assert.deepEqual([p.level, p.xp], [MAX_LEVEL, 13050]);
+  assert.deepEqual([p.level, p.xp], [MAX_LEVEL, 16500]);
   assert.equal(p.gain(10), 0);
 });
 
-test('Baum: 24 Knoten, 28 Punkte, Fähigkeiten vorhanden', () => {
-  assert.equal(SKILLS.length, 24);
-  assert.equal(SKILLS.filter(s => !s.free).reduce((sum, s) => sum + s.cost, 0), 28);
+test('Baum: 28 Knoten, 32 Punkte, Fähigkeiten vorhanden', () => {
+  assert.equal(SKILLS.length, 28);
+  assert.equal(SKILLS.filter(s => !s.free).reduce((sum, s) => sum + s.cost, 0), 32);
   for (const s of SKILLS) assert.ok(s.ability ? ABILITIES[s.ability] : s.ult ? ULTS[s.ult] : s.note, s.id);
 });
 
@@ -52,8 +52,10 @@ test('Zurücksetzen gibt alles außer den Gratis-Skills zurück', () => {
 });
 
 test('Passive', () => {
-  assert.deepEqual(new Progress().passives, { shotDamage: 1, drain: 1, recharge: 1 });
-  assert.deepEqual(at(9, ['swarm8', 'pulse', 'dash2', 'thrust', 'core', 'corefix', 'charge']).passives, { shotDamage: 2, drain: 0.7, recharge: 1.4 });
+  assert.deepEqual(new Progress().passives, { shotDamage: 1, drain: 1, recharge: 1, armor: 0, regrow: 1, rest: 1 });
+  assert.deepEqual(at(9, ['swarm8', 'pulse', 'dash2', 'thrust', 'core', 'corefix', 'charge']).passives, { shotDamage: 2, drain: 0.7, recharge: 1.4, armor: 0, regrow: 1, rest: 1 });
+  const { armor, regrow, rest } = at(20, ['swarm8', 'pulse', 'plate', 'dash2', 'thrust', 'recover', 'core', 'corefix', 'charge', 'hull', 'magnet', 'magnetfuel', 'mend']).passives;
+  assert.deepEqual([armor, regrow, rest], [100, 2, 0.5]);
 });
 
 test('Speichern und Laden', () => {
@@ -108,9 +110,9 @@ test('Alter Stand mit Schnelllader bekommt die Notreparatur davor', () => {
 });
 
 test('Alle drei Ults sind zusammen kaufbar, ein Punkt bleibt', () => {
-  const p = at(30);
+  const p = at(MAX_LEVEL);
   for (let i = 0; i < 3; i++) for (const { id } of SKILLS) p.buy(id);
-  assert.equal(p.owned.size, 24);
+  assert.equal(p.owned.size, 28);
   assert.deepEqual(p.ults, ['unibeam', 'timestop', 'shield']);
   assert.equal(p.points, 1);
   assert.deepEqual(Progress.parse(p.serialize(), 0).ults, p.ults);
@@ -120,4 +122,10 @@ test('Gewählte Ult', () => {
   assert.equal(cleanUlt('shield', ['timestop', 'shield']), 'shield');
   assert.equal(cleanUlt('unibeam', ['timestop', 'shield']), 'timestop');
   assert.equal(cleanUlt(undefined, []), null);
+});
+
+test('Ult bleibt nach dem Laden, auch wenn ein Integritäts-Skill zu den fünf zählt', () => {
+  const p = at(20, ['swarm8', 'pulse', 'plate', 'nova', 'unibeam']);
+  assert.equal(p.has('unibeam'), true);
+  assert.equal(Progress.parse(p.serialize(), 0).has('unibeam'), true);
 });

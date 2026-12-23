@@ -11,7 +11,7 @@ const STATES = { owned: 'freigeschaltet', open: 'freischaltbar', poor: 'zu wenig
 const points = count => `${count} ${count === 1 ? 'Punkt' : 'Punkte'}`;
 
 // Platz jeder Stufe im Ast: Spalte 0 bis 2, Reihe 0 bis 4
-const SPOTS = { 1: [1, 0], 2: [0, 1], 3: [1.5, 1], 7: [0, 2], 4: [1, 2], 5: [2, 2], 6: [2, 3], ult: [1, 4] };
+const SPOTS = { 1: [1, 0], 2: [0, 1], 3: [1.5, 1], 7: [0, 2], 4: [1, 2], 5: [2, 2], 6: [2, 3], 8: [0, 3], 9: [1, 3], ult: [1, 4] };
 const [COLUMNS, ROWS] = [3, 5];
 const FREE_KEY = '.skill [data-free]'; // leere Tasten zuerst, damit ein schnelles Enter nichts verdrängt
 const ORDER = Object.keys(BRANCHES);
