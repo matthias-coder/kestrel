@@ -74,6 +74,10 @@ async function open() {
 }
 
 await context.addInitScript(() => {
+  // Ohne Grafikkarte dauert jedes Bild lange: Bilder gibt es nur auf Bestellung mit drawFrames(n)
+  const waiting = [];
+  window.requestAnimationFrame = callback => waiting.push(callback);
+  window.drawFrames = count => { for (let i = 0; i < count; i++) for (const callback of waiting.splice(0)) callback(performance.now()); };
   if (localStorage.getItem('kestrel-beta-mods-v1') === null) localStorage.setItem('kestrel-beta-mods-v1', JSON.stringify([{}, { abilities: ['nova', 'core'] }]));
 });
 await open();
