@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ABILITIES, MAX_LEVEL, Progress, SKILLS, cleanSlots, xpForLevel } from '../beta/skills.js';
+import { ABILITIES, MAX_LEVEL, Progress, SKILLS, cleanSlots, placeSlot, xpForLevel } from '../beta/skills.js';
 
 const at = (level, owned = []) => new Progress({ xp: xpForLevel(level), owned });
 
@@ -89,4 +89,12 @@ test('Tasten: Gesperrtes fliegt raus, Doppeltes auch', () => {
   assert.deepEqual(cleanSlots(['dash', 'dash', 'swarm'], free), ['dash', null, 'swarm']);
   assert.deepEqual(cleanSlots(['nova', 'core'], free), ['dash', 'swarm', null]);
   assert.deepEqual(cleanSlots(undefined, free), ['dash', 'swarm', null]);
+});
+
+test('Belegen: Tasten tauschen, wenn die Fähigkeit schon liegt', () => {
+  const slots = ['dash', 'swarm', null];
+  assert.deepEqual(placeSlot(slots, 2, 'nova'), ['dash', 'swarm', 'nova']);
+  assert.deepEqual(placeSlot(slots, 2, 'dash'), [null, 'swarm', 'dash']);
+  assert.deepEqual(placeSlot(slots, 1, 'dash'), ['swarm', 'dash', null]);
+  assert.deepEqual(slots, ['dash', 'swarm', null]);
 });

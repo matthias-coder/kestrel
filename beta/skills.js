@@ -163,3 +163,12 @@ export function cleanSlots(list, abilities) {
   });
   return slots.some(Boolean) ? slots : [...DEFAULT_SLOTS];
 }
+
+// Legt die Fähigkeit auf eine Taste; liegt sie schon auf einer anderen, tauschen beide
+export function placeSlot(slots, slot, id) {
+  const next = [...slots];
+  const other = next.indexOf(id);
+  if (other >= 0) next[other] = next[slot];
+  next[slot] = id;
+  return next;
+}

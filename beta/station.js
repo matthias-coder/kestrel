@@ -1,6 +1,6 @@
 // station.js – Menü der Werkstatt in der Garage
 import { OPTIONS as BASIC, NANO_OPTIONS, randomNano } from './mods.js';
-import { ABILITIES } from './skills.js';
+import { ABILITIES, placeSlot } from './skills.js';
 import { icon } from './icons.js';
 import { ColorWheel, toHex } from './colorwheel.js';
 
@@ -45,13 +45,8 @@ export class Station {
     this.changed(`${key}-${value}`);
   }
 
-  // Legt die Fähigkeit auf die gewählte Taste; liegt sie schon auf einer anderen, tauschen beide
   chooseAbility(id) {
-    const abilities = [...this.mods.abilities];
-    const other = abilities.indexOf(id);
-    if (other >= 0) abilities[other] = abilities[this.slot];
-    abilities[this.slot] = id;
-    this.mods.abilities = abilities;
+    this.mods.abilities = placeSlot(this.mods.abilities, this.slot, id);
     this.changed(`ability-${id}`);
   }
 

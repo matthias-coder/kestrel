@@ -10,11 +10,12 @@ import { SpeedLines } from './rush.js';
 import { SUITS } from './suits.js';
 import { ABILITIES, AbilityDeck } from './abilities.js';
 import { defaultMods, saveMods } from './mods.js';
-import { Progress, SLOTS, XP, cleanSlots } from './skills.js';
+import { Progress, SLOTS, XP, cleanSlots, placeSlot } from './skills.js';
 import { Station } from './station.js';
 import { Terminal } from './terminal.js';
 import { Dresser } from './rig.js';
 import { Sentry } from './sentry.js';
+import { SkillTree } from './skilltree.js';
 import { Missions, STORE as QUEST_STORE } from './missions.js';
 import { Board, metres, questIcon } from './board.js';
 import { Lift, TOWER } from './tower.js';
@@ -152,6 +153,43 @@ function openBoard() {
   firing = false;
   $('hud').hidden = true;
   board.show();
+}
+
+const skilltree = new SkillTree($('skilltree'), {
+  progress,
+  suit: () => ({ name: player.suit.name, slots: player.mods[player.suitIndex].abilities }),
+  onBuy(id) {
+    if (!progress.buy(id)) return;
+    saveProgress();
+    applyProgress();
+    sound.play('visor');
+  },
+  onAssign(slot, id) {
+    const mods = player.mods[player.suitIndex];
+    mods.abilities = placeSlot(mods.abilities, slot, id);
+    applyProgress();
+    saveMods(player.mods);
+    sound.play('clamp');
+  },
+  onReset() {
+    progress.reset();
+    saveProgress();
+    applyProgress();
+    saveMods(player.mods);
+  },
+  onClose() {
+    $('hud').hidden = false;
+    lockPointer();
+  },
+});
+
+function openTree() {
+  if (room.online) player.stopHyper();
+  document.exitPointerLock?.();
+  keys.clear();
+  firing = false;
+  $('hud').hidden = true;
+  skilltree.show();
 }
 
 // Kleine Anzeige am Rand
@@ -570,6 +608,13 @@ addEventListener('keydown', e => {
     if (step) { e.preventDefault(); board.move(step); }
     return;
   }
+  if (skilltree.open) {
+    if (e.ctrlKey || e.metaKey) return;
+    if ((e.code === 'Escape' || e.code === 'KeyT') && !e.repeat) skilltree.close();
+    const way = { ArrowDown: [0, 1], ArrowUp: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.code];
+    if (way) { e.preventDefault(); skilltree.move(...way); }
+    return;
+  }
   if (dresser.active && !['KeyR', 'KeyM'].includes(e.code)) {
     if (GAME_KEYS.has(e.code)) e.preventDefault();
     if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) dresser.skip();
@@ -586,6 +631,7 @@ addEventListener('keydown', e => {
   }
   if (e.code === 'KeyK' && !e.repeat) { openMap(); return; }
   if (e.code === 'KeyJ' && !e.repeat && !lift.active && !launch.active && !player.suitUp) { openBoard(); return; }
+  if (e.code === 'KeyT' && !e.repeat && !e.ctrlKey && !e.metaKey && !lift.active && !launch.active && !player.suitUp) { openTree(); return; }
   if (GAME_KEYS.has(e.code)) e.preventDefault();
   if (lift.active && !['KeyV', 'KeyR', 'KeyM'].includes(e.code)) {
     if (e.code === 'Space' && !e.repeat) lift.skip();
@@ -679,19 +725,19 @@ addEventListener('keydown', e => {
 });
 // Maus frei (Esc) und kein Menü offen: Regler anbieten
 document.addEventListener('pointerlockchange', () => {
-  const free = started && document.pointerLockElement !== canvas && !station.open && !terminal.open && !board.open && !map.open;
+  const free = started && document.pointerLockElement !== canvas && !station.open && !terminal.open && !board.open && !map.open && !skilltree.open;
   $('volume').classList.toggle('free', free);
 });
 $('minimap-frame').addEventListener('click', e => { e.currentTarget.blur(); openMap(); });
 canvas.addEventListener('mousedown', e => {
-  if (!started || station.open || terminal.open || board.open || e.button !== 0) return;
+  if (!started || station.open || terminal.open || board.open || skilltree.open || e.button !== 0) return;
   if (document.pointerLockElement !== canvas) lockPointer();
   firing = true;
 });
 $('quest').addEventListener('click', e => { e.currentTarget.blur(); openBoard(); });
 addEventListener('mouseup', () => { firing = false; });
 addEventListener('mousemove', e => {
-  if (!started || map.open || board.open || (document.pointerLockElement !== canvas && !(e.buttons & 1))) return;
+  if (!started || map.open || board.open || skilltree.open || (document.pointerLockElement !== canvas && !(e.buttons & 1))) return;
   if (terminal.open) {
     if (e.target === canvas) rig.spin.angle += e.movementX * 0.01;
     return;
@@ -946,6 +992,7 @@ function updateHud() {
   $('time').textContent = formatTime(world.lapTime);
   $('best').textContent = bestLap === null ? '–' : formatTime(bestLap);
 
+  $('treeHint').textContent = progress.points ? `Skilltree (${progress.points})` : 'Skilltree';
   $('level').textContent = progress.level;
   $('xpBar').firstElementChild.style.transform = `scaleX(${progress.need ? progress.into / progress.need : 1})`;
 
@@ -1234,7 +1281,7 @@ let mapWait = 0;
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
-  if ((map.open || board.open) && !room.online) return;
+  if ((map.open || board.open || skilltree.open) && !room.online) return;
   step(dt);
   if (map.open) { // Mitspieler warten nicht: Karte zeigt sie live
     if ((mapWait += dt) > 0.2) { mapWait = 0; map.drawBig(); }
@@ -1244,4 +1291,4 @@ renderer.setAnimationLoop(() => {
 });
 
 // Zugriff für die Browser-Konsole, z. B. game.player.energy = 100
-window.game = { progress, applyProgress, gainXp, missions, board, sentry, terminal, dresser, rig, stands, cores, room, crew, map, lift, launch, player, deck, station, effects, sound, world, look, camera, keys, step, render: () => renderer.render(scene, camera) };
+window.game = { skilltree, progress, applyProgress, gainXp, missions, board, sentry, terminal, dresser, rig, stands, cores, room, crew, map, lift, launch, player, deck, station, effects, sound, world, look, camera, keys, step, render: () => renderer.render(scene, camera) };

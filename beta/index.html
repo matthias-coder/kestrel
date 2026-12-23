@@ -62,6 +62,63 @@
   @media (max-height: 710px) and (min-width: 1300px) { #side { top: 20px; left: auto; right: 286px; } }
   @media (max-height: 710px) and (max-width: 1299px) { #hotkeys { display: none; } #side { top: 158px; } }
 
+  /* Skilltree */
+  #skilltree { --c: var(--glow); position: fixed; inset: 0; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1180px) 300px; justify-content: center; gap: 14px 28px; padding: 22px 28px 20px; background: rgb(11 14 30 / .92); }
+  #skilltree header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 22px; }
+  #skilltree h2 { font-size: 38px; line-height: 1; font-weight: 800; letter-spacing: -.02em; }
+  #skilltree header p { flex: 1; font-size: 16px; }
+  #skilltree button { border-radius: 0; }
+  #skilltree button:focus-visible { outline: 2px solid var(--bone); outline-offset: 2px; }
+  #skilltree .quiet { padding: 12px 18px; font-size: 15px; background: rgb(255 255 255 / .12); color: var(--bone); }
+  #skilltree .quiet:hover:enabled { background: rgb(255 255 255 / .22); }
+  #skilltree .quiet:disabled { opacity: .5; cursor: default; }
+  #skilltree [data-branch=power] { --c: #ff9a6b; }
+  #skilltree [data-branch=agility] { --c: #6fe6ff; }
+  #skilltree [data-branch=support] { --c: #6dffb8; }
+  .tree { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; min-height: 0; }
+  .branch { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px; padding: 12px 8px 6px; background: #171c39; }
+  .branch h3 { font-size: 20px; font-weight: 800; line-height: 1; text-align: center; color: var(--c); }
+  .field { position: relative; }
+  .field > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .field > svg path { fill: none; stroke: rgb(244 239 228 / .3); stroke-width: 2; vector-effect: non-scaling-stroke; }
+  .field > svg .lit { stroke: var(--c); }
+  #skilltree .node { position: absolute; width: 33%; transform: translateX(-50%); display: grid; justify-items: center; gap: 4px; padding: 0; background: none; color: var(--bone); font-size: 13px; font-weight: 600; line-height: 1.15; }
+  .node .icon { position: relative; display: grid; place-items: center; width: clamp(44px, 6.6vh, 64px); aspect-ratio: 1; border: 2px solid rgb(244 239 228 / .4); background: #0f1329; }
+  .node.ult .icon { width: clamp(50px, 7.4vh, 74px); border-radius: 50%; }
+  .node > span:last-child { position: relative; padding: 0 3px; background: #171c39; }
+  .node .icon svg { width: 60%; stroke: currentColor; }
+  .node .icon::after { position: absolute; right: -9px; top: -9px; min-width: 20px; padding: 0 4px; background: #171c39; font-size: 14px; line-height: 20px; }
+  .node.owned .icon { background: var(--c); border-color: var(--c); color: #12162c; }
+  .node.owned .icon::after { content: "✓"; color: var(--c); }
+  .node.open .icon { border: 3px solid var(--c); color: var(--c); }
+  .node.open .icon::after { content: "+"; font-weight: 800; color: var(--c); }
+  .node:is(.locked, .poor, .soon) .icon { color: rgb(244 239 228 / .65); }
+  .node.locked .icon::after { content: "🔒︎"; font-size: 12px; }
+  .node.soon .icon { border-style: dashed; }
+  .node.soon .icon::after { content: "bald"; right: 50%; top: auto; bottom: -10px; transform: translateX(50%); font-size: 12px; line-height: 16px; }
+  .node.soon > span:last-child { margin-top: 5px; }
+  #skilltree .node:focus-visible { outline: none; }
+  .node:focus-visible .icon { outline: 3px solid var(--bone); outline-offset: 4px; }
+  #skilltree .node:hover .icon { border-color: var(--bone); }
+  #skilltree .node[aria-pressed=true] .icon { box-shadow: 0 0 0 3px #171c39, 0 0 0 5px var(--bone); }
+  .skill { align-self: start; display: grid; gap: 12px; padding: 20px 22px 22px; background: #171c39; border-top: 5px solid var(--c); }
+  .skill .icon svg { width: 54px; stroke: var(--c); }
+  .skill h3 { font-size: 27px; line-height: 1.05; font-weight: 800; letter-spacing: -.01em; }
+  .skill p { font-size: 16px; }
+  .skill .facts { font-size: 14px; color: rgb(244 239 228 / .8); }
+  #skilltree .go { padding: 16px 14px; font-size: 16px; line-height: 1.2; background: var(--c); color: #12162c; }
+  #skilltree .go:hover:enabled { background: color-mix(in srgb, var(--c) 70%, white); }
+  #skilltree .go:disabled { background: rgb(255 255 255 / .1); color: var(--bone); cursor: default; }
+  .keys { display: grid; gap: 6px; margin-top: 8px; }
+  #skilltree .keys button { padding: 11px 12px; background: rgb(255 255 255 / .1); color: var(--bone); font-size: 15px; text-align: left; }
+  #skilltree .keys button:hover { background: rgb(255 255 255 / .2); }
+  #skilltree .keys [aria-pressed=true] { background: var(--c); color: #12162c; }
+  #skilltree footer { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; font-size: 16px; font-variant-numeric: tabular-nums; }
+  #skilltree footer b { font-size: 20px; }
+  .xp { flex: 1; min-width: 120px; height: 8px; background: rgb(255 255 255 / .16); }
+  .xp i { display: block; height: 100%; background: var(--glow); transform-origin: left; }
+  @media (max-width: 900px) { #skilltree { grid-template: auto auto auto auto / minmax(0, 1fr); align-content: start; overflow: auto; padding: 16px; } .branch { grid-template-rows: auto 540px; padding-inline: 2px; } .tree { gap: 8px; } #skilltree .node { font-size: 12px; } }
+
   /* Einsatzzentrale */
   #board { position: fixed; inset: 0; display: grid; grid-template: auto minmax(0, 1fr) / minmax(250px, 340px) minmax(0, 760px); justify-content: center; gap: 18px 26px; padding: 34px 28px 28px; background: rgb(11 14 30 / .86); backdrop-filter: blur(10px); }
   #board header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 22px; }
@@ -117,12 +174,14 @@
   /* Anzuganzeige: angeschrägte Flächen am Rand, Lichtfarbe des Anzugs in --glow */
   #rush, #suitHud { position: absolute; width: 100%; height: 100%; }
   #course { min-width: 172px; padding: 10px 18px 12px; border-radius: 0; background: rgb(20 24 48 / .62); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%); }
-  #xpBar { grid-column: 1 / -1; height: 4px; margin-top: 4px; background: rgb(255 255 255 / .16); }
+  #levelLine { text-align: right; }
+  #levelLine b { color: var(--bone); font-size: 15px; }
+  #xpBar { position: absolute; left: 0; top: 0; width: 100%; height: 5px; background: rgb(255 255 255 / .16); }
   #xpBar i { display: block; height: 100%; background: var(--glow); transform-origin: left; }
-  #course strong { grid-column: 1 / -1; font-size: 15px; }
+  #course strong { font-size: 15px; }
   #course span { color: var(--glow); font-size: 14px; }
-  #hotkeys { position: absolute; top: 158px; left: 20px; display: grid; gap: 4px; justify-items: start; list-style: none; padding: 0; font-size: 13.5px; }
-  #hotkeys li { min-width: 158px; padding: 4px 22px 4px 4px; background: rgb(20 24 48 / .62); clip-path: polygon(0 0, calc(100% - 13px) 0, 100% 50%, calc(100% - 13px) 100%, 0 100%); }
+  #hotkeys { position: absolute; top: 158px; left: 20px; display: grid; gap: 3px; justify-items: start; list-style: none; padding: 0; font-size: 13.5px; }
+  #hotkeys li { min-width: 158px; padding: 2.5px 22px 2.5px 4px; background: rgb(20 24 48 / .62); clip-path: polygon(0 0, calc(100% - 13px) 0, 100% 50%, calc(100% - 13px) 100%, 0 100%); }
   #hotkeys kbd { min-width: 30px; margin-right: 9px; padding: 1px 7px; border-radius: 0; text-align: center; font-size: 13px; }
   #hotkeys .on { background: var(--glow); color: #161a34; }
   #hotkeys .on kbd { background: #161a34; color: var(--glow); }
@@ -308,12 +367,11 @@
     <div id="marker"><span id="distance"></span></div>
     <div id="toast" role="status"></div>
     <div id="course" class="panel">
-      <strong>F.I.E.L.D.</strong>
+      <strong>F.I.E.L.D.</strong><span id="levelLine">Level <b id="level"></b></span>
+      <div id="xpBar"><i></i></div>
       <span>Ringe</span><b id="rings"></b>
       <span>Zeit</span><b id="time"></b>
       <span>Bestzeit</span><b id="best"></b>
-      <span>Level</span><b id="level"></b>
-      <div id="xpBar"><i></i></div>
     </div>
     <ul id="hotkeys">
       <li id="keyBoost"><kbd>Umschalt</kbd>Schub</li>
@@ -322,6 +380,7 @@
       <li id="keyDown"><kbd>C</kbd>Sinken, landen</li>
       <li id="keyMask"><kbd>H</kbd>Maske</li>
       <li><kbd>V</kbd>Helmsicht</li>
+      <li><kbd>T</kbd><span id="treeHint">Skilltree</span></li>
       <li id="keyNano"><kbd>N</kbd>Anzug ablegen</li>
     </ul>
     <div id="questMarker" hidden></div>
@@ -352,6 +411,7 @@
     <ul><li class="you">Du</li><li class="ring">Nächster Ring</li><li class="home">Turm mit Anzughalle</li><li class="place">Wahrzeichen</li><li class="drone">Drohne</li><li class="mate">Mitspieler</li><li class="quest">Dein Einsatz</li></ul>
   </section>
 
+  <section id="skilltree" role="dialog" aria-label="Skilltree" hidden></section>
   <section id="board" role="dialog" aria-label="Einsatzzentrale" hidden></section>
   <aside id="station" aria-label="Werkstatt" hidden></aside>
   <section id="terminal" role="dialog" aria-label="Anzug-Terminal" hidden></section>
@@ -372,7 +432,8 @@
       <dt>V</dt><dd>Helmsicht</dd>
       <dt>H</dt><dd>Maske auf und zu</dd>
       <dt>N</dt><dd>Aussteigen, Anzug rufen, einsteigen</dd>
-      <dt>1 / 2</dt><dd>Fähigkeiten</dd>
+      <dt>1 / 2 / 3</dt><dd>Fähigkeiten</dd>
+      <dt>T</dt><dd>Skilltree</dd>
       <dt>E</dt><dd>Terminal, Nano-Reaktor, Werkstatt, Aufzug</dd>
       <dt>J</dt><dd>Einsatzzentrale</dd>
       <dt>K</dt><dd>Große Karte</dd>
