@@ -1,25 +1,11 @@
 // station.js – Menü der Werkstatt in der Garage
 import { OPTIONS as BASIC, NANO_OPTIONS, randomNano } from './mods.js';
-import { ABILITIES } from './abilities.js';
+import { ABILITIES } from './skills.js';
+import { icon } from './icons.js';
 import { ColorWheel, toHex } from './colorwheel.js';
 
 const OPTIONS = { ...BASIC, ...NANO_OPTIONS };
 const COLORS = ['armor', 'trim', 'visor', 'glow'];
-
-// Einfache Liniensymbole, 24er-Raster
-const ICONS = {
-  dash: 'M3 7l6 5-6 5M10 7l6 5-6 5M17 7l5 5-5 5',
-  swarm: 'M12 21V12M12 12L4 4M12 12l8-8M12 12V3M4 9V4h5M15 4h5v5',
-  nova: 'M12 9a3 3 0 100 6 3 3 0 000-6M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',
-  slow: 'M6 3h12M6 21h12M7 3c0 5 10 13 10 18M17 3c0 5-10 13-10 18',
-  core: 'M13 2L5 13h6l-1 9 9-12h-6z',
-  magnet: 'M5 3v9a7 7 0 0014 0V3h-5v9a2 2 0 01-4 0V3zM5 7h5M14 7h5',
-};
-const icon = id => {
-  const box = element('span', { className: 'icon' });
-  box.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[id]}"/></svg>`;
-  return box;
-};
 
 const element = (tag, props = {}, ...children) => {
   const node = Object.assign(document.createElement(tag), props);
@@ -28,9 +14,9 @@ const element = (tag, props = {}, ...children) => {
 };
 
 export class Station {
-  // onChange(mods, done) nach jeder Wahl (done = false während des Ziehens) liefert die neuen Werte, onReset() liefert Werkseinstellungen, onClose() beim Verlassen
-  constructor(root, { onChange, onReset, onClose }) {
-    Object.assign(this, { root, onChange, onReset, onClose, open: false, tab: 'Farben', target: 'armor', slot: 0 });
+  // onChange(mods, done) nach jeder Wahl (done = false während des Ziehens) liefert die neuen Werte, onReset() liefert Werkseinstellungen, onClose() beim Verlassen, unlocked() die freigeschalteten Fähigkeiten
+  constructor(root, { onChange, onReset, onClose, unlocked }) {
+    Object.assign(this, { root, onChange, onReset, onClose, unlocked, open: false, tab: 'Farben', target: 'armor', slot: 0 });
   }
 
   // stats: [{ label, value (0..1), text }]
@@ -59,11 +45,11 @@ export class Station {
     this.changed(`${key}-${value}`);
   }
 
-  // Legt die Fähigkeit auf die gewählte Taste; liegt sie schon auf der anderen, tauschen beide
+  // Legt die Fähigkeit auf die gewählte Taste; liegt sie schon auf einer anderen, tauschen beide
   chooseAbility(id) {
     const abilities = [...this.mods.abilities];
-    const other = 1 - this.slot;
-    if (abilities[other] === id) abilities[other] = abilities[this.slot];
+    const other = abilities.indexOf(id);
+    if (other >= 0) abilities[other] = abilities[this.slot];
     abilities[this.slot] = id;
     this.mods.abilities = abilities;
     this.changed(`ability-${id}`);
@@ -155,19 +141,20 @@ export class Station {
   }
 
   abilityCards() {
-    const hint = element('p', { textContent: 'Wähle zuerst die Taste, dann die Fähigkeit dafür.' });
+    const hint = element('p', { textContent: 'Wähle zuerst die Taste, dann die Fähigkeit dafür. Mehr schaltest du im Skilltree frei (T).' });
     const slots = element('div', { className: 'parts slots', role: 'group' }, ...this.mods.abilities.map((id, k) => {
       const button = element('button', { type: 'button', onclick: () => {
         this.slot = k;
         this.render();
         this.root.querySelector(`[data-id="slot-${k}"]`).focus();
-      } }, `Taste ${k + 1}: ${ABILITIES[id].name}`);
+      } }, `Taste ${k + 1}: ${ABILITIES[id]?.name ?? 'leer'}`);
       button.dataset.id = `slot-${k}`;
       button.setAttribute('aria-pressed', k === this.slot);
       return button;
     }));
     slots.setAttribute('aria-label', 'Taste');
-    return [...(this.nano ? [this.row('flight')] : []), hint, slots, ...Object.entries(ABILITIES).map(([id, { name, note, cost, cooldown }]) => {
+    return [...(this.nano ? [this.row('flight')] : []), hint, slots, ...this.unlocked().map(id => {
+      const { name, note, cost, cooldown } = ABILITIES[id];
       const slot = this.mods.abilities.indexOf(id);
       const card = element('button', { type: 'button', className: 'card', onclick: () => this.chooseAbility(id) },
         icon(id),

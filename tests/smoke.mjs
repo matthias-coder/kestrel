@@ -206,6 +206,105 @@ await check('Zurücksetzen beendet laufende Wirkungen', () => {
   return same([during, game.deck.active.magnet, game.world.ringReach, game.player.suit.abilities], [[true, 3.5], 0, 1, ['dash', 'swarm', null]]);
 });
 
+// ---------- Erfahrung, dritte Taste, Anzeige ----------
+
+await page.evaluate(() => {
+  window.press = (code, extra = {}) => { dispatchEvent(new KeyboardEvent('keydown', { code, cancelable: true, ...extra })); dispatchEvent(new KeyboardEvent('keyup', { code })); };
+  window.text = selector => document.querySelector(selector).textContent;
+  window.beginner = () => { fresh(); game.progress.xp = 0; game.applyProgress(); };
+  window.SAVE = 'kestrel-beta-skills-v1';
+});
+
+await check('Aufstieg wird gemeldet und gespeichert', async () => {
+  beginner();
+  game.gainXp(100);
+  await new Promise(done => setTimeout(done, 2300)); // die Meldung wartet einen laufenden Hinweis ab
+  game.step(0);
+  return same([game.progress.level, text('#toast'), JSON.parse(localStorage.getItem(SAVE)).xp, text('#level')], [2, 'Level 2: 1 Skillpunkt', 100, '2']);
+});
+
+await check('Einsätze geben Erfahrung, gescheiterte nicht', () => {
+  const { missions, progress } = game;
+  const run = won => {
+    beginner();
+    missions.refill();
+    missions.accept(missions.offers.find(offer => offer.level === 2));
+    missions.finish(won, 'Fertig');
+    return progress.xp;
+  };
+  return same([run(true), run(false)], [300, 0]);
+});
+
+await check('Ringe, Runde und Späher geben Erfahrung', () => {
+  const { world, player, progress } = game;
+  beginner();
+  world.resetCourse();
+  const seen = [];
+  const fly = () => { player.position.copy(world.targetRing.position); player.velocity.set(0, 0, 0); const before = progress.xp; game.step(0); seen.push(progress.xp - before); };
+  while (world.nextRing < world.rings.length - 1) fly();
+  fly();
+  const rings = new Set(seen.slice(0, -1));
+  bind('swarm');
+  const drone = world.drones[0];
+  player.position.set(0, 400, 0);
+  const before = progress.xp;
+  Object.assign(game.deck.missiles[0], { target: drone, life: 3 });
+  game.deck.missiles[0].mesh.position.copy(drone.group.position);
+  game.step(0);
+  return same([[...rings], seen.at(-1), progress.xp - before], [[5], 50, 10]);
+});
+
+await check('Neustart lässt den Fortschritt in Ruhe', () => {
+  fresh('nova');
+  press('KeyR');
+  return same([game.progress.xp, game.progress.has('nova')], [13050, true]);
+});
+
+await check('Taste 3: leer mit Hinweis, belegt löst sie aus', () => {
+  fresh('core');
+  press('Digit3');
+  const hint = text('#toast');
+  bind('dash', 'swarm', 'core');
+  game.step(0);
+  const label = text('#ability2 span');
+  press('Digit3');
+  return same([hint, label, game.deck.active.core > 0], ['Taste 3 ist leer', 'Kernladung', true]);
+});
+
+await check('Werkstatt: nur Freigeschaltetes, drei Tasten, Tauschen', () => {
+  fresh('core');
+  const { station, player } = game;
+  station.tab = 'Fähigkeiten';
+  station.show('Test', player.mods[0], []);
+  const root = document.querySelector('#station');
+  const click = id => root.querySelector(`[data-id="${id}"]`).click();
+  const seen = [root.querySelectorAll('.card').length, root.querySelectorAll('.slots button').length];
+  click('slot-2'); click('ability-core');
+  const placed = [...player.suit.abilities];
+  click('ability-dash');
+  const swapped = [...player.suit.abilities];
+  station.close();
+  return same([seen, placed, swapped], [[3, 3], ['dash', 'swarm', 'core'], ['core', 'swarm', 'dash']]);
+});
+
+await check('Anzug-Terminal öffnet mit leerer Taste', () => {
+  game.player.mods[0].abilities = ['dash', 'swarm', null];
+  game.player.undress();
+  press('KeyR');
+  press('KeyE');
+  const { open } = game.terminal;
+  press('Escape');
+  return open;
+});
+
+await check('Helmsicht zeichnet ohne Fehler', () => {
+  fresh();
+  press('KeyV');
+  game.step(0.02);
+  press('KeyV');
+  return true;
+});
+
 // ---------- Ende ----------
 
 await browser.close();

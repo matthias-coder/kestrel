@@ -161,7 +161,7 @@ export class HelmetHud {
     const left = w * 0.5 - Math.min(230, w * 0.24);
     const right = w * 0.5 + Math.min(230, w * 0.24);
     ctx.textAlign = 'left';
-    ctx.fillText(`Anzug ${s.suit}`, left, y);
+    ctx.fillText(`Anzug ${s.suit}   Level ${s.level}`, left, y);
     ctx.textAlign = 'right';
     ctx.fillText(`Ring ${s.ring}   Zeit ${s.lap}   Drohnen ${s.kills}`, right, y);
     // Energie als Segmentleiste

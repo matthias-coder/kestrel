@@ -10,7 +10,7 @@ import { SpeedLines } from './rush.js';
 import { SUITS } from './suits.js';
 import { ABILITIES, AbilityDeck } from './abilities.js';
 import { defaultMods, saveMods } from './mods.js';
-import { Progress, SLOTS, cleanSlots } from './skills.js';
+import { Progress, SLOTS, XP, cleanSlots } from './skills.js';
 import { Station } from './station.js';
 import { Terminal } from './terminal.js';
 import { Dresser } from './rig.js';
@@ -87,9 +87,14 @@ function applyProgress() {
 }
 
 function gainXp(amount) {
-  progress.gain(amount);
+  const levels = progress.gain(amount);
   saveProgress();
+  if (!levels) return;
+  sound.play('cheer');
+  const { level, points } = progress;
+  levelNote = `Level ${level}: ${points} ${points === 1 ? 'Skillpunkt' : 'Skillpunkte'}`;
 }
+let levelNote = null; // wartet, bis der laufende Hinweis gelesen ist
 
 const { stands, cores, rig, bench, spawns } = world.hall;
 stands.sort((a, b) => !!a.paint - !!b.paint || a.suit - b.suit); // Werksanzüge zuerst, so steht es auch im Terminal
@@ -116,6 +121,7 @@ updateStands();
 const deck = new AbilityDeck(scene, { player, world, effects, sound, say: text => toast(text), progress });
 
 applyProgress();
+saveProgress(); // alte Einsätze sind damit einmalig angerechnet
 
 const lift = new Lift(world.tower, player, world, sound);
 const launch = new Launch(world.tower, world.tunnel, player, world, sound);
@@ -123,7 +129,7 @@ const map = new CityMap($('minimap'), $('map'), { world, player, onClose: () => 
 
 // ---------- Einsätze in der Stadt ----------
 
-const missions = new Missions(scene, { world, player, effects, sound, say: text => toast(text), shake: amount => { shake = Math.max(shake, amount); } });
+const missions = new Missions(scene, { world, player, effects, sound, say: text => toast(text), shake: amount => { shake = Math.max(shake, amount); }, onWin: offer => gainXp(XP.mission[offer.level]) });
 map.quest = () => missions.active;
 const board = new Board($('board'), missions, {
   drawSpot: (canvas, offer) => map.drawSpot(canvas, offer),
@@ -423,7 +429,7 @@ function openTerminal() {
     const tuning = { ...TUNING, ...SUITS[stand.suit].tuning };
     return {
       title: suit.name, name: stand.name, note: suit.note, colors: suit, stats: bars(tuning),
-      abilities: suit.abilities.map(id => ABILITIES[id].name),
+      abilities: suit.abilities.map(id => ABILITIES[id]?.name ?? 'leer'),
       tags: [
         ['Puls', tuning.shotSize > 1.5 ? 'schwer, trifft breit' : tuning.shotSize < 1 ? 'klein, sehr schnell' : 'ausgewogen'],
         ['Magnetkern', `${(100 / tuning.recharge).toFixed(1)} s bis voll`],
@@ -474,6 +480,7 @@ const station = new Station($('station'), {
     return stats;
   },
   onReset: () => defaultMods(player.suitIndex),
+  unlocked: () => progress.abilities,
   onClose() {
     for (const stand of allStands) if (stand.suit === player.suitIndex && !stand.paint) buildFigure(stand);
     updateStands();
@@ -621,7 +628,7 @@ addEventListener('keydown', e => {
     if (action) { action.use(); return; }
     if (lift.ready) { keys.clear(); lift.start(); return; }
   }
-  const slot = ['Digit1', 'Digit2'].indexOf(e.code);
+  const slot = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
   if (slot >= 0 && !e.repeat && deck.use(slot, direction)) punch = Math.max(punch, 5);
   if (e.code === 'KeyR' && !e.repeat && !e.ctrlKey && !e.metaKey) restart();
   if (e.code === 'KeyM' && !e.repeat) { toast(sound.toggle() ? 'Ton aus' : 'Ton an'); drawVolume(); }
@@ -914,6 +921,7 @@ function drawHelmet(dt) {
     ring: `${world.nextRing}/${world.rings.length}`,
     lap: formatTime(world.lapTime),
     kills,
+    level: progress.level,
     lock: lockTarget(),
     warnings: readWarnings(dt),
     time: performance.now() / 1000,
@@ -938,7 +946,12 @@ function updateHud() {
   $('time').textContent = formatTime(world.lapTime);
   $('best').textContent = bestLap === null ? '–' : formatTime(bestLap);
 
-  if (performance.now() > toastUntil) $('toast').classList.remove('show');
+  $('level').textContent = progress.level;
+  $('xpBar').firstElementChild.style.transform = `scaleX(${progress.need ? progress.into / progress.need : 1})`;
+
+  if (performance.now() > toastUntil) {
+    if (levelNote) { toast(levelNote); levelNote = null; } else $('toast').classList.remove('show');
+  }
   const way = lift.ready;
   const pad = launch.ready;
   const near = nearCore();
@@ -1147,8 +1160,9 @@ function step(real) {
     }
     if (hits) sound.play('hit');
     kills += hits;
+    if (hits) gainXp(hits * XP.drone);
     const event = world.checkRing(player.position);
-    if (event) sound.play('ring');
+    if (event) { sound.play('ring'); gainXp(XP[event.type]); }
     if (event && progress.has('magnetfuel')) player.energy = Math.min(100, player.energy + RING_ENERGY);
     if (event?.type === 'ring') toast(`Ring ${world.nextRing} von ${world.rings.length}`);
     if (event?.type === 'lap') {

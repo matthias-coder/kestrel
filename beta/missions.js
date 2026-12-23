@@ -673,8 +673,8 @@ export const TYPES = {
 const RETURN = 40; // Sekunden, bis eine Art Einsatz wieder angeboten wird
 
 export class Missions {
-  constructor(scene, { world, player, effects, sound, say, shake }) {
-    Object.assign(this, { scene, world, player, effects, sound, say, shake });
+  constructor(scene, { world, player, effects, sound, say, shake, onWin }) {
+    Object.assign(this, { scene, world, player, effects, sound, say, shake, onWin });
     this.places = new Places(world);
     this.active = null;
     this.leaving = [];   // erledigte Einsätze winken noch kurz
@@ -791,6 +791,7 @@ export class Missions {
     this.held = null;
     this.foes.length = 0;
     this.active = null;
+    if (won) this.onWin(m.offer);
     this.waits[m.offer.type] = RETURN;
     this.leaving.push({ m, life: 8 });
   }

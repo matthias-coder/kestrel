@@ -117,6 +117,8 @@
   /* Anzuganzeige: angeschrägte Flächen am Rand, Lichtfarbe des Anzugs in --glow */
   #rush, #suitHud { position: absolute; width: 100%; height: 100%; }
   #course { min-width: 172px; padding: 10px 18px 12px; border-radius: 0; background: rgb(20 24 48 / .62); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%); }
+  #xpBar { grid-column: 1 / -1; height: 4px; margin-top: 4px; background: rgb(255 255 255 / .16); }
+  #xpBar i { display: block; height: 100%; background: var(--glow); transform-origin: left; }
   #course strong { grid-column: 1 / -1; font-size: 15px; }
   #course span { color: var(--glow); font-size: 14px; }
   #hotkeys { position: absolute; top: 158px; left: 20px; display: grid; gap: 4px; justify-items: start; list-style: none; padding: 0; font-size: 13.5px; }
@@ -218,7 +220,7 @@
   .options:has(.card) { gap: 7px; }
   .parts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
   #station .parts button { min-width: 0; font-size: 12.5px; display: grid; justify-items: center; gap: 7px; padding: 10px 4px; background: rgb(255 255 255 / .08); color: var(--bone); }
-  .parts.slots { grid-template-columns: 1fr 1fr; position: sticky; top: 0; z-index: 1; padding-bottom: 6px; background: #14183a; }
+  .parts.slots { grid-template-columns: repeat(3, 1fr); position: sticky; top: 0; z-index: 1; padding-bottom: 6px; background: #14183a; }
   #station .slots button { font-size: 14px; padding: 13px 8px; }
   #station .parts button:hover { background: var(--line); }
   #station .parts [aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--suit); }
@@ -310,6 +312,8 @@
       <span>Ringe</span><b id="rings"></b>
       <span>Zeit</span><b id="time"></b>
       <span>Bestzeit</span><b id="best"></b>
+      <span>Level</span><b id="level"></b>
+      <div id="xpBar"><i></i></div>
     </div>
     <ul id="hotkeys">
       <li id="keyBoost"><kbd>Umschalt</kbd>Schub</li>
