@@ -6,7 +6,6 @@
 // Öffentliche Kennung des Entwicklers. Er findet sie mit F2; sie ist nicht geheim
 export const OWNER = '';
 
-const DAYS = 30;            // so lange gilt eine Freigabe; bei jedem Treffen im Raum verlängert sie sich
 const MAX_KNOWN = 200;
 const GRANT_STORE = 'kestrel-beta-dev-freigabe';
 const LIST_STORE = 'kestrel-beta-dev-spieler';
@@ -18,7 +17,7 @@ const decode = text => Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll
 const isKey = text => typeof text === 'string' && /^[\w-]{87}$/.test(text);
 const read = store => { try { return JSON.parse(localStorage.getItem(store)); } catch { return null; } };
 const write = (store, value) => { try { localStorage.setItem(store, JSON.stringify(value)); } catch { /* gilt dann bis zum Neuladen */ } };
-const contents = grant => new TextEncoder().encode(`kestrel-dev:${grant.to}:${grant.until}:${grant.at}`);
+const contents = grant => new TextEncoder().encode(`kestrel-dev:${grant.to}:${grant.allowed}:${grant.at}`);
 
 // Der private Schlüssel lässt sich nicht auslesen, deshalb liegt er als Objekt in der Datenbank des Browsers
 function database(mode, action) {
@@ -64,7 +63,7 @@ export class Pass {
   get isOwner() { return this.key !== null && this.key === this.owner; }
 
   async genuine(grant) {
-    if (!isKey(this.owner) || grant?.to !== this.key || !Number.isFinite(grant.until) || !Number.isFinite(grant.at) || typeof grant.sig !== 'string') return false;
+    if (!isKey(this.owner) || grant?.to !== this.key || typeof grant.allowed !== 'boolean' || !Number.isFinite(grant.at) || typeof grant.sig !== 'string') return false;
     try {
       const key = await crypto.subtle.importKey('raw', decode(this.owner), CURVE, false, ['verify']);
       return await crypto.subtle.verify(SIGN, key, decode(grant.sig), contents(grant));
@@ -73,7 +72,7 @@ export class Pass {
 
   async check() {
     const grant = read(GRANT_STORE);
-    this.allowed = this.isOwner || (await this.genuine(grant) && grant.until > Date.now());
+    this.allowed = this.isOwner || (await this.genuine(grant) && grant.allowed);
     this.changed();
   }
 
@@ -95,7 +94,7 @@ export class Pass {
     } else if (data.k === 'grant' && await this.genuine(data)) {
       const old = read(GRANT_STORE);
       if (old?.to === this.key && old.at >= data.at) return; // eine alte Freigabe hebt keinen Entzug auf
-      write(GRANT_STORE, { to: data.to, until: data.until, at: data.at, sig: data.sig });
+      write(GRANT_STORE, { to: data.to, allowed: data.allowed, at: data.at, sig: data.sig });
       await this.check();
     }
   }
@@ -115,10 +114,10 @@ export class Pass {
     await this.grant(player);
   }
 
-  // until 0 = entzogen. Wer gerade nicht im Raum ist, bekommt es beim nächsten Treffen
+  // Gilt, bis sie entzogen wird. Wer gerade nicht im Raum ist, bekommt es beim nächsten Treffen
   async grant(player) {
     if (![...this.here.values()].includes(player.key)) return;
-    const grant = { to: player.key, until: player.allowed ? Date.now() + DAYS * 864e5 : 0, at: Date.now() };
+    const grant = { to: player.key, allowed: player.allowed, at: Date.now() };
     const sig = encode(await crypto.subtle.sign(SIGN, this.keys.privateKey, contents(grant)));
     this.send({ k: 'grant', ...grant, sig });
   }

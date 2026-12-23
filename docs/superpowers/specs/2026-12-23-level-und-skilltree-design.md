@@ -184,7 +184,7 @@ Taste **T** öffnet den Baum; allein pausiert das Spiel wie bei Karte und Einsat
 
 ## Entwicklerkonsole (F2)
 
-- `ausweis.js`: Jeder Browser hat ein Schlüsselpaar. Im Raum zeigt er den öffentlichen Teil vor; der Entwickler sammelt die Spieler (jede Kennung einmal, nur auf seinem Gerät gespeichert) und unterschreibt Freigaben für 30 Tage. Jedes Treffen im Raum verlängert sie, ein Entzug wirkt im Raum sofort.
+- `ausweis.js`: Jeder Browser hat ein Schlüsselpaar. Im Raum zeigt er den öffentlichen Teil vor; der Entwickler sammelt die Spieler (jede Kennung einmal, nur auf seinem Gerät gespeichert) und unterschreibt Freigaben. Sie gelten ohne Ablauf, bis sie entzogen werden; ein Entzug wirkt im Raum sofort, sonst beim nächsten Treffen.
 - `OWNER` in `ausweis.js` ist die öffentliche Kennung des Entwicklers. Solange sie leer ist, hat niemand Zugriff.
 - `befehle.js`: Befehle wirken nur im eigenen Spiel. Vor dem ersten Eingriff in Level und Skills wird der Stand gesichert (`zurück`).
 - Grenzen: Registriert wird nur, wer mit dem Entwickler in einem Raum ist. Das Spiel läuft im Browser, Quelltextbastler hält das nicht auf. Ein Spieler mit mehreren Geräten erscheint mehrfach (später).

@@ -269,7 +269,7 @@ await check('Konsole: Spieler registrieren, freischalten, entziehen', async () =
   const forged = await ben.evaluate(`(async () => {
     const { pass } = game;
     window.old = JSON.parse(localStorage.getItem('kestrel-beta-dev-freigabe'));
-    return pass.genuine({ ...old, until: old.until + 1 });
+    return pass.genuine({ ...old, at: old.at + 1 });
   })()`);
   await ada.evaluate(() => game.konsole.list.querySelector('button').click());
   const taken = await ben.evaluate(() => until(() => !game.pass.allowed));
