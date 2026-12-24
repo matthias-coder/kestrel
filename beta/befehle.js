@@ -4,6 +4,7 @@ import { SUITS } from './suits.js';
 import { carrierSpot } from './carrier.js';
 import { DISTRICTS, PLACES } from './city.js';
 import { TYPES } from './missions.js';
+import { FINISHERS } from './choreo.js';
 
 const BACKUP = 'kestrel-beta-dev-backup-v1';
 const SPOTS = 'kestrel-beta-dev-orte-v1';
@@ -40,6 +41,7 @@ export class DevTools {
       geist: { info: 'durch Wände fliegen an / aus', run: () => { this.free(); if (!this.ghost) this.dress(); this.player.ghost = this.ghost = !this.ghost; return `Durch Wände fliegen: ${this.ghost ? 'an, in der Halle bleiben die Wände fest' : 'aus'}`; } },
       schub: { hint: '0.5-5', info: 'Flugtempo vervielfachen, 1 ist normal', run: n => { this.thrust = number(n, 0.5, 5); return `Flugtempo mal ${this.thrust}`; } },
       ult: { hint: Object.keys(ULTS).join('|'), info: 'Ult sofort laden, mit Namen auch wählen', run: id => this.charge(id) },
+      finisher: { hint: FINISHERS.map(f => f.id).join('|'), info: 'Finisher-Leiste füllen, mit Namen kommt dieser als nächster', run: id => this.finish(id) },
       heilen: { info: 'Integrität und Energie füllen', run: () => { this.player.vigor.reset(); this.player.energy = 100; return 'Alles voll'; } },
       level: { hint: `1-${MAX_LEVEL}`, info: 'Level setzen', run: n => this.level(Math.floor(number(n, 1, MAX_LEVEL))) },
       xp: { hint: 'Menge', info: 'Erfahrung dazugeben', run: n => { const amount = Math.floor(number(n, 1, 20000)); this.backup(); this.gainXp(amount); return `Jetzt Level ${this.progress.level}`; } },
@@ -131,6 +133,13 @@ export class DevTools {
     this.ults.gain(100);
     if (!this.ults.ready) throw new Error(this.ults.active ? 'Erst wenn die laufende Ult vorbei ist' : 'Schalte zuerst eine Ult frei (alles)');
     return `${ULTS[this.ults.chosen].name} geladen, X zündet`;
+  }
+
+  finish(id) {
+    const wanted = id === undefined ? null : FINISHERS.find(f => f.id === id);
+    if (wanted === undefined) throw new Error(`Welcher? ${FINISHERS.map(f => f.id).join(', ')}`);
+    this.finisher.fill(wanted);
+    return wanted ? `${wanted.name} kommt als nächster, geht nur ${wanted.air ? 'in der Luft' : 'am Boden'}. B löst aus` : 'Leiste voll, B löst aus';
   }
 
   // Freunde, Wahrzeichen und Stadtteile

@@ -22,6 +22,10 @@ export const ULTS = {
 };
 export const ULT_CHARGE = { hit: 1, kill: 8, ring: 4, mission: 40 };
 
+// Finisher-Leiste: füllt sich nur durch Schaden, bei 100 löst B eine Cutscene aus
+export const FINISH_FULL = 100;
+export const finishGain = (damage, killed) => (damage > 0 ? damage * 2.5 + (killed ? 6 : 0) : 0);
+
 export const BRANCHES = { power: 'Stärke', agility: 'Beweglichkeit', support: 'Support' };
 export const XP = { ring: 5, lap: 50, mission: [0, 150, 300, 500] }; // Einsätze nach Schwierigkeit, Drohnen siehe combat.js
 export const MAX_LEVEL = 34;

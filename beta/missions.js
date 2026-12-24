@@ -221,6 +221,7 @@ export const TYPES = {
           body.group.add(crook.cuff);
           kit.sound.play('clamp');
         } });
+        Object.assign(crook, { actor: body.group, size: chief ? [0.5, 1.2] : [0.35, 0.9], person: true }); // für Finisher
         gang.push(Object.assign(crook, { body, chief, goal: chief ? plan.from.clone() : spot(6), rest: rand(0, 1), shot: rand(1.5, 3.5) }));
       };
       // Freier Platz um die Beute; Verstärkung startet weiter weg und rennt heran
@@ -348,6 +349,7 @@ export const TYPES = {
         driver.group.position.set(p.x, p.y, p.z + 1.9);
         m.root.add(driver.group);
       } });
+      Object.assign(foe, { actor: car.group, size: [1.9, 0.75] });
       foe.plow = true; // schiebt liegengebliebene Autos beiseite, siehe traffic.js
       return {
         update(dt, t) {
@@ -670,7 +672,7 @@ export const TYPES = {
           body.visible = false;
           kit.effects.nova(at, 9, 0xffab3d);
           kit.sound.play('hit');
-        } }), { body, turn: i * 2.1, reload: rand(1, 3) }));
+        } }), { body, actor: body, size: [2.4, 1.2], turn: i * 2.1, reload: rand(1, 3) }));
       };
       let angle = 0;
       let hurt = 0;
@@ -682,6 +684,7 @@ export const TYPES = {
         kit.sound.play('crash');
         kit.shake(1);
       } });
+      Object.assign(foe, { actor: drone.group, size: [4.2, 2.2] });
       foe.max = HP; // für den Lebensbalken am oberen Rand
       foe.floor = phases[0][0]; // kein Treffer überspringt den Schild
       return {
