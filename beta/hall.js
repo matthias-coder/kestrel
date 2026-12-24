@@ -25,7 +25,7 @@ const PAINTS = [
 ];
 // Belegung [Reihe, Fach]: unten die Werksanzüge, darüber die Lackierungen
 // Der Nano-Anzug (null) steht nicht im Regal, sein Kern schwebt im Reaktor, siehe lab.js
-const FACTORY = [[0, 0], [0, -1], [0, 1], null, [0, 2], [0, -2]];
+const FACTORY = [[0, 0], [0, -1], [0, 1], null, [0, 2], [0, -2], [0, 3]];
 const SPECIAL = [[3, 0], [3, -1], [3, 2], [2, -1], [2, 1], [1, 0], [1, -2]];
 
 function drawing(width, height, paint) {

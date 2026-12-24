@@ -2,6 +2,7 @@
 // Blick nach -z. Jedes Teil gehört zu einer Anzugzone und verschwindet, sobald diese Zone geschlossen ist
 import * as THREE from 'three';
 import { merge } from './dronemodels.js';
+import { handParts } from './anatomie.js';
 
 const { PI } = Math;
 const FRONT = PI; // Lathe-Winkel, der nach vorn zeigt
@@ -9,18 +10,30 @@ const FRONT = PI; // Lathe-Winkel, der nach vorn zeigt
 // Halbmesser und Höhen in Brust-, Hüft- und Gliedkoordinaten
 const BODIES = {
   mann: {
-    shoulder: 0.232, hip: 0.098, limb: 1, leg: 1, head: 1.16,
-    torso: [[0.15, -0.06], [0.156, 0.08], [0.178, 0.24], [0.2, 0.38], [0.198, 0.47], [0.165, 0.55], [0.095, 0.605], [0.062, 0.65]],
-    pelvis: [[0.04, -0.19], [0.13, -0.145], [0.18, -0.07], [0.17, 0.03], [0.154, 0.12]],
+    shoulder: 0.222, hip: 0.095, limb: 1.1, leg: 1.06, head: 1.07,
+    torso: [[0.15, -0.06], [0.148, 0.08], [0.17, 0.22], [0.202, 0.36], [0.212, 0.45], [0.186, 0.525], [0.118, 0.575], [0.074, 0.605], [0.056, 0.65]],
+    pelvis: [[0.04, -0.19], [0.135, -0.145], [0.174, -0.07], [0.165, 0.03], [0.152, 0.12]],
   },
   frau: {
-    shoulder: 0.192, hip: 0.096, limb: 0.8, leg: 0.95, head: 1.13,
-    torso: [[0.158, -0.06], [0.13, 0.08], [0.142, 0.2], [0.168, 0.34], [0.166, 0.45], [0.138, 0.54], [0.078, 0.6], [0.05, 0.65]],
-    pelvis: [[0.04, -0.19], [0.13, -0.145], [0.186, -0.07], [0.168, 0.03], [0.136, 0.12]],
+    shoulder: 0.184, hip: 0.093, limb: 0.88, leg: 1.02, head: 1.03,
+    torso: [[0.156, -0.06], [0.126, 0.09], [0.138, 0.2], [0.164, 0.33], [0.172, 0.44], [0.148, 0.52], [0.094, 0.57], [0.06, 0.6], [0.046, 0.65]],
+    pelvis: [[0.04, -0.19], [0.135, -0.145], [0.188, -0.075], [0.17, 0.03], [0.134, 0.12]],
   },
 };
+const bell = (v, middle, width) => Math.exp(-(((v - middle) / width) ** 2));
+// Muskeln und Rundungen: Verschiebung nach vorn (negativ) oder hinten je nach Höhe, für Haut und jede Stoffschicht gleich
+const FLESH = {
+  chest: (x, y, front, woman) => (woman
+    ? (front ? -0.04 * bell(y, 0.365, 0.07) * bell(Math.abs(x), 0.075, 0.062) : 0.012 * bell(y, 0.46, 0.1))
+    : (front ? -0.02 * bell(y, 0.42, 0.075) * bell(Math.abs(x), 0.085, 0.075) + 0.006 * bell(y, 0.12, 0.1) : 0.018 * bell(y, 0.45, 0.11) * bell(Math.abs(x), 0.09, 0.08))),
+  seat: (x, y, front, woman) => (front ? 0 : (woman ? 0.034 : 0.026) * bell(y, -0.075, 0.062) * bell(Math.abs(x), 0.08, 0.075)),
+  upperArm: (x, y, front) => (front ? -0.009 * bell(y, -0.19, 0.08) : 0.007 * bell(y, -0.15, 0.09)),
+  lowerArm: (x, y, front) => (front ? -0.005 : 0.004) * bell(y, -0.09, 0.07),
+  thigh: (x, y, front) => (front ? -0.013 * bell(y, -0.2, 0.13) : 0.008 * bell(y, -0.16, 0.12)),
+  calf: (x, y, front) => (front ? 0.008 * bell(y, -0.17, 0.1) : 0.021 * bell(y, -0.15, 0.085)),
+};
 const DEPTH = 0.66;
-const DROP = 0.05; // ohne Helm sitzt der Kopf tiefer zwischen den Schultern
+const DROP = 0.035; // ohne Helm sitzt der Kopf tiefer zwischen den Schultern
 
 // Feine Stoffstruktur für das Relief
 let weave = null;
@@ -92,7 +105,7 @@ export function dressCharacter(player, look, ZONE) {
   const hoop = (r, t, arc = PI * 2) => new THREE.TorusGeometry(r, t, 10, 36, arc);
   const pill = (r, l) => new THREE.CapsuleGeometry(r, l, 5, 10);
   // Hülle um ein Profil [Halbmesser, Höhe]: grow = Stoffdicke, low bis high = Ausschnitt, half = halber Winkel um vorn
-  const wrap = (profile, { grow = 0, low = -9, high = 9, half = PI, middle = FRONT, depth = 1, edge = null } = {}) => {
+  const wrap = (profile, { grow = 0, low = -9, high = 9, half = PI, middle = FRONT, depth = 1, edge = null, flesh = null } = {}) => {
     const curve = new THREE.SplineCurve(profile.map(([r, y]) => new THREE.Vector2(r, y))).getPoints(48);
     const from = Math.max(low, curve[0].y);
     const to = Math.min(high, curve.at(-1).y);
@@ -100,9 +113,17 @@ export function dressCharacter(player, look, ZONE) {
       const y = from + (to - from) * i / 24;
       const k = Math.max(1, curve.findIndex(p => p.y >= y - 1e-6));
       const [a, b] = [curve[k - 1], curve[k]];
-      return new THREE.Vector2(a.x + (b.x - a.x) * Math.min(1, Math.max(0, (y - a.y) / (b.y - a.y || 1))) + grow, y);
+      const radius = a.x + (b.x - a.x) * Math.min(1, Math.max(0, (y - a.y) / (b.y - a.y || 1)));
+      return new THREE.Vector2(radius + grow * Math.min(1, radius / 0.03), y); // Kuppen bleiben geschlossen
     });
-    if (!edge) return new THREE.LatheGeometry(points, half >= PI ? 32 : Math.max(4, Math.round(half * 14)), middle - half, half * 2).scale(1, 1, depth);
+    const shape = g => {
+      if (!flesh) return g;
+      const { position: p } = g.attributes;
+      for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) + FLESH[flesh](p.getX(i), p.getY(i), p.getZ(i) < 0, woman) * Math.min(1, Math.abs(p.getZ(i)) / 0.025));
+      g.computeVertexNormals();
+      return g;
+    };
+    if (!edge) return shape(new THREE.LatheGeometry(points, half >= PI ? 32 : Math.max(4, Math.round(half * 14)), middle - half, half * 2).scale(1, 1, depth));
     // edge(t) liefert die beiden Randwinkel um vorn, t läuft von unten nach oben
     const g = new THREE.LatheGeometry(points, 12, 0, 1);
     const { position: p } = g.attributes;
@@ -113,7 +134,7 @@ export function dressCharacter(player, look, ZONE) {
       p.setXYZ(i, r * Math.sin(angle), y, r * Math.cos(angle));
     }
     g.computeVertexNormals();
-    return g.scale(1, 1, depth);
+    return shape(g.scale(1, 1, depth));
   };
   const flat = (points, thick, bevel = 0.004) => new THREE.ExtrudeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y))), { depth: thick, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2 }).translate(0, 0, -thick / 2);
   const rounded = (w, h, d, r) => {
@@ -135,18 +156,10 @@ export function dressCharacter(player, look, ZONE) {
   const kind = look.oberteil;
   const jacket = ['bomber', 'leder', 'sakko'].includes(kind);
   const grow = { shirt: 0.01, top: 0.006, hoodie: 0.026, bomber: 0.03, leder: 0.024, sakko: 0.022 }[kind];
-  const on = (material, options) => {
-    const g = wrap(torso, { depth: DEPTH, ...options });
-    if (woman) { // Büste als weiche Wölbung, für jede Schicht gleich
-      const { position: p } = g.attributes;
-      for (let i = 0; i < p.count; i++) if (p.getZ(i) < 0) p.setZ(i, p.getZ(i) - 0.042 * Math.exp(-(((p.getY(i) - 0.365) / 0.085) ** 2)) * Math.exp(-((p.getX(i) / 0.125) ** 4)));
-      g.computeVertexNormals();
-    }
-    add(waist, chest, material, g);
-  };
+  const on = (material, options) => add(waist, chest, material, wrap(torso, { depth: DEPTH, flesh: 'chest', ...options }));
   on(skin, { low: kind === 'top' ? 0.36 : 0.5 });
-  add(head, chest, skin, tube(0.052 * body.head, 0.06 * (woman ? 0.86 : 1), 0.17), 0, 0.02, 0.004);
-  for (const s of [-1, 1]) add(waist, chest, kind === 'top' ? skin : upper, egg(1, 0.135 * (woman ? 0.85 : 1), 0.046 + grow * 0.5, 0.068 + grow * 0.7), s * body.shoulder * 0.55, 0.528 - (woman ? 0.008 : 0), 0, 0, 0, -s * 0.24);
+  add(head, chest, skin, tube((woman ? 0.047 : 0.056), (woman ? 0.054 : 0.068), 0.17), 0, 0.02, 0.008);
+  for (const s of [-1, 1]) add(waist, chest, kind === 'top' ? skin : upper, egg(1, 0.15 * (woman ? 0.84 : 1), 0.05 * (woman ? 0.9 : 1) + grow * 0.5, 0.074 * (woman ? 0.88 : 1) + grow * 0.7), s * body.shoulder * 0.52, 0.524 - (woman ? 0.004 : 0), 0.004, 0, 0, -s * 0.24);
   const collar = { shirt: 0.6, top: 0.5, hoodie: 0.6, bomber: 0.61, leder: 0.61, sakko: 0.61 }[kind];
   on(upper, { grow, high: collar, low: kind === 'sakko' ? -0.06 : -0.045 });
   const front = grow * DEPTH + 0.004;
@@ -154,7 +167,7 @@ export function dressCharacter(player, look, ZONE) {
     add(waist, chest, upperDark, hoop(0.078 * (woman ? 0.85 : 1), 0.008).scale(1, 0.75, 1), 0, 0.602, -0.004, PI / 2 - 0.2);
     on(under, { grow: grow + 0.002, low: 0.33, high: 0.4 }); // Brustringel
   }
-  if (kind === 'top') for (const s of [-1, 1]) add(waist, chest, upper, hoop(0.075, 0.017, PI).scale(0.8, 1, 1), s * body.shoulder * 0.45, 0.49, 0, 0, PI / 2);
+  if (kind === 'top') for (const s of [-1, 1]) add(waist, chest, upper, hoop(0.092, 0.014, PI).scale(1, 1.1, 1), s * body.shoulder * 0.5, 0.485, 0, 0, PI / 2);
   if (kind === 'hoodie') {
     add(waist, chest, upper, hoop(0.088, 0.034).scale(1.05, 0.95, 1), 0, 0.6, 0.012, PI / 2 + 0.25);
     add(waist, chest, upper, egg(1, 0.115, 0.1, 0.062), 0, 0.53, 0.125, -0.35);
@@ -191,37 +204,29 @@ export function dressCharacter(player, look, ZONE) {
   const sleeve = { shirt: 0.17, top: 0 }[kind] ?? 0.34;
   const gloves = look.hand === 'handschuhe';
   const g = body.limb;
-  const upperArm = [[0.043 * g, -0.345], [0.052 * g, -0.22], [0.06 * g, -0.1], [0.058 * g, 0.01]];
-  const lowerArm = [[0.031 * g, -0.31], [0.036 * g, -0.24], [0.047 * g, -0.1], [0.044 * g, 0.01]];
+  const upperArm = [[0.044 * g, -0.365], [0.047 * g, -0.27], [0.053 * g, -0.17], [0.063 * g, -0.07], [0.062 * g, -0.02], [0.054 * g, 0.012], [0.036 * g, 0.033], [0, 0.043]];
+  const lowerArm = [[0.027 * g, -0.31], [0.031 * g, -0.25], [0.043 * g, -0.14], [0.049 * g, -0.07], [0.036 * g, 0.012]];
   arms.forEach(({ shoulder, elbow }, i) => {
     const s = i ? 1 : -1;
     const loose = sleeve ? Math.max(0.012, grow * 0.8) : 0;
-    add(shoulder, arm, sleeve ? upper : skin, egg(0.0605 * g + loose, 1, 0.78, 1.02));
-    if (sleeve < 0.34) add(shoulder, arm, skin, wrap(upperArm));
-    if (sleeve) add(shoulder, arm, upper, wrap(upperArm, { grow: loose, low: -sleeve }));
+    if (sleeve < 0.34) add(shoulder, arm, skin, wrap(upperArm, { flesh: 'upperArm', high: sleeve ? 0.03 - sleeve : 9 }));
+    if (sleeve) add(shoulder, arm, upper, wrap(upperArm, { flesh: 'upperArm', grow: loose, low: -sleeve }));
     if (kind === 'shirt') add(shoulder, arm, upperDark, hoop(0.055 * g + loose, 0.005), 0, -sleeve, 0, PI / 2);
-    if (kind === 'bomber') add(shoulder, arm, extra, wrap(upperArm, { grow: loose + 0.004, low: -0.17, high: -0.15 }));
+    if (kind === 'bomber') add(shoulder, arm, extra, wrap(upperArm, { flesh: 'upperArm', grow: loose + 0.004, low: -0.17, high: -0.15 }));
     const long = sleeve >= 0.34;
     add(elbow, forearm, long ? upper : skin, egg(0.044 * g + (long ? loose : 0)));
-    add(elbow, forearm, skin, wrap(lowerArm));
+    add(elbow, forearm, skin, wrap(lowerArm, { flesh: 'lowerArm' }));
     if (long) {
-      add(elbow, forearm, upper, wrap(lowerArm, { grow: loose, low: -0.265 }));
-      if (kind === 'sakko') add(elbow, forearm, white, wrap(lowerArm, { grow: loose * 0.5, low: -0.285, high: -0.26 }));
-      else add(elbow, forearm, kind === 'bomber' ? under : upperDark, wrap(lowerArm, { grow: loose * 0.55, low: -0.292, high: -0.255 }));
+      add(elbow, forearm, upper, wrap(lowerArm, { flesh: 'lowerArm', grow: loose, low: -0.265 }));
+      if (kind === 'sakko') add(elbow, forearm, white, wrap(lowerArm, { flesh: 'lowerArm', grow: loose * 0.5, low: -0.285, high: -0.26 }));
+      else add(elbow, forearm, kind === 'bomber' ? under : upperDark, wrap(lowerArm, { flesh: 'lowerArm', grow: loose * 0.55, low: -0.292, high: -0.255 }));
     }
     const hand = gloves ? extra : skin;
     const h = woman ? 0.88 : 1;
-    if (gloves) add(elbow, forearm, extraDark, hoop(0.036 * g, 0.012), 0, -0.3, 0, PI / 2);
-    add(elbow, forearm, hand, egg(1, 0.019 * h, 0.05 * h, 0.038 * h), 0, -0.342, -0.004);
-    for (let k = 0; k < 4; k++) { // leicht gekrümmte Finger
-      const z = (0.027 - k * 0.0185) * h;
-      const l = [0.024, 0.032, 0.035, 0.03][k];
-      add(elbow, forearm, hand, pill(0.0088 * h, l), -s * 0.003, -0.392, z, 0, 0, -s * 0.18);
-      add(elbow, forearm, hand, pill(0.008 * h, l * 0.75), -s * 0.013, -0.392 - l - 0.006, z, 0, 0, -s * 0.5);
-    }
-    add(elbow, forearm, hand, pill(0.0095 * h, 0.04), -s * 0.008, -0.348, -0.043 * h, -0.55, 0, -s * 0.15);
+    if (gloves) add(elbow, forearm, extraDark, hoop(0.031 * g, 0.011), 0, -0.3, 0, PI / 2);
+    for (const piece of handParts(s, h).skin) add(elbow, forearm, hand, piece, 0, 0.014);
     if (look.hand === 'uhr' && i === 0) {
-      const r = (long ? 0.036 * g + loose * 0.6 : 0.035 * g) + 0.003;
+      const r = (long ? 0.031 * g + loose * 0.6 : 0.03 * g) + 0.003;
       add(elbow, forearm, black, hoop(r, 0.008).scale(1, 1, 1.6), 0, -0.262, 0, PI / 2);
       add(elbow, forearm, steel, tube(0.021, 0.021, 0.011, 24), s * (r + 0.008), -0.262, 0, 0, 0, PI / 2);
       add(elbow, forearm, extra, tube(0.0165, 0.0165, 0.003, 24), s * (r + 0.0145), -0.262, 0, 0, 0, PI / 2);
@@ -231,33 +236,33 @@ export function dressCharacter(player, look, ZONE) {
   // ---------- Hose und Schuhe ----------
   const t = body.leg;
   const baggy = { jeans: 0.008, cargo: 0.022, jogger: 0.018, stoff: 0.012, shorts: 0.024 }[look.hose];
-  const upperLeg = [[0.062 * t, -0.47], [0.074 * t, -0.3], [0.09 * t, -0.12], [0.086 * t, 0.03]];
-  const lowerLeg = [[0.04 * t, -0.48], [0.046 * t, -0.36], [0.064 * t, -0.16], [0.06 * t, 0.01]];
-  add(hips, hip, trousers, wrap(pelvis, { grow: baggy * 0.6, depth: 0.7 }));
-  add(hips, hip, look.hose === 'jogger' ? extraDark : black, wrap(pelvis, { grow: baggy * 0.6 + 0.004, low: 0.07, high: 0.1, depth: 0.7 }));
+  const upperLeg = [[0.06 * t, -0.47], [0.066 * t, -0.35], [0.084 * t, -0.2], [0.093 * t, -0.08], [0.085 * t, 0.03]];
+  const lowerLeg = [[0.036 * t, -0.48], [0.041 * t, -0.38], [0.058 * t, -0.2], [0.059 * t, -0.11], [0.048 * t, 0.012]];
+  add(hips, hip, trousers, wrap(pelvis, { flesh: 'seat', grow: baggy * 0.6, depth: 0.7 }));
+  add(hips, hip, look.hose === 'jogger' ? extraDark : black, wrap(pelvis, { flesh: 'seat', grow: baggy * 0.6 + 0.004, low: 0.07, high: 0.1, depth: 0.7 }));
   if (look.hose !== 'jogger') add(hips, hip, steel, box(0.042, 0.032, 0.01), 0, 0.085, -(woman ? 0.146 : 0.16) * 0.7 - 0.014);
   legs.forEach(({ hip: joint, knee, ankle }, i) => {
     const s = i ? 1 : -1;
     const short = look.hose === 'shorts';
-    add(joint, thigh, trousers, egg(0.086 * t + baggy));
-    if (short) add(joint, thigh, skin, wrap(upperLeg));
-    add(joint, thigh, trousers, wrap(upperLeg, { grow: baggy, low: short ? -0.36 : -9 }));
-    if (look.hose === 'jogger') add(joint, thigh, extra, wrap(upperLeg, { grow: baggy + 0.003, half: 0.13, middle: s * PI / 2 }));
+    add(joint, thigh, trousers, egg(0.088 * t + baggy));
+    if (short) add(joint, thigh, skin, wrap(upperLeg, { flesh: 'thigh' }));
+    add(joint, thigh, trousers, wrap(upperLeg, { flesh: 'thigh', grow: baggy, low: short ? -0.36 : -9 }));
+    if (look.hose === 'jogger') add(joint, thigh, extra, wrap(upperLeg, { flesh: 'thigh', grow: baggy + 0.003, half: 0.13, middle: s * PI / 2 }));
     if (look.hose === 'cargo') {
       add(joint, thigh, trousersDark, rounded(0.11, 0.13, 0.03, 0.015), s * (0.078 * t + baggy + 0.008), -0.29, 0, 0, s * PI / 2);
       add(joint, thigh, trousersDark, rounded(0.115, 0.035, 0.036, 0.01), s * (0.078 * t + baggy + 0.01), -0.236, 0, 0, s * PI / 2);
     }
-    if (look.hose === 'jeans') add(joint, thigh, trousersDark, wrap(upperLeg, { grow: baggy + 0.002, half: 0.035, middle: s * PI / 2 }));
-    add(knee, shin, short ? skin : trousers, egg(0.061 * t + (short ? 0 : baggy)));
+    if (look.hose === 'jeans') add(joint, thigh, trousersDark, wrap(upperLeg, { flesh: 'thigh', grow: baggy + 0.002, half: 0.035, middle: s * PI / 2 }));
+    add(knee, shin, short ? skin : trousers, egg(0.056 * t + (short ? 0 : baggy)));
     if (short) {
-      add(knee, shin, skin, wrap(lowerLeg));
-      add(knee, shin, white, wrap(lowerLeg, { grow: 0.005, high: -0.37 })); // Socken
+      add(knee, shin, skin, wrap(lowerLeg, { flesh: 'calf' }));
+      add(knee, shin, white, wrap(lowerLeg, { flesh: 'calf', grow: 0.005, high: -0.37 })); // Socken
     } else {
       const cuff = look.hose === 'jogger';
-      add(knee, shin, trousers, wrap(lowerLeg, { grow: cuff ? baggy : baggy + 0.008, low: -0.45 }));
-      if (look.hose === 'jeans') add(knee, shin, trousersDark, wrap(lowerLeg, { grow: baggy + 0.012, low: -0.455, high: -0.42 })); // umgeschlagen
-      if (cuff) add(knee, shin, trousersDark, wrap(lowerLeg, { grow: 0.008, low: -0.465, high: -0.43 }));
-      add(knee, shin, black, wrap(lowerLeg, { grow: 0.003, high: -0.42 }));
+      add(knee, shin, trousers, wrap(lowerLeg, { flesh: 'calf', grow: cuff ? baggy : baggy + 0.008, low: -0.45 }));
+      if (look.hose === 'jeans') add(knee, shin, trousersDark, wrap(lowerLeg, { flesh: 'calf', grow: baggy + 0.012, low: -0.455, high: -0.42 })); // umgeschlagen
+      if (cuff) add(knee, shin, trousersDark, wrap(lowerLeg, { flesh: 'calf', grow: 0.008, low: -0.465, high: -0.43 }));
+      add(knee, shin, black, wrap(lowerLeg, { flesh: 'calf', grow: 0.003, high: -0.42 }));
     }
     // Fuß: Sohle, Schaft, Kappe. Der Boden liegt 0.1 unter dem Knöchel
     const w = woman ? 0.9 : 1;

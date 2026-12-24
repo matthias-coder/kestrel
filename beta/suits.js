@@ -66,4 +66,17 @@ export const SUITS = [
       flySpeed: 38, boostSpeed: 84, climbSpeed: 24, accel: 3.3, boostDrain: 26, sonicSpeed: 67, shotCost: 3, shotCooldown: 0.13, shotSize: 0.85, rollTime: 0.6, rollKick: 19,
     },
   },
+  {
+    id: 'zunder',
+    name: 'Zunder',
+    note: 'schwarzer Stahl, Flammenlack, brachialer Schub mit kurzem Atem',
+    armor: 0x24262b, trim: 0x9aa1aa, glow: 0xf2f6ff,
+    livery: { main: 0x9c0d16, fire: 0xf2b04a }, // zweite Lackfarbe und Flammen, siehe player.js
+    bulk: 1.06,
+    soles: true,
+    tuning: {
+      flySpeed: 38, boostSpeed: 97, climbSpeed: 24, accel: 3.2, launchSpeed: 31, boostDrain: 30, sonicSpeed: 74, hyperSpeed: 222,
+      shotCost: 6, shotCooldown: 0.2, shotSize: 1.4, rollTime: 0.6, rollKick: 20,
+    },
+  },
 ];
