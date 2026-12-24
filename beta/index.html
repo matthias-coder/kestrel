@@ -231,6 +231,7 @@
   #death b { font-size: 54px; line-height: 1; font-weight: 800; letter-spacing: -.02em; }
   #boss[hidden], #death[hidden] { display: none; }
   #konsole { position: fixed; left: 24px; bottom: 24px; z-index: 5; width: min(720px, calc(100vw - 48px)); display: grid; gap: 10px; padding: 14px 16px 16px; border-radius: 8px; background: rgb(11 14 30 / .93); }
+  .bare #hud, .bare #volume { visibility: hidden; }
   #konsole header { display: flex; justify-content: space-between; align-items: center; font-size: 17px; }
   #konsole button { padding: 7px 12px; border-radius: 4px; background: rgb(255 255 255 / .12); color: var(--bone); font-size: 14px; font-weight: 600; }
   #konsole button:hover { background: rgb(255 255 255 / .24); }
@@ -401,7 +402,7 @@
   "./audio.js": "./audio.js?v=91a1e6cb39",
   "./auras.js": "./auras.js?v=f1ee02f8a5",
   "./ausweis.js": "./ausweis.js?v=2ddf65f364",
-  "./befehle.js": "./befehle.js?v=57244c54c4",
+  "./befehle.js": "./befehle.js?v=dc18fd9118",
   "./board.js": "./board.js?v=d1c9323c5a",
   "./carrier.js": "./carrier.js?v=7c5b9ea36d",
   "./cars.js": "./cars.js?v=356a0b44f4",
@@ -421,16 +422,17 @@
   "./kleidung.js": "./kleidung.js?v=c4c1e5c98f",
   "./koerper.js": "./koerper.js?v=986b1743bd",
   "./koffer.js": "./koffer.js?v=59ee9abc9e",
-  "./konsole.js": "./konsole.js?v=b1fe09cbfd",
+  "./konsole.js": "./konsole.js?v=76f6a41645",
   "./lab.js": "./lab.js?v=4a33543338",
   "./launch.js": "./launch.js?v=1486c52e22",
-  "./main.js": "./main.js?v=3d80c9a374",
+  "./main.js": "./main.js?v=12336ff632",
   "./map.js": "./map.js?v=f3ebda2e90",
   "./mates.js": "./mates.js?v=258f78930e",
   "./missions.js": "./missions.js?v=70d43a510b",
   "./mods.js": "./mods.js?v=3f7a3104f3",
   "./net.js": "./net.js?v=8517a3a32a",
-  "./player.js": "./player.js?v=7ac093f08c",
+  "./player.js": "./player.js?v=8bcd25687c",
+  "./pruefbild.js": "./pruefbild.js?v=499a0b04e5",
   "./rig.js": "./rig.js?v=c8194df518",
   "./rush.js": "./rush.js?v=604492731c",
   "./sentry.js": "./sentry.js?v=67c55392d5",
@@ -449,7 +451,7 @@
   "./traffic.js": "./traffic.js?v=9284d758e2",
   "./ultlooks.js": "./ultlooks.js?v=854e4e89f4",
   "./ults.js": "./ults.js?v=067867b796",
-  "./world.js": "./world.js?v=c24146773d"
+  "./world.js": "./world.js?v=0766c8cd30"
  }
 }
 </script>
@@ -525,7 +527,7 @@
 
   <main id="start">
     <h1>Kestrel BETA</h1>
-    <small id="stand">Stand 24.12.26, 00:50</small>
+    <small id="stand">Stand 24.12.26, 01:00</small>
     <p>Wähl in der Halle unter dem Turm deinen Anzug, flieg durch New York und hilf, wo du gebraucht wirst.</p>
     <dl>
       <dt>Maus</dt><dd>Blick- und Flugrichtung</dd>

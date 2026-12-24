@@ -1318,7 +1318,10 @@ export class Player {
     const target = forward.multiplyScalar(input.forward).addScaledVector(right, input.right);
     if (target.lengthSq() > 1) target.normalize();
     target.multiplyScalar(!this.flying ? this.tuning.walkSpeed : this.hyper ? this.hyperLimit() : this.boosting ? this.tuning.boostSpeed : this.tuning.flySpeed);
-    if (this.flying) target.y += input.up * this.tuning.climbSpeed;
+    if (this.flying) {
+      target.y += input.up * this.tuning.climbSpeed;
+      target.multiplyScalar(this.thrust ?? 1); // Konsole: schub
+    }
     if (this.charge > 0) target.multiplyScalar(0.3);
 
     const rate = this.flying ? this.tuning.accel : airborne ? 2 : 12;
@@ -1335,10 +1338,12 @@ export class Player {
 
     // Bei hohem Tempo in kleinen Schritten, damit keine Wand übersprungen wird
     const steps = Math.max(1, Math.ceil(this.speed * dt / 0.8));
+    const ghost = this.ghost && this.flying && !this.world.underground; // Konsole: geist
+    const floorAt = () => (ghost ? this.world.groundAt(pos.x, pos.z) : this.world.floorAt(pos.x, pos.z, pos.y));
     for (let i = 0; i < steps; i++) {
       pos.addScaledVector(this.velocity, dt / steps);
-      this.world.collide(pos, this.velocity, 0.7);
-      if (this.flying || airborne) pos.y = Math.max(pos.y, this.world.floorAt(pos.x, pos.z, pos.y));
+      if (!ghost) this.world.collide(pos, this.velocity, 0.7);
+      if (this.flying || airborne) pos.y = Math.max(pos.y, floorAt());
     }
 
     // Frontal gegen eine Wand: Raketenstufe schaltet ab
@@ -1347,7 +1352,7 @@ export class Player {
       this.emit('crash');
     }
 
-    const floor = this.world.floorAt(pos.x, pos.z, pos.y);
+    const floor = floorAt();
     const overWater = this.world.isWater(pos.x, pos.z) && floor < 2;
     this.altitude = pos.y - floor;
     if (this.flying) {

@@ -99,7 +99,10 @@ export class Konsole {
     this.print(`> ${line}`, 'said');
     const [name, ...words] = line.toLowerCase().split(/\s+/);
     if (name === 'hilfe') {
-      for (const [id, { hint = '', info }] of Object.entries(this.commands)) this.print(`${id.padEnd(9)} ${info}${hint && ` (${hint.replaceAll('|', ', ')})`}`);
+      const word = words.join(' ');
+      const found = Object.entries(this.commands).filter(([id, { info }]) => `${id} ${info}`.toLowerCase().includes(word));
+      if (!found.length) this.print(`Zu „${word}“ gibt es keinen Befehl`, 'bad');
+      for (const [id, { hint = '', info }] of found) this.print(`${id.padEnd(10)} ${info}${hint && ` (${hint.replaceAll('|', ', ')})`}`);
       return;
     }
     if (!Object.hasOwn(this.commands, name)) { this.print(`„${name}“ kenne ich nicht. „hilfe“ zeigt alle Befehle.`, 'bad'); return; }
@@ -110,10 +113,14 @@ export class Konsole {
   key(event) {
     if (event.key === 'Tab') {
       event.preventDefault();
-      const start = this.input.value.toLowerCase();
-      const hits = start ? Object.keys(this.commands).filter(name => name.startsWith(start)) : [];
-      if (hits.length === 1) this.input.value = `${hits[0]} `;
-      else if (hits.length) this.print(hits.join('  '));
+      const start = this.input.value.toLowerCase().trimStart();
+      const [name] = start.split(' ');
+      // Nach dem Befehl geht es mit seinen Möglichkeiten weiter
+      const command = start.includes(' ') && Object.hasOwn(this.commands, name) ? this.commands[name] : null;
+      const all = command ? (command.options?.() ?? command.hint?.split('|') ?? []).map(word => `${name} ${word}`) : Object.keys(this.commands);
+      const hits = start ? all.filter(line => line.startsWith(start)) : [];
+      if (hits.length === 1) this.input.value = command ? hits[0] : `${hits[0]} `;
+      else if (hits.length) this.print((command ? hits.map(line => line.slice(name.length + 1)) : hits).join('  '));
     } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       event.preventDefault();
       this.at = Math.max(0, Math.min(this.history.length, this.at + (event.key === 'ArrowUp' ? -1 : 1)));

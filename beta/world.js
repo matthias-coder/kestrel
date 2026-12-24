@@ -211,6 +211,12 @@ export class World {
     return heightAt(x, z) < 0;
   }
 
+  // Nur Gelände und Wasser, ohne alles Gebaute
+  groundAt(x, z) {
+    const h = heightAt(x, z);
+    return h < 0 ? WATER_HOVER : h;
+  }
+
   // Punkt im gedrehten Rahmen eines Quaders
   toBox(box, x, z) {
     const dx = x - box.x;
@@ -531,6 +537,7 @@ export class World {
   // Schaden an Drohne oder Einsatzgegner. Rückgabe: true, wenn eine Drohne zerstört ist
   hurt(drone, damage) {
     if (drone.respawn > 0) return false;
+    if (this.crush) damage = Infinity; // Konsole: treffer
     if (drone.strike) {
       const before = drone.hp;
       drone.strike(damage);

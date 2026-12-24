@@ -2,6 +2,7 @@
 // THREE_FILE=/pfad/three.module.js nimmt eine lokale Three.js-Datei statt des CDN, SHOTS=/ordner SIZE=1920x1080 legt stattdessen Bilder ab.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -1727,6 +1728,84 @@ await check('Konsole mit Freigabe: Befehle wirken', async () => {
   dev.stop();
   return bad.length === 0 || bad.join(' | ');
 });
+await check('Konsole: neue Befehle wirken, „normal“ räumt auf', async () => {
+  const { konsole, dev, progress, player, world, missions, squad, ults } = game;
+  const answer = async line => { konsole.run(line); await new Promise(done => setTimeout(done)); return konsole.log.lastChild; };
+  const bad = [];
+  const good = async line => { const p = await answer(line); if (p.className !== 'good') bad.push(`${line}: ${p.textContent}`); return p.textContent; };
+  const expect = (name, ok) => { if (!ok) bad.push(name); };
+  await answer('zurück'); // Rest aus der vorigen Prüfung
+  const before = [progress.xp, progress.owned.size];
+  progress.xp = 0;
+  progress.reset();
+  await good('skill unibeam');
+  expect('skill', progress.has('unibeam') && progress.points >= 0 && progress.level < 34);
+  await good('ult unibeam');
+  expect('ult', ults.ready && ults.chosen === 'unibeam');
+  await good('zurück');
+  expect('zurück', progress.xp === 0);
+  [progress.xp] = before;
+  for (const line of ['tp freiheitsstatue', 'tp times square', 'tp harlem', 'tp ring', 'tp träger', 'tp zurück', 'tp turm']) await good(line);
+  await good('tp 10 200 30');
+  await good('merken test eins');
+  await good('tp harlem');
+  await good('tp test eins');
+  expect('merken', player.position.distanceTo({ x: 10, y: 200, z: 30 }) < 1 && await good('wo') === 'tp 10 200 30');
+  await good('vergessen test eins');
+  // Durch das Empire State Building
+  await good('geist');
+  const inside = player.position.clone().set(-43, 60, 26);
+  player.position.copy(inside);
+  player.velocity.set(0, 0, 0);
+  game.step(0.02);
+  expect('geist', world.blocked(player.position) && player.position.distanceTo(inside) < 1);
+  await good('geist');
+  await good('tp 0 250 0');
+  await good('schub 3');
+  await good('halt');
+  const [time, drone] = [world.time, world.drones[0].group.position.clone()];
+  for (let i = 0; i < 10; i++) game.step(0.02);
+  expect('halt', world.time === time && world.drones[0].group.position.distanceTo(drone) === 0);
+  await good('halt');
+  await good('friedlich');
+  await good('drohnen her');
+  squad.dress(world.drones[1], 'breaker');
+  for (let i = 0; i < 50; i++) game.step(0.02);
+  expect('friedlich', world.drones.every(d => d.mode !== 'attack'));
+  await good('treffer');
+  game.step(0.02);
+  world.hurt(world.drones[1], 1);
+  expect('treffer', world.drones[1].respawn > 0);
+  await good('einsatz riesendrohne');
+  await good('einsatz riesendrohne');
+  expect('einsatz', missions.active?.offer.type === 'boss');
+  await good('abbruch');
+  expect('abbruch', !missions.active);
+  await good('hitbox');
+  await good('anzeige');
+  game.step(0.02);
+  game.render();
+  const lines = () => player.group.parent.children.filter(o => o.isLineSegments && o.renderOrder === 20).length;
+  expect('hitbox', lines() === 1 && document.body.classList.contains('bare'));
+  expect('status', (await good('status')).includes('Flugtempo mal 3'));
+  await good('normal');
+  expect('normal', !lines() && !document.body.classList.contains('bare') && player.thrust === 1 && !world.crush && await good('status') === 'Alles normal');
+  konsole.input.value = 'tp freih';
+  konsole.input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', cancelable: true }));
+  expect('Tab', konsole.input.value === 'tp freiheitsstatue');
+  konsole.input.value = '';
+  await answer('hilfe hitbox');
+  expect('hilfe', konsole.log.lastChild.textContent.startsWith('hitbox'));
+  for (const line of ['tp atlantis', 'skill quatsch', 'schub 9', 'merken turm', 'vergessen nix', 'abbruch', 'einsatz quatsch', 'hilfe quatsch']) if ((await answer(line)).className !== 'bad') bad.push(line);
+  return bad.length === 0 || bad.join(' | ');
+});
+{
+  const wait = page.waitForEvent('download', { timeout: 15000 }).catch(() => null);
+  await page.evaluate(() => { game.konsole.run('foto'); });
+  const file = await wait;
+  const head = file ? readFileSync(await file.path()).subarray(1, 4).toString() : null;
+  await check(`Konsole: Foto kommt als Bild an (${head})`, new Function(`return ${head === 'PNG'}`));
+}
 await page.keyboard.press('Escape');
 await check('Esc schließt die Konsole', () => !game.konsole.open && document.querySelector('#konsole').hidden);
 

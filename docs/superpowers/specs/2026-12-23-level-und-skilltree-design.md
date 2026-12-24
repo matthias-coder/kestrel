@@ -202,3 +202,8 @@ Taste **T** öffnet den Baum; allein pausiert das Spiel wie bei Karte und Einsat
 - `charakter.js` hält Auswahl, Prüfung und Speichern, `kleidung.js` baut daraus die Figur, `garderobe.js` das Menü (G zu Fuß oder E am Spiegel). Freunde bekommen den Charakter mit dem Aussehen geschickt.
 - `koffer.js` und der Anzug „Kurier“: N wirft den Koffer hin, man steigt drauf, der Anzug baut sich von den Füßen her auf. Im freien Fall geht es schneller, N faltet ihn wieder zusammen.
 - `cars.js`: Bild doppelt so fein, eigene Karte für Glanz, runde Räder. Lack, Scheiben und Jets spiegeln den Himmel.
+
+## Konsole: Werkzeuge zum Testen
+
+- Alle Schalter stehen in `OFF` (`befehle.js`); `normal` und ein Entzug setzen sie zurück. `pruefbild.js` zeichnet die Hitboxen rund um die Figur.
+- `merken` speichert Orte nur in diesem Browser. `halt` nutzt dieselbe Zeitsperre wie der Timestop.

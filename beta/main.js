@@ -22,6 +22,7 @@ import { Dresser } from './rig.js';
 import { Sentry } from './sentry.js';
 import { DevTools } from './befehle.js';
 import { Konsole } from './konsole.js';
+import { HitboxView } from './pruefbild.js';
 import { Pass } from './ausweis.js';
 import { SkillTree } from './skilltree.js';
 import { Missions, STORE as QUEST_STORE } from './missions.js';
@@ -151,7 +152,7 @@ const map = new CityMap($('minimap'), $('map'), { world, player, onClose: () => 
 
 // ---------- Einsätze in der Stadt ----------
 
-const missions = new Missions(scene, { world, player, effects, sound, say: text => toast(text), shake: amount => { shake = Math.max(shake, amount); }, onWin: offer => { gainXp(XP.mission[offer.level]); ults.gain(ULT_CHARGE.mission); }, safe: () => sheltered() || menuOpen(), onHit: () => { hurt = 1; }, domes: () => [...(ults.shielded ? [player.position.clone().setY(player.position.y + 1)] : []), ...crew.domes], counter: () => progress.has('counter') });
+const missions = new Missions(scene, { world, player, effects, sound, say: text => toast(text), shake: amount => { shake = Math.max(shake, amount); }, onWin: offer => { gainXp(XP.mission[offer.level]); ults.gain(ULT_CHARGE.mission); }, safe: () => sheltered() || menuOpen() || dev.peace, onHit: () => { hurt = 1; }, domes: () => [...(ults.shielded ? [player.position.clone().setY(player.position.y + 1)] : []), ...crew.domes], counter: () => progress.has('counter') });
 ults = new Ults(scene, { player, world, effects, sound, say: text => toast(text), progress, sheltered, changed: () => saveMods(player.mods), share: (type, way, strength) => crew.sendEvent(type, player.position, way, strength) });
 const squad = new Squad(world, { player, bolt: (...shot) => missions.bolt(...shot) });
 squad.setLevel(progress.level);
@@ -937,6 +938,7 @@ let blend = 0; // Rest der weichen Rückkehr aus der Anlege-Kamera
 
 // Abstand verkürzen, bevor die Kamera in Wand oder Fels steckt
 function freeDistance(wanted) {
+  if (player.ghost && !world.underground) return wanted;
   for (let d = 0.5; d < wanted; d += 0.25) {
     if (world.blocked(probe.copy(pivot).addScaledVector(direction, -d))) return Math.max(0.4, d - 0.6);
   }
@@ -1391,7 +1393,7 @@ function handleEvents() {
 }
 
 function step(real) {
-  const { frozen } = ults; // Timestop
+  const frozen = ults.frozen || dev.halt; // Timestop oder aus der Konsole angehalten
   const pace = frozen ? 0 : deck.timeScale;
   const dt = real * pace; // Zeit der Welt
   const own = frozen || deck.ownPace ? real : dt; // Zeit für Figur und Kamera
@@ -1453,7 +1455,7 @@ function step(real) {
     look.yaw = player.heading + Math.PI + 0.45 + Math.sin(performance.now() / 4000) * 0.25;
     player.update(dt, { forward: 0, right: 0, up: 0, boost: false }, look);
   }
-  squad.update(dt, { peace: !started || sheltered() || onDeck() || menuOpen(), frozen });
+  squad.update(dt, { peace: !started || sheltered() || onDeck() || menuOpen() || dev.peace, frozen });
   world.update(dt, player.position, started && !player.flying && !player.carried);
   const { x, y, z } = player.position;
   world.setUnderground(world.inVault(x, y, z) || (lift.active && y < TOWER.deck - 5) || (launch.active && !launch.high));
@@ -1518,8 +1520,23 @@ renderer.compileAsync(scene, camera);
 
 // ---------- Entwicklerkonsole (F2), nur mit Freigabe, siehe ausweis.js ----------
 
+const hitboxes = new HitboxView(scene, world);
 const dev = new DevTools({
-  player, deck, ults, progress, missions, world, squad, room, spawns, gainXp,
+  player, deck, ults, progress, missions, world, squad, room, crew, spawns, gainXp,
+  show({ boxes, bare }) {
+    hitboxes.update(boxes, player.position);
+    document.body.classList.toggle('bare', bare);
+  },
+  // Direkt nach dem Zeichnen auslesen, später ist der Bildspeicher leer
+  async photo() {
+    draw();
+    const image = await new Promise(done => { canvas.toBlob(done, 'image/png'); });
+    if (!image) throw new Error('Das Bild ließ sich nicht speichern');
+    const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(image), download: `kestrel-${new Date().toISOString().slice(0, 19).replaceAll(':', '-')}.png` });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    return 'Bild liegt in deinen Downloads';
+  },
   calls: () => renderer.info.render.calls,
   busy: () => (dead > 0 || lift.active || launch.active || dresser.active || sentry.busy || player.suitUp ? 'Warte kurz, bis der laufende Ablauf vorbei ist' : null),
   changed() {
