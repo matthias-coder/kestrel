@@ -195,9 +195,9 @@ export const SHIN_FORM = s => surface([
 const HELMET_SQUARE = 2.6;
 const helmetRing = t => {
   const down = Math.max(0, -t);
-  const n = t > 0 ? 2.5 : 3.4;
+  const n = t > 0 ? 2.9 : 3.6;
   const round = Math.max(0, 1 - abs(t) ** n) ** (1 / n);
-  return [t * (t > 0 ? 0.162 : 0.152), 0.095 * (1 - 0.27 * down ** 1.8) * round, 0.134 * (1 + 0.03 * down) * round, 0.138 * (1 - 0.4 * down ** 1.7) * round];
+  return [t * (t > 0 ? 0.162 : 0.152), 0.1 * (1 - 0.2 * down ** 2.2) * round, 0.134 * (1 + 0.03 * down) * round, 0.138 * (1 - 0.4 * down ** 1.7) * round];
 };
 export const HELMET = surface(Array.from({ length: 25 }, (_, i) => helmetRing(-0.98 + i * 0.98 / 12)), { square: HELMET_SQUARE });
 // Kugelteil mit Radius r um den Ursprung in die Helmform bringen; full = Radius, der genau auf der Fläche liegt

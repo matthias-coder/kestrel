@@ -582,7 +582,7 @@ export class Player {
     this.maskSeat = middle;
     for (const s of [-1, 1]) {
 
-      for (const [size, reach, material] of [[0.033, 0.105, steel], [0.026, 0.108, bone], [0.019, 0.1095, dark], [0.01, 0.112, steel]]) part(tube(size, size, 0.02, 20), material, s * (reach - 0.01), middle - 0.012, 0, this.head, 0, 0, Math.PI / 2);
+      for (const [size, reach, material] of [[0.033, 0.11, steel], [0.026, 0.113, bone], [0.019, 0.1145, dark], [0.01, 0.117, steel]]) part(tube(size, size, 0.02, 20), material, s * (reach - 0.01), middle - 0.012, 0, this.head, 0, 0, Math.PI / 2);
 
       // Flächenstück zwischen zwei Abständen zur Gesichtsmitte
       const patch = (r, from, to, thetaA, thetaB, material) =>
@@ -605,7 +605,7 @@ export class Player {
       zone = ZONE.helmet;
       // Zenit: kantige, nach hinten gezogene Seitenfinnen
       only = 'zenit';
-      part(plate([[-0.05, -0.03], [0.05, -0.05], [0.24, 0.07], [0.06, 0.05]], 0.016, 0.007), bone, s * 0.11, middle + 0.02, 0.01, this.head, 0, -Math.PI / 2, 0);
+      part(plate([[-0.05, -0.03], [0.05, -0.05], [0.24, 0.07], [0.06, 0.05]], 0.016, 0.007), bone, s * 0.115, middle + 0.02, 0.01, this.head, 0, -Math.PI / 2, 0);
       only = null;
     }
     only = null;
