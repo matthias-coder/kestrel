@@ -369,8 +369,9 @@ export class World {
       velocity.y = Math.min(velocity.y, 0);
       return;
     }
-    // Flache Unterseite, etwa am Kiel: ein Stück nach unten ist kürzer als weit zur Seite
-    for (let k = 0.3; k < Math.min(push, 2); k += 0.3) {
+    // Flache Unterseite, etwa am Kiel: ein Stück nach unten ist kürzer als weit zur Seite.
+    // Ragt der Kopf oben heraus, steht man auf einer Kante und darf nicht hindurchgedrückt werden
+    for (let k = 0.3; k < Math.min(push, 2) && head < solid.top; k += 0.3) {
       if (head - k > solid.bottom && (touch(head - k) || touch(position.y - k))) continue;
       position.y -= k;
       velocity.y = Math.min(velocity.y, 0);

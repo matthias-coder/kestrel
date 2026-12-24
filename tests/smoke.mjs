@@ -802,7 +802,7 @@ await check('Flugzeugträger: kein Anflug endet im Schiff oder springt, Fangnetz
   const p = player.position.clone();
   const v = p.clone();
   for (let i = 0; i < 400; i++) { // Schub mit 84 m/s aus allen Richtungen, in denselben Schritten wie player.js
-    const goal = at((random() * 2 - 1) * 60, random() * 40 - 24, (random() * 2 - 1) * 88);
+    const goal = at((random() * 2 - 1) * 60, random() * 40 - 24, (random() * 2 - 1) * 112);
     const way = v.clone().set(random() * 2 - 1, random() * 2 - 1, random() * 2 - 1).normalize();
     p.copy(goal).addScaledVector(way, 100);
     if (world.blocked(p)) continue;
@@ -821,9 +821,11 @@ await check('Flugzeugträger: kein Anflug endet im Schiff oder springt, Fangnetz
     if (world.blocked(chest)) bad.push(['steckt', i, ...root.worldToLocal(chest).toArray().map(Math.round)]);
   }
   const floor = (x, y, z) => { const q = at(x, y, z); return +((world.floorAt(q.x, q.z, q.y) - root.position.y) / 1.5).toFixed(1); };
-  // Flügel der Maschine bei (-7, -34): darauf stehen, darunter frei; Netz neben dem Deck
-  const wing = [floor(-4.6, 3, -31.2), floor(-4.6, 0.5, -31.2), world.blocked(at(-4.6, 0.8, -31.2))];
-  return same([bad.slice(0, 6), wing, floor(28.6, 1, 10)], [[], [1.5, 0, false], -1.5]);
+  // Flügel der Maschine bei (-7, -34) auf dem unteren Deck: darauf stehen, darunter frei; Netz neben dem Deck
+  const wing = [floor(-4.6, -4, -31.2), floor(-4.6, -6.5, -31.2), world.blocked(at(-4.6, -6.2, -31.2))];
+  // unteres Deck am Bug, Tragflügel vorn und hinten
+  const levels = [floor(0, -5, -70), floor(75, -4, -68), floor(75, -1, 62)];
+  return same([bad.slice(0, 6), wing, floor(31, 1, 30), levels], [[], [-5.5, -7, false], -1.5, [-7, -7.5, -3.7]]);
 });
 
 await check('Garderobe: Wahl wirkt sofort, wird gespeichert, Anzug kommt zurück', () => {
