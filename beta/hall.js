@@ -1,5 +1,6 @@
 // hall.js – die Anzughalle unter dem Turm: Regalwand, Podest, Werkbänke und Startbahn
 import * as THREE from 'three';
+import { SUITS } from './suits.js';
 import { TOWER, VAULT } from './tower.js';
 import { PROFILE } from './launch.js';
 import { buildRig } from './rig.js';
@@ -13,20 +14,12 @@ const LEVEL = 5.9;     // Abstand der Regalreihen
 const FOLD = 0.42;     // so weit knicken die Flügel der Regalwand nach hinten
 const RACK = 18;       // Abstand der Regalkante vom Podest
 
-// Sonderlackierungen, suit = Nummer in suits.js
-const PAINTS = [
-  { suit: 0, name: 'Nordlicht', colors: { armor: 0x2a3350, trim: 0x9fe0c8, glow: 0x6dffb8, visor: 0x6dffb8 } },
-  { suit: 1, name: 'Glut', colors: { armor: 0x2b2626, trim: 0x8a5a3c, glow: 0xffa24d, visor: 0xffa24d } },
-  { suit: 2, name: 'Nachtflug', colors: { armor: 0x1d1f27, trim: 0x54468f, glow: 0xb58cff, visor: 0xb58cff } },
-  { suit: 0, name: 'Brandung', colors: { armor: 0x2f6f9a, trim: 0xe6dfd0, glow: 0x6fe6ff, visor: 0x6fe6ff } },
-  { suit: 4, name: 'Dämmerung', colors: { armor: 0x54468f, trim: 0xd5d8ea, glow: 0xff9be6, visor: 0xff9be6 } },
-  { suit: 1, name: 'Moos', colors: { armor: 0x3f5b3a, trim: 0xb9a684, glow: 0x6fe6ff, visor: 0x6fe6ff } },
-  { suit: 2, name: 'Lagune', colors: { armor: 0x3f8a78, trim: 0xe6dfd0, glow: 0xf2f6ff, visor: 0xf2f6ff } },
-];
-// Belegung [Reihe, Fach]: unten die Werksanzüge, darüber die Lackierungen
-// Der Nano-Anzug (null) steht nicht im Regal, sein Kern schwebt im Reaktor, siehe lab.js
-const FACTORY = [[0, 0], [0, -1], [0, 1], null, [0, 2], [0, -2], [0, 3]];
-const SPECIAL = [[3, 0], [3, -1], [3, 2], [2, -1], [2, 1], [1, 0], [1, -2]];
+// Fach je Anzug: von unten nach oben gefüllt, in jeder Reihe von links nach rechts; der Nano-Anzug schwebt als Kern im Reaktor, siehe lab.js
+const SHELF = SUITS.flatMap((suit, i) => (suit.nano ? [] : [i]));
+const onShelf = (row, k) => {
+  const shown = SHELF.slice(row * 7, row * 7 + 7);
+  return shown[k + Math.floor(shown.length / 2)];
+};
 
 function drawing(width, height, paint) {
   const canvas = document.createElement('canvas');
@@ -259,9 +252,6 @@ export function buildHall(world) {
   const back = new THREE.PlaneGeometry(CELL - 0.25, 4.3).rotateY(Math.PI);
   const pane = new THREE.MeshBasicMaterial({ color: 0x9fc4ff, transparent: true, opacity: 0.07, depthWrite: false });
   const stands = [];
-  const jobs = new Map();
-  FACTORY.forEach((place, suit) => { if (place) jobs.set(place.join('/'), { suit, name: null, paint: null }); });
-  SPECIAL.forEach(([row, k], i) => jobs.set(`${row}/${k}`, { suit: PAINTS[i].suit, name: PAINTS[i].name, paint: PAINTS[i].colors }));
   for (let row = 0; row < 4; row++) {
     const y = 0.35 + row * LEVEL;
     for (let k = -3; k <= 3; k++) {
@@ -278,7 +268,7 @@ export function buildHall(world) {
         const p = new THREE.Vector3(x, py, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw).add(bay.position);
         box(material, w, h, d, p.x, p.y, p.z, yaw);
       };
-      const lit = row === 3;
+      const lit = row * 7 < SHELF.length;
       add(back, lit ? bright : dim, 0, 2.15, 0.95, bay);
       put(black, CELL, 0.35, 2.8, 0, -0.175, -0.3);                 // Boden mit Laufsteg davor
       put(black, CELL, 1.1, 1.9, 0, 4.98, 0.15);                     // Blende über dem Fach
@@ -291,17 +281,18 @@ export function buildHall(world) {
       const [bx, bz] = [Math.sin(yaw), Math.cos(yaw)];
       block(bay.position.x + bx * 1.3, bay.position.z + bz * 1.3, CELL / 2, 0.35, y, y + 4.4, yaw);
       block(bay.position.x + bx * 0.15, bay.position.z + bz * 0.15, CELL / 2, 0.95, y + 4.43, y + LEVEL - 0.36, yaw);
-      const job = jobs.get(`${row}/${k}`);
-      if (!job) {
+      const suit = onShelf(row, -k); // von vorn gesehen von links nach rechts
+      if (suit === undefined) {
         add(new THREE.PlaneGeometry(CELL - 0.25, 4.3).rotateY(Math.PI), pane, 0, 2.15, -0.7, bay);
         continue;
       }
       put(black, 1.9, 0.2, 1.9, 0, 0.1, 0.1);
       const light = add(new THREE.RingGeometry(0.78, 0.88, 36).rotateX(-Math.PI / 2), glowing(0xffffff), 0, 0.215, 0.1, bay);
       const [wx, wz] = toWorld(bay.position.x + bx * 0.1, bay.position.z + bz * 0.1);
-      stands.push({ ...job, light, parent: bay, local: new THREE.Vector3(0, 0.2, 0.1), figure: null, position: new THREE.Vector3(wx, VAULT.floor + y, wz) });
+      stands.push({ suit, light, parent: bay, local: new THREE.Vector3(0, 0.2, 0.1), figure: null, position: new THREE.Vector3(wx, VAULT.floor + y, wz) });
     }
   }
+  stands.sort((a, b) => a.suit - b.suit); // so stehen sie auch im Terminal
   // Rahmenpfosten der ganzen Wand
   for (const side of [-1, 1]) {
     const x = side * (CELL / 2 + 3 * CELL * Math.cos(FOLD) + 0.4);

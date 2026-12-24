@@ -1,0 +1,29 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { SUITS } from '../beta/suits.js';
+
+const MORE = ['flySpeed', 'boostSpeed', 'climbSpeed', 'accel', 'launchSpeed', 'recharge', 'hyperSpeed', 'shotSize', 'shotReach', 'shotDamage', 'rollKick'];
+const LESS = ['boostDrain', 'shotCost', 'shotCooldown', 'rollTime'];
+const number = suit => Number(suit.id.replace('mark', ''));
+
+test('Nur Marks, nach Nummer sortiert, der Nano-Anzug ist Mark 50', () => {
+  for (const suit of SUITS) assert.equal(suit.name, `Mark ${number(suit)}`);
+  assert.deepEqual(SUITS.map(number), SUITS.map(number).sort((a, b) => a - b));
+  assert.deepEqual(SUITS.filter(suit => suit.nano).map(suit => suit.id), ['mark50']);
+});
+
+test('Mark 50 ist in jedem Wert der stärkste', () => {
+  const best = SUITS.at(-1);
+  for (const suit of SUITS.slice(0, -1)) {
+    for (const key of MORE) assert.ok(best.tuning[key] > suit.tuning[key], `${suit.name}: ${key}`);
+    for (const key of LESS) assert.ok(best.tuning[key] < suit.tuning[key], `${suit.name}: ${key}`);
+  }
+});
+
+test('Jeder andere Anzug ist eigen: keiner ist einem zweiten in allem überlegen', () => {
+  const others = SUITS.slice(0, -1);
+  for (const a of others) for (const b of others) {
+    if (a === b) continue;
+    assert.ok(MORE.some(key => a.tuning[key] < b.tuning[key]) || LESS.some(key => a.tuning[key] > b.tuning[key]), `${a.name} schlägt ${b.name} überall`);
+  }
+});

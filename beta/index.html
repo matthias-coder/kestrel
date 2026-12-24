@@ -337,7 +337,6 @@
   #station .card small { opacity: .8; font-size: 13px; }
   #station .card kbd { position: absolute; top: 10px; right: 10px; margin: 0; background: var(--suit); font-size: 13px; }
   .options { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-  .options:has(.wheel) { gap: 15px; }
   .options:has(.card) { gap: 7px; }
   .parts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
   #station .parts button { min-width: 0; font-size: 12.5px; display: grid; justify-items: center; gap: 7px; padding: 10px 4px; background: rgb(255 255 255 / .08); color: var(--bone); }
@@ -345,20 +344,6 @@
   #station .slots button { font-size: 14px; padding: 13px 8px; }
   #station .parts button:hover { background: var(--line); }
   #station .parts [aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--suit); }
-  .parts i { width: 100%; max-width: 74px; height: 16px; box-shadow: 0 0 0 1px rgb(255 255 255 / .35); }
-  .wheel-box { display: grid; grid-template-columns: 152px 1fr; gap: 16px 20px; align-items: center; }
-  .wheel { position: relative; grid-row: span 2; width: 152px; height: 152px; border-radius: 50%; cursor: crosshair; touch-action: none;
-    background: radial-gradient(closest-side, #fff, rgb(255 255 255 / 0)), conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); box-shadow: 0 0 0 3px #12162c, 0 0 0 5px var(--suit); }
-  .wheel:focus-visible { outline: 2px solid var(--bone); outline-offset: 8px; }
-  .shade { position: absolute; inset: 0; border-radius: 50%; background: #000; pointer-events: none; }
-  .knob { position: absolute; width: 22px; height: 22px; margin: -11px; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px #12162c; pointer-events: none; }
-  .wheel-box label { display: grid; gap: 8px; font-size: 14px; font-weight: 600; min-width: 0; }
-  .level { align-self: end; }
-  .code { align-self: start; }
-  .level input { appearance: none; width: 100%; height: 14px; margin: 0; background: linear-gradient(90deg, #000, var(--full)); outline: 1px solid rgb(255 255 255 / .35); cursor: pointer; }
-  .level input::-webkit-slider-thumb { appearance: none; width: 10px; height: 26px; background: #fff; box-shadow: 0 0 0 2px #12162c; }
-  .code input { width: 100%; padding: 9px 10px; border: 1px solid rgb(255 255 255 / .35); background: rgb(0 0 0 / .3); color: var(--bone); font: inherit; font-size: 15px; }
-  .level input:focus-visible, .code input:focus-visible { outline: 2px solid var(--bone); }
   .foot { display: flex; gap: 10px; }
   #station .foot button { flex: 1; background: var(--suit); color: #12162c; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 11px), calc(100% - 11px) 100%, 0 100%); }
   #station .foot .quiet { background: rgb(255 255 255 / .12); color: var(--bone); }
@@ -377,7 +362,7 @@
   .magazine { min-height: 0; overflow: hidden auto; display: flex; flex-direction: column; gap: 5px; padding: 4px 16px 4px 4px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
   #terminal .magazine button { position: relative; flex: none; display: grid; grid-template-columns: 46px 1fr; column-gap: 12px; padding: 8px 26px 9px 8px; text-align: left; line-height: 1.25; font-weight: 500; color: var(--bone);
     background: rgb(20 24 48 / .82); clip-path: polygon(0 0, calc(100% - 17px) 0, 100% 50%, calc(100% - 17px) 100%, 0 100%); transition: background .15s, margin .15s; }
-  .magazine .chips { grid-row: span 2; width: 46px; height: 38px; clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
+  .magazine .chips { width: 46px; height: 38px; clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
   .magazine b { font-size: 17px; }
   .magazine span { font-size: 13.5px; }
   .magazine em { position: absolute; right: 24px; top: 9px; font-style: normal; font-size: 13px; color: var(--lift); }
@@ -431,7 +416,6 @@
   "./charakter.js": "./charakter.js?v=67ca2c4e47",
   "./choreo.js": "./choreo.js?v=af3d7a21b3",
   "./city.js": "./city.js?v=42ac05bb20",
-  "./colorwheel.js": "./colorwheel.js?v=52a0a5af91",
   "./combat.js": "./combat.js?v=7162a22d84",
   "./dronemodels.js": "./dronemodels.js?v=beb0b1be80",
   "./effects.js": "./effects.js?v=3bcf9432ae",
@@ -440,36 +424,36 @@
   "./fx.js": "./fx.js?v=636b1ec807",
   "./gadgets.js": "./gadgets.js?v=e8fd6d1868",
   "./garderobe.js": "./garderobe.js?v=e879757704",
-  "./hall.js": "./hall.js?v=e76c54cbe8",
+  "./hall.js": "./hall.js?v=3237a5c917",
   "./hud.js": "./hud.js?v=78de1defc8",
   "./icons.js": "./icons.js?v=91b57a4933",
   "./kleidung.js": "./kleidung.js?v=9d7896ddb2",
   "./koerper.js": "./koerper.js?v=986b1743bd",
-  "./koffer.js": "./koffer.js?v=59ee9abc9e",
   "./konsole.js": "./konsole.js?v=76f6a41645",
-  "./lab.js": "./lab.js?v=4a33543338",
+  "./lab.js": "./lab.js?v=be53febe9f",
   "./launch.js": "./launch.js?v=1486c52e22",
-  "./main.js": "./main.js?v=d2d372346e",
+  "./main.js": "./main.js?v=0771bdc994",
   "./map.js": "./map.js?v=f3ebda2e90",
-  "./mates.js": "./mates.js?v=258f78930e",
+  "./masken.js": "./masken.js?v=0fe4042a6d",
+  "./mates.js": "./mates.js?v=d539500f45",
   "./missions.js": "./missions.js?v=8a588341b9",
-  "./mods.js": "./mods.js?v=a4abedab9f",
+  "./mods.js": "./mods.js?v=d3a1c0eac9",
   "./net.js": "./net.js?v=8517a3a32a",
-  "./player.js": "./player.js?v=078b7e7a59",
+  "./player.js": "./player.js?v=ea355246b2",
   "./pruefbild.js": "./pruefbild.js?v=499a0b04e5",
-  "./rig.js": "./rig.js?v=c8194df518",
+  "./rig.js": "./rig.js?v=15a0b5196c",
   "./rush.js": "./rush.js?v=604492731c",
   "./sentry.js": "./sentry.js?v=67c55392d5",
   "./skills.js": "./skills.js?v=f9ef5ea7d5",
   "./skilltree.js": "./skilltree.js?v=80201774ed",
   "./sky.js": "./sky.js?v=046f80d161",
   "./squad.js": "./squad.js?v=f8bd3a7063",
-  "./station.js": "./station.js?v=fccc419973",
+  "./station.js": "./station.js?v=91591837f1",
   "./streets.js": "./streets.js?v=f22049826b",
   "./suithud.js": "./suithud.js?v=3d8303a507",
-  "./suits.js": "./suits.js?v=6885e8aeaa",
+  "./suits.js": "./suits.js?v=7c299a11e7",
   "./surfaces.js": "./surfaces.js?v=c612ccfa2a",
-  "./terminal.js": "./terminal.js?v=f958d80846",
+  "./terminal.js": "./terminal.js?v=c0f84a75af",
   "./tower.js": "./tower.js?v=36f66bf045",
   "./track.js": "./track.js?v=ed3860bdfd",
   "./traffic.js": "./traffic.js?v=9284d758e2",
@@ -553,14 +537,14 @@
   <div id="cine" hidden><i id="cineFlash"></i><b id="cineName"></b><small><kbd>Enter</kbd>Überspringen</small></div>
   <main id="start">
     <h1>Kestrel BETA</h1>
-    <small id="stand">Stand 24.12.26, 13:35</small>
+    <small id="stand">Stand 24.12.26, 14:20</small>
     <p>Wähl in der Halle unter dem Turm deinen Anzug, flieg durch New York und hilf, wo du gebraucht wirst.</p>
     <dl>
       <dt>Maus</dt><dd>Blick- und Flugrichtung</dd>
       <dt>W A S D</dt><dd>Laufen und fliegen</dd>
       <dt>Leertaste / C</dt><dd>Abheben, steigen / sinken, landen. Ohne Anzug: springen</dd>
       <dt>Umschalt</dt><dd>Schub</dd>
-      <dt>Q</dt><dd>Überschall an / aus (Mistral, Polar, Zenit)</dd>
+      <dt>Q</dt><dd>Überschall an / aus</dd>
       <dt>Linksklick / F</dt><dd>Puls abfeuern</dd>
       <dt>2x A / 2x D</dt><dd>Rolle im Flug</dd>
       <dt>V</dt><dd>Helmsicht</dd>
