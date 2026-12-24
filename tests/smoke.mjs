@@ -278,8 +278,9 @@ await check('Passive, auch nach Anzugwechsel', () => {
   const read = () => ['boostDrain', 'hyperDrain', 'recharge'].map(key => game.player.tuning[key]);
   const before = read();
   fresh('dash2', 'thrust', 'core', 'corefix', 'charge');
-  game.player.setSuit(1);
-  game.player.setSuit(0);
+  const { suitIndex } = game.player;
+  game.player.setSuit(suitIndex + 1);
+  game.player.setSuit(suitIndex);
   const factors = read().map((value, i) => Math.round(value / before[i] * 100) / 100);
   return same(factors, [0.7, 0.7, 1.4]);
 });
@@ -304,7 +305,7 @@ await check('Schwere Pulse treffen doppelt', () => {
 
 await check('Zurücksetzen beendet laufende Wirkungen', () => {
   fresh('core', 'magnet');
-  game.player.mods[0].abilities = ['dash', 'swarm', 'magnet'];
+  game.player.mods[game.player.suitIndex].abilities = ['dash', 'swarm', 'magnet'];
   game.applyProgress();
   game.deck.use(2, ahead(game.player));
   game.deck.update(0, 0);
@@ -862,11 +863,11 @@ await check('Anzüge: nur Marks in der Halle, Mark 50 als Nano-Kern, jeder mit e
     player.group.traverse(o => { if (o.isMesh && o.geometry.attributes.position.array.some(Number.isNaN)) bad.push(`${player.suit.id}: kaputte Form`); });
   }
   const names = list => list.map(stand => { player.setSuit(stand.suit); return player.suit.id; }).join();
-  if (names(game.stands) !== 'mark22,mark38,mark39,mark40,mark41,mark42,mark43,mark45,mark46,mark47') bad.push(`Regal: ${names(game.stands)}`);
+  if (names(game.stands) !== 'mark1,mark2,mark3,mark4,mark5,mark6,mark7,mark22,mark38,mark39,mark40,mark41,mark42,mark43,mark45,mark46,mark47') bad.push(`Regal: ${names(game.stands)}`);
   if (names(game.cores) !== 'mark50' || !player.portable) bad.push(`Reaktor: ${names(game.cores)}`);
-  player.setSuit(0);
+  player.setSuit(usual);
   if (player.livery.liveryOn.value !== 1) bad.push('Flammenlack fehlt');
-  player.setSuit(1);
+  player.setSuit(usual + 1);
   if (player.livery.liveryOn.value !== 0) bad.push('Flammenlack bleibt am nächsten Anzug hängen');
   player.setSuit(usual);
   player.finishSuitUp();
@@ -1033,7 +1034,7 @@ await check('Werkstatt: nur Freigeschaltetes, drei Tasten, Tauschen', () => {
 });
 
 await check('Anzug-Terminal öffnet mit leerer Taste', () => {
-  game.player.mods[0].abilities = ['dash', 'swarm', null];
+  game.player.mods[game.player.suitIndex].abilities = ['dash', 'swarm', null];
   game.player.undress();
   press('KeyR');
   press('KeyE');
@@ -1164,13 +1165,13 @@ await step('Nicht Kaufbares nennt den Grund', async () => {
 
 await step('Belegen im Baum hält über das Neuladen', async () => {
   await setup('core');
-  await page.evaluate(() => { game.player.mods[0].abilities = ['dash', 'swarm', null]; game.applyProgress(); game.gainXp(0); });
+  await page.evaluate(() => { game.player.mods[game.player.suitIndex].abilities = ['dash', 'swarm', null]; game.applyProgress(); game.gainXp(0); });
   await page.keyboard.press('t');
   await node('core').click();
   await page.locator(`${TREE} [data-slot="2"]`).click();
   const before = await page.evaluate(() => game.player.suit.abilities[2]);
   await open();
-  const after = await page.evaluate(() => [game.player.mods[0].abilities[2], game.progress.has('core')]);
+  const after = await page.evaluate(() => [game.player.mods[game.player.suitIndex].abilities[2], game.progress.has('core')]);
   return JSON.stringify([before, ...after]) === '["core","core",true]' || [before, after];
 });
 
@@ -1209,7 +1210,7 @@ await step('Baum und Details überlappen in keiner Fenstergröße', async () => 
 
 await step('Eingabetaste gedrückt halten belegt keine Taste um', async () => {
   await setup();
-  await page.evaluate(() => { game.player.mods[0].abilities = ['dash', 'swarm', null]; game.applyProgress(); });
+  await page.evaluate(() => { game.player.mods[game.player.suitIndex].abilities = ['dash', 'swarm', null]; game.applyProgress(); });
   await page.keyboard.press('t');
   await node('nova').focus();
   for (let i = 0; i < 5; i++) await page.keyboard.down('Enter'); // ab dem zweiten Mal Wiederholung
@@ -1844,7 +1845,7 @@ await check('Alte Spielstände: Belegung von Zunder und Nano-Anzug zieht zu Mark
   const mods = loadMods();
   localStorage.removeItem(old);
   localStorage.setItem(now, before);
-  return same([mods.length, mods[0], mods[1].abilities[0], mods.at(-1)], [11, { abilities: ['magnet', null, null], ult: null }, 'dash', { abilities: ['core', 'dash', null], ult: 'shield' }]);
+  return same([mods.length, mods[game.player.suitIndex], mods[game.player.suitIndex + 1].abilities[0], mods.at(-1)], [18, { abilities: ['magnet', null, null], ult: null }, 'dash', { abilities: ['core', 'dash', null], ult: 'shield' }]);
 });
 
 // ---------- Entwicklerkonsole ----------

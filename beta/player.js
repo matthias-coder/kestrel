@@ -9,6 +9,7 @@ import { PulseLook } from './fx.js';
 import { loadCharacter } from './charakter.js';
 import { dressCharacter } from './kleidung.js';
 import { ACTS, cycleLength, gait } from './bewegung.js';
+import { EARLY } from './fruehe.js';
 import { MASKS } from './masken.js';
 import { BOOT, FOREARM, HELMET, NECK, PELVIS, SHIN_FORM, THIGH_FORM, TORSO, UPPER_ARM, globe, handParts, helmetShape, hull, panel, round } from './anatomie.js';
 import { merge } from './dronemodels.js';
@@ -299,7 +300,7 @@ export class Player {
     this.setCharacter(loadCharacter());
     this.buildShots(scene);
     scene.add(this.group);
-    this.setSuit(0);
+    this.setSuit(SUITS.findIndex(suit => suit.id === 'mark22')); // bis man in der Halle wählt
     this.reset();
   }
 
@@ -513,6 +514,22 @@ export class Player {
     // Gewölbte Klappe, Ursprung am Scharnier; way = 1 zeigt nach hinten oder außen, -1 nach vorn
     const bowed = (points, thick, bevel, radius, way = 1) => panel(round(radius), points, { turn: way > 0 ? Math.PI : 0, lift: 0, thick, bevel }).translate(0, 0, -way * radius);
 
+    // Mark 1 bis 7 bringen ihre Teile je Zone selbst mit, siehe fruehe.js
+    const leather = new THREE.MeshStandardMaterial({ color: 0x1f1915, roughness: 0.9 });
+    const brass = new THREE.MeshStandardMaterial({ color: 0xa07a3a, metalness: 0.8, roughness: 0.4 });
+    const chrome = new THREE.MeshStandardMaterial({ color: 0xe2e6ec, metalness: 0.9, roughness: 0.25 });
+    this.materials.push(leather, brass, chrome);
+    const solid = (make, material, x, y, z, parent, rx = 0, ry = 0, rz = 0) =>
+      seat(() => make().applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z)), material, parent);
+    const kit = {
+      petrol, bone, steel, silver, seam, ink, tech, slate, leather, brass, chrome, glow, seat, solid, merge, armorOn, pair, cover, strip, crease, creases, oval, guts, chips, mirror, tube, box, ball, shell, plate,
+      torus: (r, w, turn) => new THREE.TorusGeometry(r, w, 8, 20, turn), sphere: (x, y, z) => new THREE.SphereGeometry(1, 20, 8, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(x, y, z), side: Math.PI / 2,
+    };
+    const early = (place, joints) => {
+      for (const [id, suit] of Object.entries(EARLY)) { only = id; suit[place]({ ...kit, ...joints }); }
+      only = null;
+    };
+
     // Reihenfolge: erst Neigung, dann Rollen um die Flugachse, dann Drehung
     this.body = joint(0, 1.1, 0, this.group, 'YZX');
 
@@ -587,7 +604,7 @@ export class Player {
     only = 'mark50'; // die goldenen Spitzen laufen von der Taille herunter
     pair(PELVIS, bone, this.body, 0.84, 0.03, [[-0.012, 0.068], [0.024, 0.068], [0.002, 0.026], [-0.028, -0.07], [-0.028, 0]], { lift: 0.02, thick: 0.008, bevel: 0.003, tier: 0 });
 
-    only = null;
+    early('hips', { body: this.body });
     // Taille und Brust
     zone = ZONE.chest;
     this.waist = joint(0, 0.1, 0, this.body);
@@ -978,8 +995,8 @@ export class Player {
     only = 'mark47';
     for (let i = 0; i < 3; i++) pair(TORSO, silver, this.waist, Math.PI, 0.22 - i * 0.07, [[0.026, 0.02], [0.13, 0.05], [0.135, 0], [0.026, -0.036]], flat);
 
-    only = null;
-    // Kopf: glatter Helm, bei allen Anzügen dieselbe Maske
+    early('torso', { waist: this.waist });
+    // Kopf: glatter Helm
     this.head = joint(0, 0.645, 0, this.waist, 'YXZ');
     skin(NECK, this.head, { low: -0.05, high: 0.12, step: 0.012, sides: 36 });
     // Gepanzerter Hals: der Kragen sitzt am Rumpf und reicht mit offenem V bis an den Kiefer, darüber dreht der Hals mit dem Kopf
@@ -1043,7 +1060,7 @@ export class Player {
     });
     const stuff = { armor: petrol, trim: bone, steel, silver, ink, slate, pale };
     for (const coat of new Set(Object.values(MASKS).map(m => stuff[m.shell ?? 'armor']))) {
-    only = Object.keys(MASKS).filter(id => stuff[MASKS[id].shell ?? 'armor'] === coat);
+    only = Object.keys(MASKS).filter(id => !MASKS[id].round && stuff[MASKS[id].shell ?? 'armor'] === coat);
       // Hinterkopf: Mittelstück mit Schacht, darunter Lamellen, seitlich je zwei Platten
       tile(coat, shells, Math.PI, [[-0.026, 0.1405], [0.026, 0.1405], [0.032, 0.03], [0.02, -0.018], [-0.02, -0.018], [-0.032, 0.03]], { holes: [[[-0.01, 0.082], [0.01, 0.082], [0.013, 0.034], [0.006, 0.014], [-0.006, 0.014], [-0.013, 0.034]]] });
       tile(bone, shells, Math.PI, [[-0.0045, 0.074], [0.0045, 0.074], [0.006, 0.036], [0, 0.026], [-0.006, 0.036]], { thick: 0.002, bevel: 0.0015 });
@@ -1062,8 +1079,9 @@ export class Player {
     this.maskHinge = joint(0, middle, 0, this.head);
     this.maskSeat = middle;
     for (const s of [-1, 1]) {
-
+      only = Object.keys(MASKS).filter(id => !MASKS[id].round); // Mark 1 hat keine Ohrkapseln
       for (const [size, reach, material] of [[0.033, 0.11, steel], [0.026, 0.113, bone], [0.019, 0.1145, dark], [0.01, 0.117, steel]]) part(tube(size, size, 0.02, 20), material, s * (reach - 0.01), middle - 0.012, 0, this.head, 0, 0, Math.PI / 2);
+      only = null;
 
       // Flächenstück zwischen zwei Abständen zur Gesichtsmitte
       const patch = (r, from, to, thetaA, thetaB, material) =>
@@ -1085,7 +1103,7 @@ export class Player {
         for (const line of lines) tile(ink, this.maskHinge, 0, strip(mirror(fine(line), s), 0.001), { lift: line[0][2] ?? 0.011, thick: 0.0006, bevel: 0.0004 });
         for (const [on, from, to] of crown) part(dome(0.1668, ...[front - s * from, front - s * to].sort((a, b) => a - b), 0, 0.605), stuff[on], 0, 0, 0, this.maskHinge);
       }
-      for (const { on = 'armor', whole: half, eyes, ...options } of parts) if (half) tile(stuff[on], this.maskHinge, 0, whole(half), eyes ? { ...options, holes: [eye, mirror(eye, -1)] } : options);
+      for (const { on = 'armor', whole: half, eyes, turn = 0, ...options } of parts) if (half) tile(stuff[on], turn ? shells : this.maskHinge, turn, whole(half), eyes ? { ...options, holes: [eye, mirror(eye, -1)] } : options);
     }
     only = null;
     zone = ZONE.helmet;
@@ -1259,7 +1277,7 @@ export class Player {
       armorOn(upper, bone, shoulder, s * 1.45, -0.185, mirror([[-0.022, 0.026], [0.004, 0.036], [0.034, 0.044], [0.032, 0.008], [0.016, -0.03], [0.016, -0.1], [-0.012, -0.1], [-0.012, -0.034], [-0.024, -0.008]], s), { lift: 0.014, thick: 0.005, bevel: 0.003, tier: 0 });
       lamp(upper, shoulder, s * 1.45, -0.178, s * 0.004, 1, s * 0.3);
 
-      only = null;
+      early('arm', { upper, shoulder, crown, s });
       zone = ZONE.forearm;
       const elbow = joint(0, -UPPER, 0, shoulder);
       const lower = FOREARM(s);
@@ -1350,7 +1368,7 @@ export class Player {
       armorOn(lower, petrol, elbow, s * side, -0.12, mirror([[-0.035, 0.055], [0.035, 0.055], [0.026, -0.07], [-0.026, -0.07]], s), { lift: 0.036, thick: 0.008, bevel: 0.004 });
       armorOn(lower, petrol, elbow, 0, -0.13, [[-0.022, 0.07], [0.022, 0.07], [0.018, -0.09], [-0.018, -0.09]], { lift: 0.014, thick: 0.01, bevel: 0.004 });
       armorOn(lower, bone, elbow, Math.PI, 0, [[-0.03, 0.02], [0, 0.038], [0.03, 0.02], [0.024, -0.026], [-0.024, -0.026]], { lift: 0.008, thick: 0.01 });
-      only = null;
+      early('forearm', { lower, elbow, s });
       nozzle(0, -0.288, 0, 0.044, elbow);           // Schubring ums Handgelenk
       part(band(0.047, 0.006), glow, 0, -0.316, 0, elbow);
       for (const flame of this.flames) if (flame.parent === elbow) flame.userData.hand = s < 0 ? 0 : 1;
@@ -1361,12 +1379,12 @@ export class Player {
       seat(() => merge(handParts(s).back), petrol, elbow);
       only = 'mark47'; // silberne Finger, roter Handrücken
       seat(() => merge(handParts(s, 1.05).skin), silver, elbow);
-      only = ['mark47', 'mark46', 'mark43', 'mark40', 'mark39'];
+      only = ['mark47', 'mark46', 'mark43', 'mark40', 'mark39', ...Object.keys(EARLY)];
       seat(() => merge(handParts(s, 1.05).back), petrol, elbow);
       only = 'mark38'; // Stahlhände
       seat(() => merge(handParts(s, 1.12).skin), steel, elbow);
       seat(() => merge(handParts(s, 1.12).back), bone, elbow);
-      only = ['mark50', 'mark46', 'mark45', 'mark43', 'mark42', 'mark41', 'mark40', 'mark39']; // Finger in der Anzugfarbe
+      only = ['mark50', 'mark46', 'mark45', 'mark43', 'mark42', 'mark41', 'mark40', 'mark39', ...Object.keys(EARLY)]; // Finger in der Anzugfarbe
       seat(() => merge(handParts(s, 1.05).skin), petrol, elbow);
       only = ['mark50', 'mark45', 'mark42', 'mark41']; // goldener Handrücken
       seat(() => merge(handParts(s, 1.05).back), bone, elbow);
@@ -1499,7 +1517,7 @@ export class Player {
       for (let i = 0; i < 2; i++) vein(upper, hip, -s * 0.35, -0.12 - i * 0.03, mirror([[-0.06, 0.03], [-0.03, 0], [0.05, -0.012]], s), 0.0022);
       armorOn(upper, petrol, hip, Math.PI, -0.2, [[-0.055, 0.1], [0.055, 0.1], [0.045, -0.11], [-0.045, -0.11]], { lift: 0.011, thick: 0.008, bevel: 0.006, tier: 0 });
 
-      only = null;
+      early('thigh', { upper, hip, s });
       zone = ZONE.shin;
       const knee = joint(0, -THIGH, 0, hip);
       strut(hip, [0, -0.3, 0.074], knee, [0, -0.1, 0.072], 0.012);
@@ -1611,7 +1629,7 @@ export class Player {
       for (let i = 0; i < 2; i++) vein(lower, knee, 0, -0.4 - i * 0.014, [[-0.085, 0.08], [-0.055, 0.02], [-0.03, 0], [0.03, 0], [0.055, 0.02], [0.085, 0.08]], 0.0032);
       only = 'mark22';
       cover(lower, bone, knee, -0.436, -0.414, 0.015);
-      only = null;
+      early('shin', { lower, knee, s });
       const ankle = joint(0, -SHIN, 0, knee);
       part(hull(BOOT, { high: 0.03 }), dark, 0, 0, 0, ankle);
       cover(BOOT, steel, ankle, -0.098, -0.082, 0.004); // Sohle
@@ -1649,14 +1667,14 @@ export class Player {
       for (const x of [-0.01, 0, 0.01]) crease(BOOT, ankle, 0, -0.03, [[x, 0.008], [x, -0.007]], 0.0145, 0.0012);
       only = ['mark50', 'mark45'];
       for (const e of [-1, 1]) vein(BOOT, ankle, e * 1.5, -0.045, mirror([[-0.09, -0.012], [-0.05, -0.012], [-0.02, 0.008], [0.03, 0.008], [0.05, 0.03]], e), 0.0035);
-      only = null;
+      early('boot', { lower, knee, ankle, s });
       return { hip, knee, ankle };
     });
 
     // Raketenstufe: Schalen wachsen von der Hüfte abwärts um beide Beine zusammen
     this.rocket = joint(0, 0, 0, this.body);
     this.rocket.visible = false;
-    const solid = (geometry, material, parent, y = 0) => {
+    const hung = (geometry, material, parent, y = 0) => {
       const mesh = new THREE.Mesh(geometry, material);
       mesh.position.y = y;
       mesh.castShadow = material !== glow;
@@ -1671,17 +1689,17 @@ export class Player {
       [-1.17, [[0.12, 0], [0.15, -0.08], [0.225, -0.24], [0.27, -0.42]], steel],
     ].map(([y, profile, material]) => {
       const stage = joint(0, y, 0, this.rocket);
-      solid(shell(profile), material, stage);
+      hung(shell(profile), material, stage);
       return stage;
     });
     steel.side = THREE.DoubleSide; // Düsenglocke ist innen hohl
-    for (const i of [0, 1, 2]) solid(band(0.252 - (i === 2 ? 0.024 : 0), 0.009), i === 1 ? glow : seam, this.stages[i], [-0.31, -0.33, -0.35][i]);
-    solid(band(0.268, 0.013), glow, this.stages[4], -0.415);
+    for (const i of [0, 1, 2]) hung(band(0.252 - (i === 2 ? 0.024 : 0), 0.009), i === 1 ? glow : seam, this.stages[i], [-0.31, -0.33, -0.35][i]);
+    hung(band(0.268, 0.013), glow, this.stages[4], -0.415);
     this.fins = [0, 1, 2].map(i => {
       const root = joint(0, -0.05, 0, this.stages[2]);
       root.rotation.y = Math.PI / 2 + i * Math.PI * 2 / 3;
       const fin = joint(0.23, 0, 0, root);
-      solid(plate([[0, 0], [0.32, -0.36], [0.32, -0.56], [0.03, -0.4]], 0.022, 0.01), petrol, fin);
+      hung(plate([[0, 0], [0.32, -0.36], [0.32, -0.56], [0.03, -0.4]], 0.022, 0.01), petrol, fin);
       return fin;
     });
     this.exhaust = joint(0, -0.36, 0, this.stages[4]);
