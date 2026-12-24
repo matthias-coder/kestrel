@@ -844,6 +844,35 @@ await check('Garderobe: Wahl wirkt sofort, wird gespeichert, Anzug kommt zurück
   return same([...seen, player.suited], [true, false, 'frau', 'frau', 'dutt', 'umhang', false, true]);
 });
 
+await check('Anzüge: Zunder im Regal, alle mit derselben Maske', () => {
+  onFoot(0);
+  const { player } = game;
+  const worn = player.suitIndex;
+  const bad = [];
+  let mask = null;
+  const suits = new Set([...game.stands, ...game.cores].map(s => s.suit));
+  for (const suit of suits) {
+    player.setSuit(suit);
+    player.finishSuitUp();
+    run(0.1);
+    // Maske = alles am Scharnier, was dieser Anzug zeigt
+    const shown = player.pieces.filter(p => p.mesh.visible && p.mesh.parent === player.maskHinge).map(p => player.pieces.indexOf(p)).join();
+    mask ??= shown;
+    if (!shown || shown !== mask) bad.push(`${player.suit.id}: andere Maske`);
+    if (player.pieces.some(p => p.only === 'zenit' && p.mesh.visible && p.mesh.parent === player.head)) bad.push(`${player.suit.id}: Finnen am Helm`);
+    player.group.traverse(o => { if (o.isMesh && o.geometry.attributes.position.array.some(Number.isNaN)) bad.push(`${player.suit.id}: kaputte Form`); });
+  }
+  const zunder = [...suits].find(suit => { player.setSuit(suit); return player.suit.id === 'zunder'; });
+  if (zunder === undefined) bad.push('Zunder fehlt in der Halle');
+  else {
+    if (player.livery.liveryOn.value !== 1) bad.push('Flammenlack fehlt');
+    player.setSuit(0);
+    if (player.livery.liveryOn.value !== 0) bad.push('Flammenlack bleibt am nächsten Anzug hängen');
+  }
+  player.setSuit(worn);
+  return bad.length === 0 || bad.join(' | ');
+});
+
 await check('Koffer: aufsteigen, zusammenfalten, im freien Fall', () => {
   const kurier = [...game.cores, ...game.stands].find(s => game.player.setSuit(s.suit) || game.player.suit.kase).suit;
   const drop = height => {

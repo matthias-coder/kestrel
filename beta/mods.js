@@ -35,9 +35,9 @@ export const OPTIONS = {
 // Nur für den Nano-Anzug: seine Kristalle können jede Form annehmen
 export const NANO_OPTIONS = {
   plates: { label: 'Panzerform', choices: [
-    { value: 'polar', name: 'Schuppen' }, { value: 'kestrel', name: 'Leicht' }, { value: 'basalt', name: 'Schwer' }, { value: 'zenit', name: 'Glatt' },
+    { value: 'polar', name: 'Schuppen' }, { value: 'kestrel', name: 'Leicht' }, { value: 'basalt', name: 'Schwer' }, { value: 'zenit', name: 'Glatt' }, { value: 'zunder', name: 'Harnisch' },
   ] },
-  helm: { label: 'Helm', choices: [{ value: 'polar', name: 'Visierband' }, { value: 'zenit', name: 'Lichtlinien' }] },
+  helm: { label: 'Helm', choices: [{ value: 'polar', name: 'Glatt' }, { value: 'zenit', name: 'Mit Finnen' }] },
   bulk: { label: 'Statur', choices: [
     { value: 0.86, name: 'Schlank' }, { value: 0.94, name: 'Athletisch' }, { value: 1.08, name: 'Kräftig' }, { value: 1.22, name: 'Massig' },
   ] },
@@ -84,7 +84,8 @@ export const FINISHES = {
 
 export function defaultMods(index) {
   const { id, armor, trim, glow, nano } = SUITS[index];
-  return { armor, trim, glow, visor: glow, finish: 'metal', helm: id, plates: id, abilities: [...DEFAULT_SLOTS], ult: null, ...(nano && NANO_DEFAULT) };
+  // Zenit trägt den glatten Helm; die Finnen gibt es nur noch als Wahl im Nano-Anzug
+  return { armor, trim, glow, visor: glow, finish: 'metal', helm: id === 'zenit' ? 'polar' : id, plates: id, abilities: [...DEFAULT_SLOTS], ult: null, ...(nano && NANO_DEFAULT) };
 }
 
 // Gespeichertes nur übernehmen, wenn es die Auswahl noch gibt
