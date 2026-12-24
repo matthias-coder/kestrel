@@ -45,23 +45,25 @@ export function surface(rings, { swell = null, square = 2.25 } = {}) {
   return { at, frame, radius, low: rows[0][0], high: rows.at(-1)[0] };
 }
 
-const build = (positions, normals, uvs, index) => {
+// deep: 0 = frei liegend, 1 = tief in einer Fuge; der Lack wird dort dunkler, siehe growable in player.js
+const build = (positions, normals, uvs, index, deep = null) => {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  if (deep) g.setAttribute('deep', new THREE.Float32BufferAttribute(deep, 1));
   if (index) g.setIndex(index);
   return g;
 };
 
 // Geschlossene Hülle rundherum von low bis high; mit lift bekommt sie umgelegte Ränder
-export function hull(face, { low = face.low, high = face.high, lift = 0, sides = 22, step = 0.04, lip = lift ? 0.012 : 0 } = {}) {
+export function hull(face, { low = face.low, high = face.high, lift = 0, sides = 22, step = 0.04, lip = lift ? 0.016 : 0 } = {}) {
   const count = Math.max(1, Math.round((high - low) / step));
   const rows = [];
   if (lip) rows.push([low, lift - lip, -1]);
   for (let i = 0; i <= count; i++) rows.push([low + (high - low) * i / count, lift, 0]);
   if (lip) rows.push([high, lift - lip, 1]);
-  const [positions, normals, uvs, index] = [[], [], [], []];
+  const [positions, normals, uvs, index, deep] = [[], [], [], [], []];
   rows.forEach(([y, l, edge], r) => {
     for (let c = 0; c <= sides; c++) {
       const a = PI + c / sides * PI * 2;
@@ -70,6 +72,7 @@ export function hull(face, { low = face.low, high = face.high, lift = 0, sides =
       positions.push(...face.at(a, y, l));
       normals.push(...out);
       uvs.push(c / sides, r / rows.length);
+      deep.push(edge ? 1 : 0);
       const n = r * (sides + 1) + c;
       if (r < rows.length - 1 && c < sides) index.push(n, n + sides + 1, n + 1, n + 1, n + sides + 1, n + sides + 2);
     }
@@ -85,7 +88,7 @@ export function hull(face, { low = face.low, high = face.high, lift = 0, sides =
       if (c < sides) index.push(start, ...(dir > 0 ? [start + c + 2, start + c + 1] : [start + c + 1, start + c + 2]));
     }
   }
-  return build(positions, normals, uvs, index);
+  return build(positions, normals, uvs, index, lip ? deep : null);
 }
 
 // Dreiecke teilen, bis keine Kante länger als size ist. Gleiche Kanten werden gleich geteilt, es entstehen keine Risse
@@ -111,27 +114,48 @@ function refine(geometry, size) {
   return done;
 }
 
-// Panzerplatte: Umriss in Metern um (turn, y) auf der Fläche, thick = Stärke, lift = Abstand zur Haut
-export function panel(face, outline, { turn = 0, y = 0, lift = 0.008, thick = 0.014, bevel = 0.006 } = {}) {
-  const shape = new THREE.Shape(outline.map(([px, py]) => new THREE.Vector2(px, py)));
-  const flat = new THREE.ExtrudeGeometry(shape, { depth: thick, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 1, steps: 1, curveSegments: 6 });
-  const vertices = refine(flat.index ? flat.toNonIndexed() : flat, 0.042);
-  flat.dispose();
+// Umriss nach innen versetzt; an spitzen Ecken begrenzt, damit nichts überschlägt
+function inset(outline, by) {
+  const area = outline.reduce((sum, [x, y], i) => { const [u, v] = outline[(i + 1) % outline.length]; return sum + x * v - u * y; }, 0);
+  const way = Math.sign(area);
+  return outline.map(([x, y], i) => {
+    const [ax, ay] = outline.at(i - 1);
+    const [bx, by_] = outline[(i + 1) % outline.length];
+    const [l, m] = [hypot(x - ax, y - ay) || 1, hypot(bx - x, by_ - y) || 1];
+    const [nx, ny, ox, oy] = [-(y - ay) / l, (x - ax) / l, -(by_ - y) / m, (bx - x) / m];
+    const k = way * by / Math.max(0.45, 1 + nx * ox + ny * oy);
+    return [x + (nx + ox) * k, y + (ny + oy) * k];
+  });
+}
+
+// Panzerplatte: Umriss in Metern um (turn, y) auf der Fläche, thick = Stärke, lift = Abstand zur Haut.
+// Die Schräge liegt innerhalb des Umrisses, so bleiben Fugen offen. tier = Höhe einer zweiten, eingerückten Ebene
+export function panel(face, outline, { turn = 0, y = 0, lift = 0.008, thick = 0.014, bevel = 0.006, tier = 0, rim = 0.013 } = {}) {
+  const [positions, normals, uvs, deep] = [[], [], [], []];
   const r = face.radius(y) + lift;
-  const [positions, normals, uvs] = [[], [], []];
-  for (let i = 0; i < vertices.length; i += 3) {
-    for (const [px, py, pz, nx, ny, nz] of [vertices[i], vertices[i + 2], vertices[i + 1]]) { // Drehsinn kehrt sich beim Auflegen um
-      const a = turn + px / r;
-      const { around, up, out } = face.frame(a, y + py, lift + pz);
-      positions.push(...face.at(a, y + py, lift + pz));
-      normals.push(...around.multiplyScalar(nx).addScaledVector(up, ny).addScaledVector(out, nz).normalize());
-      uvs.push(px * 2, py * 2);
+  const layer = (points, base, height, edge, shade) => {
+    const flat = new THREE.ExtrudeGeometry(new THREE.Shape(points.map(([px, py]) => new THREE.Vector2(px, py))), { depth: height, bevelEnabled: true, bevelSize: edge, bevelOffset: -edge, bevelThickness: edge, bevelSegments: 1, steps: 1, curveSegments: 6 });
+    const vertices = refine(flat.index ? flat.toNonIndexed() : flat, 0.042);
+    flat.dispose();
+    for (let i = 0; i < vertices.length; i += 3) {
+      for (const [px, py, pz, nx, ny, nz] of [vertices[i], vertices[i + 2], vertices[i + 1]]) { // Drehsinn kehrt sich beim Auflegen um
+        const a = turn + px / r;
+        const { around, up, out } = face.frame(a, y + py, base + pz);
+        positions.push(...face.at(a, y + py, base + pz));
+        normals.push(...around.multiplyScalar(nx).addScaledVector(up, ny).addScaledVector(out, nz).normalize());
+        uvs.push(px * 2, py * 2);
+        deep.push(pz <= height * 0.5 ? shade : 0);
+      }
     }
-  }
-  return build(positions, normals, uvs);
+  };
+  layer(outline, lift, thick, bevel, 0.9);
+  if (tier) layer(inset(outline, bevel + rim), lift + thick + bevel, tier, Math.min(0.004, tier / 2), 0.75);
+  return build(positions, normals, uvs, null, deep);
 }
 
 // Einfacher Zylinder, für gewölbte Klappen
+// Kugelfläche für Platten auf der Schulter
+export const globe = r => surface(Array.from({ length: 9 }, (_, i) => { const y = -0.4 + i * 0.17; const w = Math.sqrt(1 - Math.min(0.97, y * y)) * r; return [y * r, w, w, w]; }), { square: 2 });
 export const round = r => surface([[-1, r, r, r], [1, r, r, r]], { square: 2 });
 
 // ---------- Maße, jeweils um das Gelenk ----------
@@ -159,6 +183,13 @@ export const THIGH_FORM = s => surface([
 export const SHIN_FORM = s => surface([
   [0.05, 0.057, 0.06, 0.055], [-0.02, 0.058, 0.062, 0.055], [-0.08, 0.058, 0.055, 0.066], [-0.15, 0.064, 0.051, 0.082, s * 0.002], [-0.22, 0.061, 0.048, 0.08], [-0.31, 0.047, 0.043, 0.057], [-0.4, 0.037, 0.039, 0.041], [-0.5, 0.035, 0.04, 0.038],
 ]);
+// Helm um seine Mitte, gleiche Form wie headShape in player.js
+export const HELMET = surface(Array.from({ length: 13 }, (_, i) => {
+  const t = -0.96 + i * 0.16;
+  const down = Math.max(0, -t);
+  const round = Math.sqrt(1 - t * t);
+  return [t * (t > 0 ? 0.152 : 0.15), 0.123 * (1 - 0.3 * down * down) * round, 0.15 * (0.99 + 0.1 * down) * round, 0.15 * (1.03 - 0.42 * down) * round];
+}), { square: 2 });
 // Fuß: vorn der Spann, der zu den Zehen abfällt
 export const BOOT = surface([
   [-0.098, 0.047, 0.196, 0.076], [-0.075, 0.049, 0.198, 0.08], [-0.055, 0.047, 0.176, 0.078], [-0.03, 0.044, 0.122, 0.072], [0, 0.042, 0.074, 0.062], [0.04, 0.043, 0.054, 0.052], [0.08, 0.045, 0.05, 0.05],

@@ -10,7 +10,7 @@ import { loadCharacter } from './charakter.js';
 import { dressCharacter } from './kleidung.js';
 import { CASE_HEIGHT, buildCase } from './koffer.js';
 import { ACTS, cycleLength, gait } from './bewegung.js';
-import { BOOT, FOREARM, NECK, PELVIS, SHIN_FORM, THIGH_FORM, TORSO, UPPER_ARM, handParts, hull, panel, round } from './anatomie.js';
+import { BOOT, FOREARM, HELMET, NECK, PELVIS, SHIN_FORM, THIGH_FORM, TORSO, UPPER_ARM, globe, handParts, hull, panel, round } from './anatomie.js';
 import { merge } from './dronemodels.js';
 
 // Stellschrauben für das Fluggefühl
@@ -217,12 +217,12 @@ function growable(material, uniforms) {
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vNano; varying vec3 vSpot; varying vec3 vFace; ${LIVERY_VERTEX}`)
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvNano = (modelMatrix * vec4(transformed, 1.0)).xyz; vSpot = transformed; vFace = normal; vRest = rest;');
+      .replace('#include <common>', `#include <common>\nvarying vec3 vNano; varying vec3 vSpot; varying vec3 vFace; ${LIVERY_VERTEX} attribute float deep; varying float vDeep;`)
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvNano = (modelMatrix * vec4(transformed, 1.0)).xyz; vSpot = transformed; vFace = normal; vRest = rest; vDeep = deep;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         ${LIVERY}
-        varying vec3 vNano; varying vec3 vSpot; varying vec3 vFace;
+        varying vec3 vNano; varying vec3 vSpot; varying vec3 vFace; varying float vDeep;
         uniform vec3 nanoCore; uniform float nanoFront; uniform vec3 nanoTint; uniform vec2 nanoGrain; uniform float nanoPattern; uniform float nanoTime;
         float nanoCell(vec3 p) { return fract(sin(dot(floor(p * nanoGrain.x), vec3(12.99, 78.23, 37.72))) * 43758.54); }
         // Leuchtlinien auf der Platte: 1 Waben, 2 Adern, 3 Schaltkreis
@@ -250,8 +250,9 @@ function growable(material, uniforms) {
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         float nanoEdge = nanoFront - distance(vNano, nanoCore) - nanoCell(vNano) * nanoGrain.y;
         if (nanoEdge < 0.0) discard;`)
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = liveryPaint(diffuseColor.rgb);')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = liveryPaint(diffuseColor.rgb) * (1.0 - 0.88 * vDeep);')
       .replace('#include <opaque_fragment>', `outgoingLight += nanoTint * (1.0 - smoothstep(0.0, 0.16, nanoEdge)) * 2.0;
+        outgoingLight *= 1.0 - 0.6 * vDeep; // auch Spiegelungen verschwinden in der Fuge
         if (nanoPattern > 0.5) outgoingLight += nanoTint * nanoLines() * (0.6 + 0.3 * sin(nanoTime * 2.2 - vNano.y * 5.0));
         #include <opaque_fragment>`);
   };
@@ -260,7 +261,7 @@ function growable(material, uniforms) {
 // Feste Werte für ein Standbild: fertig gewachsen, eigene Lackfarben
 const frozenLook = ({ nano, livery, pattern }) => ({
   ...nano, nanoFront: { value: 1000 }, nanoPattern: { value: pattern.value },
-  liveryOn: { value: 1 }, liveryMain: { value: livery.liveryMain.value.clone() }, liveryFire: { value: livery.liveryFire.value.clone() },
+  liveryOn: { value: livery.liveryOn.value }, liveryMain: { value: livery.liveryMain.value.clone() }, liveryFire: { value: livery.liveryFire.value.clone() },
 });
 
 export class Player {
@@ -346,7 +347,7 @@ export class Player {
   buildModel() {
     const petrol = new THREE.MeshPhysicalMaterial({ color: 0x0f5964, metalness: 0.75, roughness: 0.3, clearcoat: 0.7, clearcoatRoughness: 0.2 });
     const bone = new THREE.MeshPhysicalMaterial({ color: 0xe6dfd0, metalness: 0.25, roughness: 0.38, clearcoat: 0.5, clearcoatRoughness: 0.3 });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x20242e, metalness: 0.6, roughness: 0.5 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x14161b, metalness: 0.35, roughness: 0.65 });
     const steel = new THREE.MeshStandardMaterial({ color: 0x7d8794, metalness: 0.95, roughness: 0.32 });
     this.glow = new THREE.MeshBasicMaterial({ color: 0x4fb4ff });
 
@@ -411,7 +412,13 @@ export class Player {
       const middle = geometry.boundingBox.getCenter(new THREE.Vector3());
       return part(geometry.translate(-middle.x, -middle.y, -middle.z), material, middle.x, middle.y, middle.z, parent);
     };
-    const armorOn = (face, material, parent, turn, y, points, options) => seat(panel(face, points, { turn, y, ...options }), material, parent);
+    // Große Platten bekommen von selbst eine zweite, eingerückte Ebene; tier: 0 schaltet sie ab
+    const armorOn = (face, material, parent, turn, y, points, { lift = 0.008, thick = 0.014, bevel = 0.006, tier, ...rest } = {}) => {
+      const wide = i => Math.max(...points.map(p => p[i])) - Math.min(...points.map(p => p[i]));
+      const plain = material === glow || material === dark || material === seam;
+      const deep = plain ? { lift, thick, bevel } : { lift: lift * 1.25, thick: thick * 1.4, bevel: Math.min(bevel * 1.2, 0.009) };
+      return seat(panel(face, points, { turn, y, ...deep, tier: tier ?? (!plain && Math.min(wide(0), wide(1)) > 0.07 ? 0.008 : 0), ...rest }), material, parent);
+    };
     const pair = (face, material, parent, turn, y, points, options) => { for (const s of [-1, 1]) armorOn(face, material, parent, turn === Math.PI ? turn : s * turn, y, mirror(points, s), options); };
     const cover = (face, material, parent, low, high, lift) => seat(hull(face, { low, high, lift, sides: face === TORSO ? 32 : 22 }), material, parent);
     const skin = (face, parent, options) => part(hull(face, options), dark, 0, 0, 0, parent);
@@ -438,6 +445,8 @@ export class Player {
     for (let i = 0; i < 3; i++) cover(TORSO, i === 1 ? petrol : bone, this.waist, -0.01 + i * 0.068, 0.046 + i * 0.068, 0.012);
     cover(TORSO, seam, this.waist, 0.352, 0.359, 0.016);
     for (let i = 0; i < 3; i++) pair(TORSO, i === 1 ? glow : seam, this.waist, 1.2, 0.32 - i * 0.03, [[-0.05, 0.004], [0.05, 0.004], [0.05, -0.004], [-0.05, -0.004]], { lift: 0.014, thick: 0.002, bevel: 0.002 }); // Kiemen
+    pair(TORSO, petrol, this.waist, 0, 0.46, [[0.012, 0.1], [0.08, 0.118], [0.16, 0.1], [0.2, 0.03], [0.17, -0.06], [0.09, -0.088], [0.012, -0.07]], { lift: 0.014, thick: 0.012, bevel: 0.009, tier: 0.008 });
+    pair(TORSO, petrol, this.waist, 0, 0.285, [[0.012, 0.055], [0.1, 0.045], [0.12, -0.03], [0.012, -0.05]], { lift: 0.012, thick: 0.01, bevel: 0.007 });
     pair(TORSO, bone, this.waist, Math.PI, 0.42, [[0.02, 0.1], [0.05, 0.13], [0.11, 0.13], [0.16, 0.08], [0.16, 0], [0.11, -0.11], [0.06, -0.15], [0.03, -0.12]], { lift: 0.018, thick: 0.014, bevel: 0.01 });
     only = null;
     not = SMOOTH;
@@ -480,24 +489,28 @@ export class Player {
     armorOn(TORSO, bone, this.waist, 0, 0.45, [[-0.1, 0.11], [0.1, 0.11], [0.085, -0.06], [0, -0.14], [-0.085, -0.06]], { lift: 0.036, thick: 0.02, bevel: 0.01 });
     only = null;
 
-    // Zunder: geschlossener Harnisch, geschichtete Brust, Bauchplatten, silberne Flanken
+    // Zunder: einzelne, gestaffelte Platten über dunklem Unterbau
     only = 'zunder';
-    cover(TORSO, petrol, this.waist, 0.225, 0.64, 0.008);
-    cover(TORSO, bone, this.waist, 0.636, 0.65, 0.012);
-    // Eckiger Reaktor: der runde Kern steckt dahinter
-    armorOn(TORSO, bone, this.waist, 0, 0.46, [[-0.05, 0.024], [-0.04, 0.034], [0.04, 0.034], [0.05, 0.024], [0.05, -0.024], [0.04, -0.034], [-0.04, -0.034], [-0.05, -0.024]], { lift: 0.028, thick: 0.012, bevel: 0.004 });
-    armorOn(TORSO, glow, this.waist, 0, 0.46, [[-0.036, 0.016], [-0.03, 0.022], [0.03, 0.022], [0.036, 0.016], [0.036, -0.016], [0.03, -0.022], [-0.03, -0.022], [-0.036, -0.016]], { lift: 0.044, thick: 0.002, bevel: 0.002 });
-    pair(TORSO, bone, this.waist, 0, 0.555, [[0.05, 0.035], [0.066, 0.04], [0.155, -0.02], [0.15, -0.034]], { lift: 0.012, thick: 0.012, bevel: 0.004 });
-    pair(TORSO, petrol, this.waist, 0, 0.455, [[0.006, 0.105], [0.05, 0.125], [0.13, 0.118], [0.165, 0.07], [0.17, -0.02], [0.13, -0.085], [0.06, -0.098], [0.006, -0.075]], { lift: 0.016, thick: 0.014, bevel: 0.007 });
-    pair(TORSO, bone, this.waist, 0, 0.45, [[0.186, 0.085], [0.222, 0.06], [0.232, -0.03], [0.2, -0.13], [0.15, -0.15], [0.183, -0.075], [0.192, 0]], { lift: 0.014, thick: 0.012, bevel: 0.005 });
-    pair(TORSO, petrol, this.waist, 0, 0.33, [[0.006, 0.03], [0.06, 0.012], [0.13, 0.024], [0.138, -0.022], [0.075, -0.034], [0.006, -0.018]], { lift: 0.014, thick: 0.01, bevel: 0.005 });
+    cover(TORSO, petrol, this.waist, 0.59, 0.642, 0.014);
+    cover(TORSO, bone, this.waist, 0.634, 0.652, 0.02);
+    // Brust: untere Lage, darauf der große Brustmuskel, außen die silberne Flanke
+    pair(TORSO, petrol, this.waist, 0, 0.46, [[0.008, 0.115], [0.06, 0.135], [0.135, 0.125], [0.172, 0.07], [0.176, -0.02], [0.135, -0.085], [0.06, -0.1], [0.008, -0.078]], { lift: 0.014, thick: 0.02, bevel: 0.008, tier: 0.012, rim: 0.016 });
+    pair(TORSO, bone, this.waist, 0, 0.45, [[0.186, 0.085], [0.225, 0.06], [0.238, -0.03], [0.205, -0.135], [0.15, -0.155], [0.18, -0.08], [0.192, 0]], { lift: 0.006, thick: 0.016 });
+    pair(TORSO, bone, this.waist, 0, 0.565, [[0.05, 0.03], [0.066, 0.038], [0.16, -0.012], [0.155, -0.03]], { lift: 0.022, thick: 0.014, bevel: 0.004 });
+    pair(TORSO, petrol, this.waist, 0, 0.332, [[0.006, 0.026], [0.06, 0.008], [0.132, 0.022], [0.142, -0.022], [0.075, -0.034], [0.006, -0.018]], { lift: 0.008, thick: 0.014, bevel: 0.005 });
+    // Eckiger Reaktor in tiefer Fassung: der runde Kern steckt dahinter
+    armorOn(TORSO, petrol, this.waist, 0, 0.462, [[-0.075, 0.03], [-0.055, 0.052], [0.055, 0.052], [0.075, 0.03], [0.062, -0.035], [0.035, -0.055], [-0.035, -0.055], [-0.062, -0.035]], { lift: 0.026, thick: 0.016, tier: 0 });
+    armorOn(TORSO, glow, this.waist, 0, 0.462, [[-0.034, 0.014], [-0.028, 0.02], [0.028, 0.02], [0.034, 0.014], [0.034, -0.014], [0.028, -0.02], [-0.028, -0.02], [-0.034, -0.014]], { lift: 0.066, thick: 0.002, bevel: 0.002 });
+    for (const e of [-1, 1]) armorOn(TORSO, bone, this.waist, 0, 0.462 + e * 0.028, [[-0.044, -0.006], [-0.038, 0.006], [0.038, 0.006], [0.044, -0.006]].map(([x, y]) => [x, y * e]), { lift: 0.052, thick: 0.012, bevel: 0.003 });
+    pair(TORSO, bone, this.waist, 0, 0.462, [[0.037, 0.022], [0.046, 0.018], [0.046, -0.018], [0.037, -0.022]], { lift: 0.052, thick: 0.012, bevel: 0.003 });
     for (let i = 0; i < 4; i++) { // Bauch: vier Reihen, nach unten schmaler, daneben die schrägen Flanken
       const w = 0.078 - i * 0.006;
-      pair(TORSO, petrol, this.waist, 0, 0.262 - i * 0.068, [[0.004, 0.028], [w * 0.8, 0.03], [w, 0.004], [w * 0.84, -0.028], [0.004, -0.03]], { lift: 0.01, thick: 0.012, bevel: 0.005 });
-      pair(TORSO, i % 2 ? bone : petrol, this.waist, 0, 0.255 - i * 0.068, [[w + 0.02, 0.028], [w + 0.075, 0.046], [w + 0.07, -0.012], [w + 0.014, -0.028]], { lift: 0.007, thick: 0.01, bevel: 0.005 });
+      pair(TORSO, petrol, this.waist, 0, 0.262 - i * 0.068, [[0.004, 0.028], [w * 0.8, 0.03], [w, 0.002], [w * 0.84, -0.029], [0.004, -0.031]], { lift: 0.008, thick: 0.015, bevel: 0.006, tier: 0.006, rim: 0.006 });
+      pair(TORSO, i % 2 ? bone : petrol, this.waist, 0, 0.255 - i * 0.068, [[w + 0.016, 0.026], [w + 0.08, 0.046], [w + 0.075, -0.014], [w + 0.01, -0.03]], { lift: 0.004, thick: 0.014, bevel: 0.006, tier: 0 });
     }
-    pair(TORSO, petrol, this.waist, Math.PI, 0.43, [[0.03, 0.14], [0.1, 0.15], [0.175, 0.09], [0.17, -0.03], [0.11, -0.15], [0.04, -0.19]], { lift: 0.014, thick: 0.014, bevel: 0.007 });
-    pair(TORSO, bone, this.waist, Math.PI, 0.32, [[0.125, 0.05], [0.19, 0.12], [0.2, 0.02], [0.13, -0.08]], { lift: 0.012, thick: 0.01, bevel: 0.005 });
+    pair(TORSO, petrol, this.waist, 1.75, 0.32, [[-0.03, 0.09], [0.05, 0.1], [0.045, -0.1], [-0.02, -0.12]], { lift: 0.006, thick: 0.014 });
+    pair(TORSO, petrol, this.waist, Math.PI, 0.43, [[0.032, 0.14], [0.1, 0.15], [0.175, 0.09], [0.17, -0.03], [0.11, -0.15], [0.04, -0.19]], { lift: 0.012, thick: 0.02, bevel: 0.008, tier: 0.012, rim: 0.016 });
+    pair(TORSO, petrol, this.waist, Math.PI, 0.17, [[0.03, 0.05], [0.12, 0.08], [0.11, -0.07], [0.03, -0.09]], { lift: 0.006, thick: 0.014 });
     only = null;
 
     // Kopf: glatter Helm, bei allen Anzügen dieselbe Maske
@@ -560,15 +573,14 @@ export class Player {
         part(dome(r, Math.min(front - s * from, front - s * to), Math.max(front - s * from, front - s * to), thetaA, thetaB), material, 0, 0, 0, this.maskHinge);
       zone = ZONE.visor;
       const width = Math.PI / 2 - 0.48;
-      patch(0.159, 0, width, 0.92, 2.38, bone);
-      // Alle Anzüge tragen dieselbe Maske: schmale Augen in glatter Platte, dunkle Stirn und Wangen, Mundfuge
-      patch(0.1625, 0.17, 0.62, 1.39, 1.465, this.visor);
-      patch(0.1615, 0.13, 0.7, 1.35, 1.39, seam);
-      patch(0.1635, 0, width, 0.92, 1.18, petrol);
-      patch(0.1635, 0, 0.13, 1.18, 1.3, petrol);
-      patch(0.1625, 0.66, width, 1.62, 2.38, petrol);
-      patch(0.1615, 0, 0.36, 1.985, 2.005, dark);
-      patch(0.1615, 0.36, 0.385, 1.985, 2.38, dark);
+      patch(0.158, 0, width, 0.92, 2.38, dark); // dunkler Grund, darin liegen Augen und Fugen
+      // Alle Anzüge tragen dieselbe Maske: glatte Stirn, versenkte Augen, Wangen, Gesichtsplatte und Kinn
+      const mask = (material, y, points, options) => armorOn(HELMET, material, this.maskHinge, 0, y, mirror(points, s), { tier: 0, ...options });
+      mask(this.visor, 0.011, [[0.018, -0.005], [0.018, 0.006], [0.066, 0.006], [0.07, 0.002], [0.064, -0.005]], { lift: 0.0045, thick: 0.002, bevel: 0.001 });
+      mask(petrol, 0.06, [[0, 0.05], [0.055, 0.045], [0.1, 0.022], [0.106, -0.03], [0.07, -0.035], [0.014, -0.035], [0.008, -0.042], [0, -0.042]], { lift: 0.004, thick: 0.009, bevel: 0.004 });
+      mask(bone, -0.035, [[0, 0.05], [0.009, 0.046], [0.014, 0.034], [0.058, 0.033], [0.074, 0.041], [0.079, 0.012], [0.07, -0.03], [0.036, -0.026], [0.03, -0.022], [0, -0.022]], { lift: 0.006, thick: 0.009, bevel: 0.004 });
+      mask(bone, -0.087, [[0, 0.024], [0.027, 0.024], [0.034, 0.019], [0.062, 0.015], [0.048, -0.014], [0.026, -0.034], [0, -0.036]], { lift: 0.005, thick: 0.011, bevel: 0.004 });
+      mask(petrol, -0.03, [[0.084, 0.05], [0.112, 0.052], [0.114, 0.0], [0.092, -0.05], [0.056, -0.085], [0.052, -0.04], [0.068, -0.026], [0.086, 0.008]], { lift: 0.004, thick: 0.01, bevel: 0.004 });
       zone = ZONE.helmet;
       // Zenit: kantige, nach hinten gezogene Seitenfinnen
       only = 'zenit';
@@ -633,7 +645,7 @@ export class Player {
     };
     zone = ZONE.chest;
     for (const s of [-1, 1]) {
-      flap(bowed([[-0.042, 0], [0.042, 0], [0.028, -0.15], [-0.028, -0.15]], 0.01, 0.005, 0.2), bone, s * 0.085, 0.43, 0.186, this.waist, 'x', -1, 'brake');
+      flap(bowed([[-0.042, 0], [0.042, 0], [0.028, -0.15], [-0.028, -0.15]], 0.01, 0.005, 0.2), bone, s * 0.085, 0.43, 0.212, this.waist, 'x', -1, 'brake');
     }
 
     // Arme mit Unterarmdüsen
@@ -645,21 +657,25 @@ export class Player {
       const cap = (width, height, depth, open = 0.55) => new THREE.SphereGeometry(1, 22, 9, 0, Math.PI * 2, 0, Math.PI * open).scale(width, height, depth);
       zone = ZONE.arm;
       skin(upper, shoulder);
+      const crown = joint(s * 0.01, 0.002, 0, shoulder);
+      crown.rotation.z = -s * 0.3;
       only = 'zenit';
       part(cap(0.1, 0.1, 0.104), petrol, s * 0.012, 0, 0, shoulder, 0, 0, -s * 0.4);
       part(band(0.1, 0.007), bone, s * 0.006, -0.014, 0, shoulder, 0, 0, -s * 0.4);
       cover(upper, bone, shoulder, -0.3, 0.02, 0.008);
       cover(upper, seam, shoulder, -0.196, -0.19, 0.01);
       only = 'zunder'; // runde Kappe mit silberner Kante, darüber eine zweite Lage, darunter der Verlauf ins Rot
-      part(cap(0.098, 0.098, 0.102, 0.5), petrol, s * 0.01, 0.004, 0, shoulder, 0, 0, -s * 0.42);
-      part(cap(0.104, 0.1, 0.108, 0.3), petrol, s * 0.014, 0.012, 0, shoulder, 0, 0, -s * 0.5);
-      armorOn(round(0.098), bone, shoulder, s * side, -0.028, mirror([[-0.125, 0.012], [-0.05, 0.022], [0.05, 0.022], [0.125, 0.012], [0.1, -0.022], [0.04, -0.04], [-0.04, -0.04], [-0.1, -0.022]], s), { lift: 0.004, thick: 0.007, bevel: 0.004 });
+      part(cap(0.094, 0.094, 0.098, 0.52), dark, s * 0.01, 0.002, 0, shoulder, 0, 0, -s * 0.42);
+      armorOn(globe(0.096), petrol, crown, s * side, 0.024, mirror([[-0.09, 0], [-0.055, 0.036], [0.055, 0.036], [0.09, 0], [0.075, -0.03], [-0.075, -0.03]], s), { lift: 0.003, thick: 0.016, bevel: 0.008, tier: 0.01 });
+      for (const e of [0, Math.PI]) armorOn(globe(0.096), petrol, crown, e, 0.012, [[-0.05, 0.05], [0.05, 0.05], [0.055, -0.02], [0.03, -0.045], [-0.03, -0.045], [-0.055, -0.02]], { lift: 0.004, thick: 0.014 });
+      armorOn(globe(0.096), bone, crown, s * side, -0.024, mirror([[-0.12, 0.018], [-0.08, 0.014], [0.08, 0.014], [0.12, 0.018], [0.1, -0.014], [0.05, -0.034], [-0.05, -0.034], [-0.1, -0.014]], s), { lift: 0.006, thick: 0.016, bevel: 0.006, tier: 0 });
       cover(upper, petrol, shoulder, -0.31, 0, 0.008);
       armorOn(upper, petrol, shoulder, s * side, -0.2, mirror([[-0.045, 0.06], [0.045, 0.06], [0.04, -0.05], [0, -0.075], [-0.04, -0.05]], s), { lift: 0.012, thick: 0.009 });
       only = null;
       not = SMOOTH;
       part(cap(0.1, 0.103, 0.106, 0.43), petrol, s * 0.01, 0.002, 0, shoulder, 0, 0, -s * 0.38);
       part(cap(0.094, 0.097, 0.1, 0.6), bone, s * 0.01, 0.002, 0, shoulder, 0, 0, -s * 0.38);
+      armorOn(globe(0.1), petrol, crown, s * side, 0.026, mirror([[-0.07, 0.008], [-0.04, 0.046], [0.04, 0.046], [0.07, 0.008], [0.05, -0.02], [-0.05, -0.02]], s), { lift: 0.002, thick: 0.01 });
       armorOn(upper, petrol, shoulder, s * side, -0.2, mirror([[-0.06, 0.075], [0.06, 0.075], [0.05, -0.07], [0, -0.1], [-0.05, -0.07]], s), { lift: 0.007 });
       not = null;
       only = 'basalt';
@@ -681,7 +697,7 @@ export class Player {
       cover(lower, seam, elbow, -0.132, -0.126, 0.013);
       cover(lower, bone, elbow, -0.262, -0.244, 0.016);
       only = 'zunder'; // kräftiger Unterarmschutz in Stufen
-      armorOn(lower, petrol, elbow, s * side, -0.13, mirror([[-0.065, 0.085], [0.065, 0.085], [0.066, 0.02], [0.045, -0.1], [-0.045, -0.1], [-0.066, 0.02]], s), { lift: 0.018, thick: 0.014, bevel: 0.006 });
+      armorOn(lower, petrol, elbow, s * side, -0.13, mirror([[-0.065, 0.085], [0.065, 0.085], [0.066, 0.02], [0.045, -0.1], [-0.045, -0.1], [-0.066, 0.02]], s), { lift: 0.013, thick: 0.014, bevel: 0.007, tier: 0 });
       armorOn(lower, petrol, elbow, s * side, -0.12, mirror([[-0.035, 0.055], [0.035, 0.055], [0.026, -0.07], [-0.026, -0.07]], s), { lift: 0.036, thick: 0.008, bevel: 0.004 });
       armorOn(lower, petrol, elbow, 0, -0.13, [[-0.022, 0.07], [0.022, 0.07], [0.018, -0.09], [-0.018, -0.09]], { lift: 0.014, thick: 0.01, bevel: 0.004 });
       armorOn(lower, bone, elbow, Math.PI, 0, [[-0.03, 0.02], [0, 0.038], [0.03, 0.02], [0.024, -0.026], [-0.024, -0.026]], { lift: 0.008, thick: 0.01 });
@@ -695,7 +711,7 @@ export class Player {
       armorOn(lower, glow, elbow, 0, -0.14, [[-0.004, 0.07], [0.004, 0.07], [0.004, -0.09], [-0.004, -0.09]], { lift: 0.004, thick: 0.004, bevel: 0.002 });
       nozzle(s * 0.062, -0.235, 0.012, 0.027, elbow);
       for (const flame of this.flames) if (flame.parent === elbow) flame.userData.hand = s < 0 ? 0 : 1;
-      flap(bowed([[-0.034, 0], [0.034, 0], [0.024, -0.14], [-0.024, -0.14]], 0.009, 0.004, 0.07).rotateY(s * Math.PI / 2), bone, s * 0.082, -0.06, 0, elbow, 'z', s);
+      flap(bowed([[-0.034, 0], [0.034, 0], [0.024, -0.14], [-0.024, -0.14]], 0.009, 0.004, 0.07).rotateY(s * Math.PI / 2), bone, s * 0.107, -0.06, 0, elbow, 'z', s);
       flap(bowed([[-0.022, 0], [0.022, 0], [0.016, -0.11], [-0.016, -0.11]], 0.009, 0.004, 0.06, -1), bone, 0, -0.07, -0.066, elbow, 'x', 1, 'shot' + (s < 0 ? 0 : 1));
       not = null;
       // Hand mit einzelnen Fingern, auf dem Rücken Platten in der Anzugfarbe
@@ -722,11 +738,14 @@ export class Player {
       only = SMOOTH;
       cover(upper, petrol, hip, -0.41, -0.03, 0.01);
       only = 'zenit';
-      cover(upper, seam, hip, -0.204, -0.197, 0.012);
+      armorOn(upper, petrol, hip, s * 0.3, -0.17, mirror([[-0.06, 0.09], [0.06, 0.11], [0.075, 0], [0.05, -0.13], [-0.04, -0.13], [-0.065, -0.02]], s), { lift: 0.01, thick: 0.012, bevel: 0.008 });
+      armorOn(upper, petrol, hip, Math.PI, -0.2, [[-0.055, 0.1], [0.055, 0.1], [0.045, -0.11], [-0.045, -0.11]], { lift: 0.01, thick: 0.01, bevel: 0.007 });
       cover(upper, bone, hip, -0.405, -0.382, 0.015);
       only = 'zunder'; // silberner Rahmen um die Oberschenkelplatte
-      armorOn(upper, bone, hip, s * 0.25, -0.17, mirror([[-0.07, 0.06], [0.05, 0.115], [0.09, 0.04], [0.07, -0.09], [0.01, -0.14], [-0.05, -0.1]], s), { lift: 0.013, thick: 0.009, bevel: 0.005 });
-      armorOn(upper, petrol, hip, s * 0.25, -0.165, mirror([[-0.052, 0.045], [0.044, 0.09], [0.07, 0.03], [0.052, -0.075], [0.008, -0.112], [-0.036, -0.08]], s), { lift: 0.022, thick: 0.01, bevel: 0.006 });
+      armorOn(upper, petrol, hip, 0, -0.355, [[-0.05, 0.02], [0, 0.0], [0.05, 0.02], [0.05, -0.03], [-0.05, -0.03]], { lift: 0.012, thick: 0.012 });
+      armorOn(upper, petrol, hip, Math.PI, -0.2, [[-0.06, 0.11], [0.06, 0.11], [0.05, -0.1], [0, -0.13], [-0.05, -0.1]], { lift: 0.011, thick: 0.012 });
+      armorOn(upper, bone, hip, s * 0.25, -0.17, mirror([[-0.07, 0.06], [0.05, 0.115], [0.09, 0.04], [0.07, -0.09], [0.01, -0.14], [-0.05, -0.1]], s), { lift: 0.012, thick: 0.014, bevel: 0.006, tier: 0 });
+      armorOn(upper, petrol, hip, s * 0.25, -0.165, mirror([[-0.052, 0.045], [0.044, 0.09], [0.07, 0.03], [0.052, -0.075], [0.008, -0.112], [-0.036, -0.08]], s), { lift: 0.026, thick: 0.014, bevel: 0.007 });
       armorOn(upper, petrol, hip, s * 1.75, -0.2, mirror([[-0.04, 0.12], [0.045, 0.12], [0.035, -0.12], [-0.03, -0.12]], s), { lift: 0.013, thick: 0.01 });
       only = null;
       not = SMOOTH;
@@ -738,7 +757,7 @@ export class Player {
       zone = ZONE.shin;
       const knee = joint(0, -THIGH, 0, hip);
       only = 'polar';
-      for (let i = 0; i < 3; i++) flap(scale(0.07 - i * 0.008), i % 2 ? bone : petrol, 0, -0.06 - i * 0.1, -0.138 + i * 0.008, hip, 'x', 1, 'brake');
+      for (let i = 0; i < 3; i++) flap(scale(0.07 - i * 0.008), i % 2 ? bone : petrol, 0, -0.06 - i * 0.1, -0.158 + i * 0.008, hip, 'x', 1, 'brake');
       only = null;
       strut(hip, [0, -0.3, 0.074], knee, [0, -0.1, 0.072], 0.012);
       part(ball(0.058), dark, 0, 0, 0, knee);
@@ -749,17 +768,19 @@ export class Player {
       armorOn(lower, petrol, knee, 0, 0.022, [[-0.058, 0.012], [-0.03, 0.052], [0.03, 0.052], [0.058, 0.012], [0.05, -0.022], [-0.05, -0.022]], { lift: 0.014, thick: 0.014, bevel: 0.007 });
       armorOn(lower, bone, knee, 0, -0.012, [[-0.046, 0.006], [0.046, 0.006], [0.046, -0.006], [-0.046, -0.006]], { lift: 0.014, thick: 0.01, bevel: 0.003 });
       armorOn(lower, petrol, knee, 0, -0.07, [[-0.066, 0.042], [0.066, 0.042], [0.07, 0], [0.03, -0.05], [0, -0.075], [-0.03, -0.05], [-0.07, 0]], { lift: 0.014, thick: 0.013, bevel: 0.006 });
+      armorOn(lower, petrol, knee, 0, -0.27, [[-0.04, 0.12], [0, 0.085], [0.04, 0.12], [0.05, 0.02], [0.034, -0.135], [-0.034, -0.135], [-0.05, 0.02]], { lift: 0.012, thick: 0.012, tier: 0.007 });
+      for (const e of [-1, 1]) armorOn(lower, petrol, knee, e * 1.75, -0.24, mirror([[-0.045, 0.12], [0.03, 0.14], [0.045, 0.02], [0.022, -0.13], [-0.03, -0.15], [-0.05, 0]], e), { lift: 0.01, thick: 0.01, tier: 0.006 });
       only = SMOOTH;
       cover(lower, petrol, knee, -0.425, -0.045, 0.011);
       only = 'zenit';
-      cover(lower, seam, knee, -0.183, -0.176, 0.013);
+      armorOn(lower, petrol, knee, 0, -0.24, [[-0.045, 0.13], [0.045, 0.13], [0.055, 0.02], [0.034, -0.14], [-0.034, -0.14], [-0.055, 0.02]], { lift: 0.011, thick: 0.012, bevel: 0.007 });
       only = SMOOTH;
       cover(lower, bone, knee, -0.436, -0.414, 0.015);
       only = null;
       not = SMOOTH;
       armorOn(lower, bone, knee, 0, 0, [[-0.042, 0.03], [0, 0.066], [0.042, 0.03], [0.034, -0.04], [0, -0.06], [-0.034, -0.04]], { lift: 0.012, thick: 0.014, bevel: 0.008 });
       armorOn(lower, petrol, knee, 0, -0.24, [[-0.085, 0.13], [-0.045, 0.165], [0, 0.135], [0.045, 0.165], [0.085, 0.13], [0.084, -0.02], [0.056, -0.17], [-0.056, -0.17], [-0.084, -0.02]], { lift: 0.008, thick: 0.013 });
-      armorOn(lower, glow, knee, 0, -0.25, [[-0.005, 0.1], [0.005, 0.1], [0.004, -0.13], [-0.004, -0.13]], { lift: 0.024, thick: 0.003, bevel: 0.002 });
+      armorOn(lower, glow, knee, 0, -0.25, [[-0.005, 0.1], [0.005, 0.1], [0.004, -0.13], [-0.004, -0.13]], { lift: 0.05, thick: 0.003, bevel: 0.002 });
       cover(lower, bone, knee, -0.435, -0.415, 0.01);
       nozzle(-0.028, -0.3, 0.078, 0.028, knee);
       nozzle(0.028, -0.3, 0.078, 0.028, knee);
@@ -834,7 +855,7 @@ export class Player {
     // Offene Schalen brauchen beidseitiges Zeichnen
     for (const material of [petrol, bone]) material.side = THREE.DoubleSide;
     this.markRest(petrol);
-    for (const layer of this.under) layer.size = layer.mesh.scale.clone();
+    for (const layer of this.under) Object.assign(layer, { size: layer.mesh.scale.clone(), seat: layer.mesh.position.clone() });
     for (const flapping of this.panels) flapping.seat = flapping.hinge.position.clone();
     for (const piece of this.pieces) {
       piece.seat = piece.mesh.position.clone();
@@ -922,8 +943,12 @@ export class Player {
       piece.full = piece.mesh.scale.clone();
     }
     // Unteranzug und Klappen wachsen mit, sonst klafft oder versinkt der Panzer
-    for (const { mesh, size } of this.under) mesh.scale.copy(size).multiply(new THREE.Vector3(suit.bulk, 1, suit.bulk));
-    for (const { hinge, seat } of this.panels) hinge.position.copy(seat).multiply(new THREE.Vector3(suit.bulk, 1, suit.bulk));
+    const wider = new THREE.Vector3(suit.bulk, 1, suit.bulk);
+    for (const { mesh, size, seat } of this.under) {
+      mesh.scale.copy(size).multiply(wider);
+      mesh.position.copy(seat).multiply(wider);
+    }
+    for (const { hinge, seat } of this.panels) hinge.position.copy(seat).multiply(wider);
     this.breadth = 1 + (suit.bulk - 1) * 0.8;
     this.showPieces(this.suited);
   }
@@ -939,7 +964,7 @@ export class Player {
     }
     for (const { sleeve, rod } of this.struts) sleeve.visible = rod.visible = visible;
     // Der Kern sitzt auf der jeweils äußersten Brustschicht
-    this.core.position.z = !visible ? -this.outfit.front : ({ basalt: -0.198, zenit: -0.152, zunder: -0.11 }[this.suit.plates] ?? -0.162) * this.suit.bulk;
+    this.core.position.z = !visible ? -this.outfit.front : ({ basalt: -0.222, zenit: -0.182, zunder: -0.1 }[this.suit.plates] ?? -0.176) * this.suit.bulk;
   }
 
   // Person im Anzug neu aufbauen, siehe charakter.js
@@ -1225,8 +1250,8 @@ export class Player {
       if (o.material.blending === THREE.AdditiveBlending) o.visible = false;
       if (!materials.has(o.material)) {
         const twin = o.material.clone();
-        // Kopien verlieren den Lack-Shader; hier mit festen Werten, damit das Regal den Anzugwechsel nicht mitmacht
-        if (o.material === this.armor && this.suit.livery) growable(twin, frozenLook(this));
+        // Kopien verlieren den Lack-Shader; er bekommt sie hier mit festen Werten, damit das Regal den Anzugwechsel nicht mitmacht
+        if (o.material === this.armor || o.material === this.trim) growable(twin, frozenLook(this));
         materials.set(o.material, twin);
       }
       o.material = materials.get(o.material);

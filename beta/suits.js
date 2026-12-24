@@ -70,7 +70,7 @@ export const SUITS = [
     id: 'zunder',
     name: 'Zunder',
     note: 'schwarzer Stahl, Flammenlack, brachialer Schub mit kurzem Atem',
-    armor: 0x24262b, trim: 0x9aa1aa, glow: 0xf2f6ff,
+    armor: 0x33363d, trim: 0xa4abb4, glow: 0xf2f6ff,
     livery: { main: 0x9c0d16, fire: 0xf2b04a }, // zweite Lackfarbe und Flammen, siehe player.js
     bulk: 1.06,
     soles: true,
