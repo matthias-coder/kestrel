@@ -76,7 +76,7 @@ export class World {
     this.tower = buildTower(this);
     this.hall = buildHall(this);
     this.tunnel = buildTunnel(this);
-    this.city = buildCity(this, [{ x: TOWER.x, z: TOWER.z, radius: 20 }]);
+    this.city = buildCity(this, [-6, 10, 25].map(d => ({ x: TOWER.x + d * Math.sin(TOWER.yaw), z: TOWER.z + d * Math.cos(TOWER.yaw), radius: 19 })));
     this.landscape.push(this.city.group);
     this.carrier = buildCarrier(this);
     this.buildIndex();

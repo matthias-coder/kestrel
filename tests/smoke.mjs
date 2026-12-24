@@ -921,6 +921,18 @@ await check('Auf dem Landedeck greift keine Stadtdrohne an', () => {
   return same([attacked(2), attacked(40)], [false, true]);
 });
 
+await check('Turm: Landebahn trägt, Einflughalle ist frei, Bogen und Kanzel sind fest', async () => {
+  const { world, player } = game;
+  const { HATCH } = await import('./tower.js');
+  const at = (x, y, z) => player.position.clone().set(TOWER_AT.x + x * Math.cos(TOWER_AT.yaw) + z * Math.sin(TOWER_AT.yaw), y, TOWER_AT.z - x * Math.sin(TOWER_AT.yaw) + z * Math.cos(TOWER_AT.yaw));
+  const { deck } = TOWER_AT;
+  const floors = [-44, -30, -15, 0, 8].map(z => { const p = at(0, deck + 2, z); return Math.abs(world.floorAt(p.x, p.z, p.y) - deck) < 0.05; });
+  const way = [-60, -40, -20, 0, 8].some(z => [2, 8].some(up => world.blocked(at(0, deck + up, z))));
+  const solid = [[deck + 16, -10], [deck + 50, 33], [60, -15], [100, 20]].every(([y, z]) => world.blocked(at(0, y, z)));
+  const free = [[deck - 12, -40], [deck + 45, 10], [HATCH.bottom + 3, HATCH.front - 4]].some(([y, z]) => world.blocked(at(0, y, z)));
+  return same([floors.every(Boolean), way, solid, free], [true, false, true, false]);
+});
+
 await check('Abschuss mit Aufstieg: Drohne kommt nicht sofort zurück', () => {
   beginner();
   game.progress.xp = 540;

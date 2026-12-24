@@ -1,47 +1,66 @@
-// tower.js – "Die Spindel": Glasturm auf einem Art-déco-Hochhaus mit Landeplattform, Startluke und Aufzug zur Anzughalle
+// tower.js – "Die Spindel": geschwungener Hochhausturm mit Bogen, Landebahn, Glaskanzel und Flosse, dazu Startluke und Aufzug zur Anzughalle
 import * as THREE from 'three';
 
 const { lerp, smoothstep } = THREE.MathUtils;
 
 // yaw: Vorderseite zeigt zum Hudson. deck = Höhe der Landefläche, vault = Keller unter der Straße
-export const TOWER = { x: -211, z: -130, base: 5, deck: 128, yaw: 0.129 };
+export const TOWER = { x: -209.5, z: -118, base: 5, deck: 206, yaw: 0.129 };
 // Anzughalle tief unter der Straße, distance Meter hinter dem Turm. front/back/pad: Abstände von ihrer Mitte
 const HALL = 126;
 export const VAULT = {
   x: TOWER.x + HALL * Math.sin(TOWER.yaw), z: TOWER.z + HALL * Math.cos(TOWER.yaw), distance: HALL,
   floor: -60, ceiling: -30, dock: 0.6, front: -36, back: 27, wide: 26, narrow: 15, pad: -22,
 };
-// Verborgene Luke in der Glasfront
-export const HATCH = { half: 4.6, bottom: 87.5, top: 95.5, front: -6 };
+// Seitenansicht in Turmkoordinaten: z nach hinten positiv, die Landebahn ragt nach vorn (-z)
+const REAR = 36;
+const TIP = -46;
+const REACH = REAR - TIP;
+const W = 17;       // halbe Breite des Schafts
+const INSET = 1.5;  // so weit liegt die Wand unter dem Bogen zurück
+const FOOT = -28;   // Vorderkante des Beins an der Straße
+const NECK = -7;    // und unter der Landebahn
+const legZ = y => lerp(FOOT, NECK, Math.min(1, Math.max(0, y - TOWER.base) / (TOWER.deck - 12 - TOWER.base)) ** 0.9);
+// Verborgene Luke in der Glasfront des Beins
+export const HATCH = { half: 4.6, bottom: 87.5, top: 95.5, front: legZ(95.5), rear: REAR };
 const LOW = -70; // hier fährt der Aufzug unter der Halle durch
 const SHAFT = 2.4;
 
-// Körper aus einem Umriss in der Vorderansicht (gegen den Uhrzeigersinn), Texturmaß in Metern.
-// open lässt waagerechte Flächen weg, damit der Aufzugschacht frei bleibt
-function prism(points, z0, z1, open = false, hole = []) {
+// Der Bogen: von unten hinten steil hinauf und in die Spitze der Landebahn, als [Anteil nach vorn, Meter unter dem Deck]
+const ARCH = [[0.15, -206], [0.155, -165], [0.17, -120], [0.21, -78], [0.28, -47], [0.39, -26], [0.55, -12.5], [0.78, -5], [1, -1.6]];
+const arch = new THREE.CatmullRomCurve3(ARCH.map(([u, v]) => new THREE.Vector3(REAR - u * REACH, TOWER.deck + v, 0)), false, 'centripetal').getPoints(72).map(p => [p.x, p.y]);
+const along = (value, from, to) => { // Stelle auf dem Bogen, nach Höhe oder Tiefe gesucht
+  let i = 1;
+  while (i < arch.length - 1 && (arch[i][from] - value) * (arch[1][from] - arch[0][from] || -1) < 0) i++;
+  const [a, b] = [arch[i - 1], arch[i]];
+  return lerp(a[to], b[to], THREE.MathUtils.clamp((value - a[from]) / (b[from] - a[from]), 0, 1));
+};
+const archZ = y => { for (let i = 1; i < arch.length; i++) if (arch[i][1] >= y) return along(y, 1, 0); return TIP; };
+const archY = z => (z >= arch[0][0] ? arch[0][1] : along(z, 0, 1));
+// Halbe Breite im Grundriss: vorn läuft die Landebahn rund zu
+const wide = z => (z > -8 ? W : lerp(W, 5.5, Math.min(1, (-8 - z) / (TIP * -1 - 8)) ** 1.7));
+// Flosse über dem Dach: Vorderkante und halbe Breite nach Höhe über dem Deck
+const ROOF = 24;
+const PEAK = 66;
+const finZ = v => REAR - REACH * (0.1 + 0.33 * (1 - THREE.MathUtils.clamp((v - ROOF) / (PEAK - ROOF), 0, 1)) ** 2.6);
+const finW = v => W * (1 - 0.3 * Math.max(0, (v - ROOF) / (PEAK - ROOF)) ** 1.4);
+
+// Fläche aus Punktreihen [x, y, z, u], skip lässt Felder frei. Texturmaß in Metern
+function sheet(rows, skip = () => false) {
   const position = [];
   const uv = [];
-  const put = (px, py, pz, u) => { position.push(px, py, pz); uv.push(u, py); };
-  const flat = points.map(([px, py]) => new THREE.Vector2(px, py));
-  // hole: gemeinsame Öffnung in Vorder- und Rückseite
-  const all = [...points, ...hole];
-  for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(flat, hole.length ? [hole.map(([px, py]) => new THREE.Vector2(px, py))] : [])) {
-    for (const i of [a, b, c]) put(...all[i], z1, all[i][0]);
-    for (const i of [a, c, b]) put(...all[i], z0, all[i][0]);
+  for (let i = 1; i < rows.length; i++) {
+    for (let j = 1; j < rows[i].length; j++) {
+      if (skip(i, j)) continue;
+      const [a, b, c, d] = [rows[i - 1][j - 1], rows[i - 1][j], rows[i][j], rows[i][j - 1]];
+      for (const p of [a, b, c, a, c, d]) { position.push(p[0], p[1], p[2]); uv.push(p[3] ?? p[2], p[1]); }
+    }
   }
-  points.forEach((a, i) => {
-    const b = points[(i + 1) % points.length];
-    if (open && a[1] === b[1]) return;
-    for (const [p, pz] of [[a, z1], [a, z0], [b, z0], [a, z1], [b, z0], [b, z1]]) put(...p, pz, pz);
-  });
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geometry.computeVertexNormals();
   return geometry;
 }
-
-const rect = (half, y0, y1) => [[-half, y0], [half, y0], [half, y1], [-half, y1]];
 
 // Liegende Platte aus einem Grundriss [x, z], Oberkante bei y = 0, wahlweise mit Loch für den Schacht
 function slab(points, depth, hole = true) {
@@ -77,63 +96,66 @@ function facade(width, height, columns, rows, paint) {
   });
 }
 
-// Altbau: Steinwand, schmale Fensterbahnen, Bronzebrüstung mit Winkelmuster
-const paintDeco = (map, light, x, y, w, h, noise) => {
-  map.fillStyle = '#e2cda9';
+// Feld unter dem Bogen: dunkles Raster aus schmalen Fensterbahnen wie an einem alten Hochhaus
+const paintGrid = (map, light, x, y, w, h, noise) => {
+  map.fillStyle = '#5d6068';
   map.fillRect(x, y, w, h);
-  map.fillStyle = '#94703f';
-  map.fillRect(x + w * 0.2, y, w * 0.6, h);
-  map.strokeStyle = '#c99a55';
-  map.lineWidth = 2;
-  for (const d of [4, 10]) {
-    map.beginPath();
-    map.moveTo(x + w * 0.22, y + d + 7);
-    map.lineTo(x + w * 0.5, y + d);
-    map.lineTo(x + w * 0.78, y + d + 7);
-    map.stroke();
-  }
-  for (const side of [0.24, 0.53]) {
-    map.fillStyle = '#2a2d3a';
-    map.fillRect(x + w * side, y + h * 0.36, w * 0.23, h * 0.6);
-    if (noise > 0.5) {
-      light.fillStyle = `rgb(255 196 120 / ${0.4 + noise * 0.5})`;
-      light.fillRect(x + w * side, y + h * 0.36, w * 0.23, h * 0.6);
-    }
+  map.fillStyle = `hsl(208 24% ${17 + noise * 9}%)`;
+  map.fillRect(x + w * 0.2, y + h * 0.22, w * 0.6, h * 0.7);
+  map.fillStyle = '#3f434c';
+  map.fillRect(x + w * 0.2, y + h * 0.06, w * 0.6, h * 0.1);
+  if (noise > 0.66) {
+    light.fillStyle = `rgb(255 200 130 / ${noise * 0.75})`;
+    light.fillRect(x + w * 0.2, y + h * 0.22, w * 0.6, h * 0.7);
   }
 };
 
-// Neubau: bündiges Glas mit feinen Sprossen, einzelne Räume hell
+// Schaft: glattes blaugrünes Glas, das von unten nach oben durchläuft, kaum Fugen
 const paintGlass = (map, light, x, y, w, h, noise) => {
-  map.fillStyle = `hsl(${216 + noise * 8} 42% ${46 + noise * 14}%)`;
+  map.fillStyle = `hsl(${197 + noise * 10} 24% ${40 + noise * 10}%)`;
   map.fillRect(x, y, w, h);
-  map.fillStyle = '#b9c4d6';
-  map.fillRect(x, y, w, 3);
-  map.fillStyle = '#66758f';
-  map.fillRect(x, y, 2, h);
-  if (noise > 0.74) {
-    light.fillStyle = `rgb(255 214 160 / ${(noise - 0.5) * 1.3})`;
-    light.fillRect(x + 3, y + 5, w - 4, h - 12);
+  map.fillStyle = '#b3c3c9';
+  map.fillRect(x, y, 3, h);
+  map.fillStyle = '#6d858f';
+  map.fillRect(x, y, w, 2);
+  if (noise > 0.86) {
+    light.fillStyle = `rgb(255 214 160 / ${(noise - 0.6) * 1.5})`;
+    light.fillRect(x + 4, y + 4, w - 5, h * 0.5);
   }
-  light.fillStyle = 'rgb(190 210 255 / .3)';
-  light.fillRect(x, y, w, 2);
+};
+
+// Bein und Kanzel: durchgehende Fensterbänder, jede Etage schwach erleuchtet
+const paintBands = (map, light, x, y, w, h, noise) => {
+  map.fillStyle = `hsl(203 38% ${30 + noise * 10}%)`;
+  map.fillRect(x, y, w, h);
+  map.fillStyle = '#b4c3cb';
+  map.fillRect(x, y, w, h * 0.12);
+  map.fillStyle = '#6b818c';
+  map.fillRect(x, y, 2, h);
+  light.fillStyle = `rgb(${noise > 0.6 ? '255 214 160' : '150 205 235'} / ${0.12 + noise * 0.38})`;
+  light.fillRect(x + 2, y + h * 0.2, w - 2, h * 0.24);
 };
 
 export function buildTower(world) {
   const { x, z, base, deck, yaw } = TOWER;
-  const [decoMap, decoLight] = facade(22.4, 32, 8, 8, paintDeco);
-  const [glassMap, glassLight] = facade(16, 32, 10, 8, paintGlass);
-  const masonry = new THREE.MeshStandardMaterial({ map: decoMap, roughness: 0.85, emissive: 0xffffff, emissiveMap: decoLight, emissiveIntensity: 0.9 });
-  const glass = new THREE.MeshStandardMaterial({ map: glassMap, roughness: 0.18, metalness: 0.25, emissive: 0xffffff, emissiveMap: glassLight, emissiveIntensity: 0.85 });
-  const limestone = new THREE.MeshStandardMaterial({ color: 0xe6d3ae, roughness: 0.85 });
+  const skin = (paint, size, tiles, roughness, metalness, glow) => {
+    const [map, light] = facade(...size, ...tiles, paint);
+    return new THREE.MeshStandardMaterial({ map, roughness, metalness, emissive: 0xffffff, emissiveMap: light, emissiveIntensity: glow, side: THREE.DoubleSide });
+  };
+  const grid = skin(paintGrid, [16, 32], [10, 9], 0.7, 0.2, 0.85);
+  const glass = skin(paintGlass, [20, 48], [8, 12], 0.16, 0.45, 0.85);
+  const bands = skin(paintBands, [24, 32], [10, 8], 0.14, 0.4, 0.9);
+  const limestone = new THREE.MeshStandardMaterial({ color: 0x9a9ca3, roughness: 0.8 });
+  const shell = new THREE.MeshStandardMaterial({ color: 0xc3ccd2, roughness: 0.32, metalness: 0.3, side: THREE.DoubleSide });
   const dark = new THREE.MeshStandardMaterial({ color: 0x3d3e4b, roughness: 0.6, metalness: 0.2 });
   const deckMaterial = new THREE.MeshStandardMaterial({ color: 0x50546a, roughness: 0.6, metalness: 0.2 });
-  const steel = new THREE.MeshStandardMaterial({ color: 0xdde2ec, roughness: 0.35, metalness: 0.3 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0xc6d0d6, roughness: 0.3, metalness: 0.35 });
   const bronze = new THREE.MeshStandardMaterial({ color: 0xb98345, roughness: 0.4, metalness: 0.45 });
   const pane = new THREE.MeshStandardMaterial({ color: 0xaec4ea, roughness: 0.1, transparent: true, opacity: 0.3 });
   const hall = new THREE.MeshBasicMaterial({ color: 0xf0b878 });
-  const timber = new THREE.MeshStandardMaterial({ color: 0x8c5a38, roughness: 0.7 });
   const lamp = new THREE.MeshBasicMaterial({ color: 0xffdca4 });
   const ice = new THREE.MeshBasicMaterial({ color: 0xdfe9ff });
+  const teal = new THREE.MeshBasicMaterial({ color: 0x35b4dc });
 
   const group = new THREE.Group();
   group.position.set(x, 0, z);
@@ -172,167 +194,273 @@ export function buildTower(world) {
     return mesh;
   };
 
-  // ---------- Altbau: drei Stufen im Art déco, hinten bündig ----------
-  const BAY = 2.8;
-  const BACK = 14;
-  const piers = [];
-  let floor = base;
-  for (const [half, front, top] of [[14, -14, 27], [11.2, -11.2, 43], [8.4, -8.4, 55]]) {
-    add(prism(rect(half, floor - 4, top), front, BACK, true), masonry, 0, 0, 0);
-    add(slab([[-half, front], [half, front], [half, BACK], [-half, BACK]], 0.4), limestone, 0, top, 0);
-    block(-half - 0.35, half + 0.35, front - 0.35, BACK + 0.35, floor === base ? base - 12 : floor - 1, top); // samt Pfeilern
-    // Pfeiler laufen durch und überragen die Kante, zur Mitte hin höher
-    const pier = (px, pz, along, span) => piers.push([px, pz, floor - 4, top + 0.7 + 1.7 * (1 - Math.abs(along) / span)]);
-    for (let k = -Math.round(half / BAY); k <= Math.round(half / BAY); k++) {
-      pier(k * BAY, front, k * BAY, half);
-      pier(k * BAY, BACK, k * BAY, half);
-    }
-    const middle = (front + BACK) / 2;
-    for (let pz = front + BAY; pz < BACK - 0.1; pz += BAY) for (const side of [-half, half]) pier(side, pz, pz - middle, (BACK - front) / 2);
-    // Bronzegesims und warmes Licht hinter der Brüstung
-    for (const side of [-1, 1]) {
-      box(0.5, 0.45, BACK - front + 0.5, bronze, side * half, top - 1.1, middle);
-      box(0.12, 0.12, BACK - front - 1, lamp, side * (half - 0.6), top + 0.1, middle);
-      // Gestufte Eckaufsätze
-      for (const [size, h] of [[1.9, 1.6], [1.3, 3], [0.7, 4.6]]) {
-        const [px, pz] = [side * (half - 0.4), front + 0.4];
-        box(size, h, size, size < 1 ? bronze : limestone, px, top + h / 2, pz);
-        block(px - size / 2, px + size / 2, pz - size / 2, pz + size / 2, top - 1, top + h);
-      }
-    }
-    box(half * 2 + 0.5, 0.45, 0.5, bronze, 0, top - 1.1, front);
-    box(half * 2 + 0.5, 0.45, 0.5, bronze, 0, top - 1.1, BACK);
-    box(half * 2 - 1, 0.12, 0.12, lamp, 0, top + 0.1, front + 0.6);
-    floor = top;
-  }
-  const columns = new THREE.InstancedMesh(new THREE.BoxGeometry(0.75, 1, 0.75), limestone, piers.length);
-  piers.forEach(([px, pz, y0, y1], i) => columns.setMatrixAt(i, new THREE.Matrix4().makeScale(1, y1 - y0, 1).setPosition(px, (y0 + y1) / 2, pz)));
-  columns.castShadow = columns.receiveShadow = true;
-  columns.frustumCulled = false;
-  group.add(columns);
-  // Portal zur Straße mit Strahlenkranz
-  box(8.6, 10, 1, bronze, 0, base + 5, -14.3);
-  box(6.4, 8.4, 0.3, lamp, 0, base + 4.2, -14.75);
-  for (const px of [-1.6, 0, 1.6]) box(0.22, 8.4, 0.3, dark, px, base + 4.2, -14.95);
-  box(10, 0.4, 3, bronze, 0, base + 8.6, -15.4);
-  block(-4.3, 4.3, -15, -14, base - 1, base + 10);
-  block(-5, 5, -16.9, -14, base + 8.4, base + 8.8);
-  for (let i = -3; i <= 3; i++) {
-    const a = i * 0.36;
-    beam([Math.sin(a) * 1.4, base + 10.2 + Math.cos(a) * 1.4, -14.6], [Math.sin(a) * (6.6 - Math.abs(i) * 0.7), base + 10.2 + Math.cos(a) * (6.6 - Math.abs(i) * 0.7), -14.6], 0.4, 0.4, bronze);
-  }
-
-  // ---------- Glasturm: wächst aus dem Altbau und wird nach oben breiter ----------
-  const FOOT = 54;
-  const SHOULDER = deck - 3;  // darüber geht nur noch der hintere Teil weiter
-  const TERRACE = 147;
-  const TIP = 171;
-  const FRONT = -6;
-  const SET = 5;              // Vorderkante des oberen Teils
-  const REAR = 13.2;
-  const NOTCH = 4;            // halbe Breite der Terrasse
-  const wide = y => 8 + (y - FOOT) * 0.0427;
-  const inner = y => lerp(NOTCH, wide(TIP) - 0.5, (y - TERRACE) / (TIP - TERRACE));
   const { half: gap, bottom: sill, top: lintel } = HATCH;
-  add(prism([[-wide(FOOT), FOOT], [wide(FOOT), FOOT], [wide(SHOULDER), SHOULDER], [-wide(SHOULDER), SHOULDER]], FRONT, REAR, true, [[-gap, sill], [-gap, lintel], [gap, lintel], [gap, sill]]), glass, 0, 0, 0);
+  const LOW_EDGE = base - 4;
+  // Leiste ohne Hitbox zwischen zwei Punkten
+  const bar = (from, to, w, d, material, parent = group) => {
+    const a = new THREE.Vector3(...from);
+    const way = new THREE.Vector3(...to).sub(a);
+    const mesh = add(new THREE.BoxGeometry(w, way.length() + 0.02, d), material, ...a.clone().addScaledVector(way, 0.5).toArray(), parent);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.normalize());
+    return mesh;
+  };
+  // Viele gleiche Quader [x, y, z, Breite, Höhe, Tiefe] in einem Zeichenaufruf
+  const many = (list, material) => {
+    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, list.length);
+    list.forEach(([px, py, pz, w, h, d], i) => mesh.setMatrixAt(i, new THREE.Matrix4().makeScale(w, h, d).setPosition(px, py, pz)));
+    mesh.castShadow = mesh.receiveShadow = !material.isMeshBasicMaterial;
+    mesh.frustumCulled = false;
+    group.add(mesh);
+  };
+  // Profil an einer Linie [z, y] entlang, x0(z) außen bis x1(z) innen, dick = Stärke quer zur Linie
+  const sweep = (line, outer, innerX, thick, material) => {
+    const rows = line.map(([pz, py], i) => {
+      const [a, b] = [line[Math.max(0, i - 1)], line[Math.min(line.length - 1, i + 1)]];
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const [nz, ny] = [-(b[1] - a[1]) / l * thick / 2, (b[0] - a[0]) / l * thick / 2];
+      const [o, n] = [outer(pz), innerX(pz)];
+      return [[o, py + ny, pz + nz], [o, py - ny, pz - nz], [n, py - ny, pz - nz], [n, py + ny, pz + nz], [o, py + ny, pz + nz]];
+    });
+    for (const side of [-1, 1]) add(sheet(rows.map(row => row.map(([px, py, pz]) => [px * side, py, pz]))), material, 0, 0, 0);
+  };
+  const levels = (from, to, step, extra = []) => {
+    const list = [...extra.filter(y => y > from && y < to), from, to];
+    for (let y = from + step; y < to - step * 0.4; y += step) if (!extra.some(e => Math.abs(e - y) < step * 0.3)) list.push(y);
+    return list.sort((a, b) => a - b);
+  };
+  const open = (y0, y1) => y0 >= sill - 0.01 && y1 <= lintel + 0.01;
+
+  // ---------- Schaft: glatte Glashaut, hinten mit runden Ecken, vorn vom Bogen begrenzt ----------
+  const ROUND = 5;
+  // Halber Grundriss von der Vorderkante zur Mitte der Rückseite
+  const plan = (y, front, half) => {
+    const points = [];
+    for (let i = 0; i <= 8; i++) { const pz = lerp(front, REAR - ROUND, i / 8); points.push([Math.min(half, wide(pz)), y, pz, pz]); }
+    for (let i = 1; i <= 5; i++) {
+      const a = i * Math.PI / 10;
+      points.push([half - ROUND + Math.cos(a) * ROUND, y, REAR - ROUND + Math.sin(a) * ROUND, REAR - ROUND + a * ROUND]);
+    }
+    points.push([gap, y, REAR, REAR + 11], [-gap, y, REAR, REAR + 11 + gap * 2]);
+    return points;
+  };
+  const full = (y, front, half) => {
+    const right = plan(y, front, half);
+    return [...right, ...right.slice(0, -2).reverse().map(([px, py, pz, u]) => [-px, py, pz, u])];
+  };
+  const BACK = 15; // Feld der Rückwand, durch das der Tunnel führt
+  const body = levels(LOW_EDGE, deck - 14, 8, [sill, lintel]);
+  for (let y = deck - 13; y <= deck - 2; y += 1) body.push(y);
+  body.push(deck);
+  add(sheet(body.map(y => full(y, archZ(y), W)), (i, j) => j === BACK && open(body[i - 1], body[i])), glass, 0, 0, 0);
+  // Stück der Rückwand, das nur beim Start verschwindet
+  const plug = new THREE.Group();
+  group.add(plug);
+  add(sheet([sill, lintel].map(y => [[gap, y, REAR, REAR + 11], [-gap, y, REAR, REAR + 11 + gap * 2]])), glass, 0, 0, 0, plug);
+  // Senkrechte Rippen laufen vom Bogen bis unters Dach
+  const ribs = [];
+  for (let pz = 24; pz > -7; pz -= 4) for (const side of [-1, 1]) {
+    const from = Math.max(LOW_EDGE, archY(pz));
+    const to = pz > 14 ? deck + ROOF : deck - 1;
+    if (to - from > 2) ribs.push([side * (W + 0.05), (from + to) / 2, pz, 0.3, to - from, 0.22]);
+  }
+  for (let px = -12; px <= 12; px += 4) if (Math.abs(px) > gap) ribs.push([px, (LOW_EDGE + deck + ROOF) / 2, REAR + 0.05, 0.22, deck + ROOF - LOW_EDGE, 0.3]);
+  many(ribs, steel);
+
+  // ---------- Unter dem Bogen: dunkles Raster, davor das ausgestellte Glasbein ----------
+  const under = W - INSET;
+  const join = arch.find(([pz, py]) => pz < legZ(py) + 1)[1]; // hier trifft das Bein den Bogen
+  const legBack = y => Math.min(archZ(y), legZ(y) + lerp(15, 5, (y - base) / (join - base)));
+  const floors = levels(LOW_EDGE, join, 6, [sill, lintel]);
+  for (const side of [-1, 1]) {
+    add(sheet(floors.map(y => [archZ(y), legBack(y)].map(pz => [side * under, y, pz, pz]))), grid, 0, 0, 0);
+    add(sheet(floors.map(y => [legBack(y), legZ(y)].map(pz => [side * (under + 0.7), y, pz, pz]))), bands, 0, 0, 0);
+  }
+  const piers = [];
+  for (let pz = 20; pz > FOOT; pz -= 3.2) {
+    let top = LOW_EDGE;
+    while (top < join && pz < archZ(top) - 0.5 && pz > legBack(top)) top += 1;
+    if (top > LOW_EDGE + 4) for (const side of [-1, 1]) piers.push([side * under, (LOW_EDGE + top) / 2, pz, 0.9, top - LOW_EDGE, 0.8]);
+  }
+  many(piers, limestone);
+  // Vorderseite mit der Luke
+  const across = [-under - 0.7, -gap, gap, under + 0.7];
+  add(sheet(floors.map(y => across.map(px => [px, y, legZ(y), px])), (i, j) => j === 2 && open(floors[i - 1], floors[i])), bands, 0, 0, 0);
   // Zwei Schiebetüren tragen dasselbe Fassadenbild und sind geschlossen nicht zu erkennen
   const doors = [-1, 1].map(side => {
     const door = new THREE.Group();
     group.add(door);
     const [a, b] = side < 0 ? [-gap, 0] : [0, gap];
-    add(prism([[a, sill], [b, sill], [b, lintel], [a, lintel]], FRONT - 0.01, FRONT + 0.05), glass, 0, 0, 0, door);
+    add(sheet([sill, lintel].map(y => [a, b].map(px => [px, y, legZ(y) - 0.03, px]))), bands, 0, 0, 0, door);
     return door;
   });
-  add(new THREE.BoxGeometry(0.3, lintel - sill, 0.3), ice, 0, (sill + lintel) / 2, FRONT - 0.1, doors[1]);
-  const sleeve = new THREE.Shape([[-5, sill - 0.6], [5, sill - 0.6], [5, lintel + 0.6], [-5, lintel + 0.6]].map(p => new THREE.Vector2(...p)));
-  sleeve.holes.push(new THREE.Path([[-3.2, 0], [-4.5, 2.6], [0, 7.8], [4.5, 2.6], [3.2, 0]].map(([px, py]) => new THREE.Vector2(px, py + sill + 0.1))));
-  add(new THREE.ShapeGeometry(sleeve).rotateY(Math.PI), dark, 0, 0, FRONT + 0.08);
-  const setHatch = open => doors.forEach((door, i) => { door.position.x = (i ? 1 : -1) * open * gap; });
-  // Stück der Rückwand, das nur beim Start verschwindet
-  const plug = new THREE.Group();
-  group.add(plug);
-  add(prism([[-gap, sill], [gap, sill], [gap, lintel], [-gap, lintel]], REAR - 0.05, REAR), glass, 0, 0, 0, plug);
-  const rib = (k, side, pz, y0, y1, parent = group) => parent.add(beam([side * k * wide(y0), y0, pz], [side * k * wide(y1), y1, pz], 0.16, 0.5, steel));
-  const w = wide(SHOULDER);
-  add(slab([[-w, FRONT], [w, FRONT], [w, REAR], [-w, REAR]], 0.3), steel, 0, SHOULDER, 0);
-  add(prism([
-    [-w, SHOULDER], [w, SHOULDER], [wide(TIP), TIP], [inner(TIP), TIP], [NOTCH, TERRACE],
-    [-NOTCH, TERRACE], [-inner(TIP), TIP], [-wide(TIP), TIP],
-  ], SET, REAR), glass, 0, 0, 0);
-  for (let y = FOOT; y < SHOULDER - 1; y += 11.83) block(-wide(y + 6), wide(y + 6), FRONT, REAR, y, Math.min(SHOULDER, y + 11.84));
-  block(-wide(136), wide(136), SET, REAR, SHOULDER, TERRACE);
-  for (let y = TERRACE; y < TIP; y += 2) {
-    const [a, b] = [inner(y + 1), wide(y + 1)];
-    block(a, b, SET, REAR, y, y + 2);
-    block(-b, -a, SET, REAR, y, y + 2);
+  const frame = new THREE.Shape([[-5, sill - 0.6], [5, sill - 0.6], [5, lintel + 0.6], [-5, lintel + 0.6]].map(p => new THREE.Vector2(...p)));
+  frame.holes.push(new THREE.Path([[-3.2, 0], [-4.5, 2.6], [0, 7.8], [4.5, 2.6], [3.2, 0]].map(([px, py]) => new THREE.Vector2(px, py + sill + 0.1))));
+  const sleeve = new THREE.ShapeGeometry(frame).rotateY(Math.PI);
+  for (let i = 0, p = sleeve.attributes.position; i < p.count; i++) p.setZ(i, legZ(p.getY(i)) + 0.09);
+  add(sleeve, dark, 0, 0, 0);
+  const setHatch = amount => doors.forEach((door, i) => { door.position.x = (i ? 1 : -1) * amount * gap; });
+  // Umlaufende Etagenkanten am Bein, an der Luke unterbrochen
+  const sills = [];
+  for (let y = base + 14; y < join - 4; y += 4) {
+    const [front, back] = [legZ(y), legBack(y)];
+    for (const side of [-1, 1]) sills.push([side * (under + 0.9), y, (front + back) / 2, 0.7, 0.3, back - front]);
+    if (y > sill - 0.5 && y < lintel + 0.5) for (const side of [-1, 1]) sills.push([side * (gap + under + 1.2) / 2, y, front, under + 1.2 - gap, 0.3, 0.8]);
+    else sills.push([0, y, front, under * 2 + 2.4, 0.3, 0.8]);
   }
-  // Helle Kanten, dazu schmale Rippen, die sich nach oben auffächern
+  many(sills, steel);
+  const legLine = floors.map(y => [legZ(y), y]);
+  sweep(legLine, () => W + 0.1, () => W - 1.1, 0.9, shell);
+  sweep(legLine.map(([pz, y]) => [pz - 0.5, y]), () => W - 0.1, () => W - 0.75, 0.14, ice); // leuchtende Beinkante
+  sweep(floors.filter(y => y < join - 3).map(y => [legBack(y), y]), () => W + 0.05, () => under - 0.2, 0.8, shell);
+  // Der Bogen selbst, läuft als Kante bis in die Spitze
+  sweep(arch, pz => wide(pz) + 0.45, pz => wide(pz) - 2, 1.9, shell);
+  sweep(arch.filter(([, y]) => y > base + 8), pz => wide(pz) + 0.5, pz => wide(pz) + 0.3, 0.3, ice);
+  // Untersicht der Landebahn
+  const belly = arch.filter(([, y]) => y >= join - 2);
+  add(sheet(belly.map(([pz, y]) => [-1, -0.5, 0, 0.5, 1].map(k => [k * (wide(pz) - 1), y - 0.3 * (1 - k * k), pz, k * 14]))), shell, 0, 0, 0);
+  many(belly.filter((_, i) => i % 3 === 1).map(([pz, y]) => [0, y - 0.5, pz, wide(pz) * 1.7, 0.35, 0.3]), dark);
+
+  // ---------- Hitbox bis zum Deck ----------
+  for (let y = base - 12; y < join; y += 6) {
+    const front = Math.min(legZ(y + 3), archZ(y + 3)) - 0.4;
+    block(-W, W, front, REAR - 2, y, Math.min(join, y + 6.01));
+    block(-W + 2.5, W - 2.5, REAR - 2, REAR, y, Math.min(join, y + 6.01));
+  }
+  block(-W, W, NECK, REAR - 2, join, deck);
+  for (let pz = TIP; pz < NECK; pz += 1.5) { const half = wide(pz + 0.75); block(-half, half, pz, pz + 1.5, archY(pz + 0.75) - 0.9, deck); }
+
+  // ---------- Eingang an der Straße ----------
+  box(W * 2 + 4, 1.4, REAR - FOOT + 3, limestone, 0, base - 0.5, (REAR + FOOT) / 2);
+  block(-W - 2, W + 2, FOOT - 1.5, REAR + 1.5, base - 6, base + 0.2);
+  box(20, 9, 1.4, shell, 0, base + 4.6, FOOT - 0.1);
+  box(17.6, 7.4, 0.3, lamp, 0, base + 4, FOOT - 0.85);
+  for (let i = -5; i <= 5; i++) box(0.22, 7.4, 0.3, dark, i * 1.76, base + 4, FOOT - 1);
+  box(24, 0.5, 5, shell, 0, base + 9.2, FOOT - 1.6);
+  box(23, 0.1, 0.1, ice, 0, base + 9.2, FOOT - 4.15);
+  block(-10, 10, FOOT - 0.9, FOOT, base - 1, base + 9);
+  block(-12, 12, FOOT - 4.1, FOOT, base + 8.95, base + 9.45);
+
+  // ---------- Kern über dem Deck und Flosse ----------
+  const CORE = 14;    // vordere Wand der Einflughalle
+  const top = [0, 6, 12, 18, ROOF, 27, 30, 34, 39, 45, 52, 59, PEAK];
+  add(sheet(top.map(v => full(deck + v, v <= ROOF ? CORE : Math.max(finZ(v), -4), finW(v)))), glass, 0, 0, 0);
+  const crest = [];
+  for (let i = 0; i <= 24; i++) { const v = lerp(ROOF, PEAK, i / 24); crest.push([finZ(v), deck + v]); }
+  const width = pz => { let k = crest.findIndex(([z0]) => z0 >= pz); if (k < 0) k = crest.length - 1; return finW(crest[k][1] - deck); };
+  // Schräge Glasfront der Flosse, darüber Lamellen
+  add(sheet(crest.map(([pz, y]) => [-1, -0.5, 0, 0.5, 1].map(k => [k * finW(y - deck), y, pz, k * 16]))), bands, 0, 0, 0);
+  many(crest.slice(3).flatMap(([pz, y]) => [[0, y, pz - 0.2, finW(y - deck) * 1.7, 0.18, 0.7]]), steel);
+  sweep(crest, pz => width(pz) + 0.3, pz => width(pz) - 1.1, 1.1, shell);
+  const crown = finW(PEAK);
+  box(crown * 2 + 0.5, 0.9, REAR - finZ(PEAK), shell, 0, deck + PEAK, (REAR + finZ(PEAK)) / 2);
   for (const side of [-1, 1]) {
-    for (const [pz, y0, y1] of [[FRONT, FOOT, SHOULDER], [REAR, FOOT, TIP], [SET, SHOULDER, TIP]]) beam([side * wide(y0), y0, pz], [side * wide(y1), y1, pz], 0.45, 0.45, steel);
-    for (const pz of [SET, REAR]) beam([side * NOTCH, TERRACE, pz], [side * inner(TIP), TIP, pz], 0.4, 0.4, steel);
-    beam([side * (NOTCH - 0.06), TERRACE, SET + 0.5], [side * (inner(TIP) - 0.06), TIP, SET + 0.5], 0.1, 0.14, ice);
-    beam([side * (NOTCH - 0.06), TERRACE, REAR - 0.5], [side * (inner(TIP) - 0.06), TIP, REAR - 0.5], 0.1, 0.14, ice);
-    box(0.6, 0.45, REAR - SET, steel, side * (wide(TIP) - 0.25), TIP, (SET + REAR) / 2);
-    for (const k of [0.33, 0.67]) {
-      for (const [pz, end, cover] of [[FRONT - 0.1, SHOULDER, doors[side < 0 ? 0 : 1]], [REAR + 0.1, TERRACE, plug]]) {
-        rib(k, side, pz, FOOT, sill);
-        rib(k, side, pz, sill, lintel, k < 0.5 ? cover : group);
-        rib(k, side, pz, lintel, end);
-      }
+    box(0.4, 0.4, 0.4, new THREE.MeshBasicMaterial({ color: 0xff5a4a }), side * (crown - 0.6), deck + PEAK + 0.7, REAR - 1);
+    bar([side * (W - ROUND * 0.3), LOW_EDGE, REAR - ROUND * 0.3], [side * (W - ROUND * 0.3), deck + ROOF, REAR - ROUND * 0.3], 0.5, 0.5, shell);
+  }
+  block(-W, W, CORE, REAR, deck, deck + ROOF);
+  for (let v = ROOF; v < PEAK; v += 3) block(-finW(v + 1.5), finW(v + 1.5), finZ(v + 1.5), REAR, deck + v, deck + v + 3);
+
+  // ---------- Glaskanzel über der Landebahn ----------
+  const LIFT = 10.4;    // lichte Höhe der Einflughalle
+  const POD = { half: 14, tip: 11.5, front: -27, lean: -33 };
+  const podHalf = pz => lerp(POD.half, POD.tip, THREE.MathUtils.clamp((8 - pz) / 40, 0, 1));
+  const ground = pz => deck + LIFT + THREE.MathUtils.clamp((8 - pz) / 35, 0, 1) * 1.2;
+  const podRow = k => {
+    const front = lerp(POD.front, POD.lean, k);
+    const y = pz => lerp(ground(pz), deck + ROOF, k);
+    const right = [CORE, 4, -8, -18, front].map(pz => [podHalf(pz), y(pz), pz, pz]);
+    return [...right, ...right.slice().reverse().map(([px, py, pz]) => [-px, py, pz, pz])];
+  };
+  add(sheet([0, 0.5, 1].map(podRow)), bands, 0, 0, 0);
+  const lid = (k, material, lift = 0) => { // Boden und Dach aus demselben Umriss
+    const row = podRow(k);
+    add(sheet([row.slice(0, 5), row.slice(5).reverse()].map(r => r.map(([px, py, pz]) => [px, py + lift, pz]))), material, 0, 0, 0);
+  };
+  lid(0, new THREE.MeshStandardMaterial({ color: 0x8f9aa4, roughness: 0.5, emissive: 0x3a332b, side: THREE.DoubleSide }));
+  lid(1, shell, 0.1);
+  for (const k of [0, 0.5, 1]) {
+    const row = podRow(k);
+    for (let i = 1; i < row.length; i++) bar(row[i - 1].slice(0, 3), row[i].slice(0, 3), k === 0.5 ? 0.3 : 0.8, k === 0.5 ? 0.3 : 0.8, shell);
+  }
+  for (const side of [-1, 1]) {
+    bar([side * podHalf(POD.front), ground(POD.front), POD.front], [side * podHalf(POD.lean), deck + ROOF, POD.lean], 0.7, 0.7, shell);
+    for (let i = 1; i < 6; i++) {
+      const px = side * i * 2;
+      bar([px, ground(POD.front), POD.front - 0.1], [px * 0.98, deck + ROOF, POD.lean - 0.1], 0.14, 0.2, steel);
     }
   }
-  // Lichtband zeigt außen, wo der Aufzug fährt
-  for (const [y0, y1] of [[56, sill], [lintel, SHOULDER]]) box(0.3, y1 - y0, 0.3, ice, 0, (y0 + y1) / 2, FRONT - 0.1);
-  add(slab([[-9, -6.8], [9, -6.8], [9, 13.9], [-9, 13.9]], 0.6), bronze, 0, 55.9, 0);
+  bar([0, ground(POD.front), POD.front - 0.1], [0, deck + ROOF, POD.lean - 0.1], 0.14, 0.2, steel);
+  // Zurückspringende Balkone unter der Kanzel
+  for (const [i, drop] of [0.9, 1.8].entries()) {
+    const front = POD.front + 3 + i * 4;
+    for (const side of [-1, 1]) {
+      const rail = inner => [CORE, front].map(pz => [side * (podHalf(pz) - inner - i * 0.7), ground(pz) - drop, pz]);
+      bar(...rail(0.9), 1.6, 0.25, shell);
+      bar(...rail(1.8), 0.08, 0.08, i ? lamp : ice);
+    }
+  }
+  many([-20, -12, -4, 4, 11].flatMap(pz => [-6, 6].map(px => [px, ground(pz) - 0.08, pz, 5, 0.1, 0.5])), lamp);
+  for (let v = 0; v < 3; v++) {
+    const y0 = deck + LIFT + v * 4;
+    for (const [z0, z1] of [[lerp(POD.front, POD.lean, (v + 0.5) / 3), -14], [-14, 0], [0, CORE]]) { const half = podHalf((z0 + z1) / 2); block(-half, half, z0, z1, y0, y0 + 4.05); }
+  }
+  // Schräge Stützen tragen die Kanzel
+  for (const side of [-1, 1]) beam([side * 14.6, deck, 2], [side * 12.6, deck + LIFT + 0.3, -9], 0.7, 0.9, shell);
 
-  // ---------- Offene Terrasse im V ----------
-  const RIM = SET - 1.6;
-  add(slab([[-NOTCH - 0.6, RIM], [NOTCH + 0.6, RIM], [NOTCH + 0.6, REAR + 1.2], [-NOTCH - 0.6, REAR + 1.2]], 0.5, false), steel, 0, TERRACE + 0.05, 0);
-  block(-NOTCH - 0.6, NOTCH + 0.6, RIM, REAR + 1.2, TERRACE - 0.5, TERRACE + 0.12);
-  for (let i = 0; i < 10; i++) box(0.72, 0.08, REAR - RIM + 0.8, timber, -3.6 + i * 0.8, TERRACE + 0.08, (REAR + RIM) / 2);
-  for (const pz of [RIM + 0.1, REAR + 1.1]) {
-    box(NOTCH * 2 + 1, 1.1, 0.06, pane, 0, TERRACE + 0.65, pz).castShadow = false;
-    box(NOTCH * 2 + 1.1, 0.07, 0.12, bronze, 0, TERRACE + 1.22, pz);
-  }
+  // ---------- Das Zeichen an beiden Seiten: Ring und A ----------
+  const sign = new THREE.Vector3(0, deck + 11.5, 21);
+  const letter = [
+    [[-0.86, -1.2], [-0.46, -1.2], [0.36, 1.2], [-0.02, 1.2]],
+    [[0.12, 1.2], [0.52, 1.2], [0.52, -0.72], [0.12, -0.72]],
+    [[-0.36, -0.42], [0.66, -0.42], [0.66, -0.66], [1.02, -0.27], [0.66, 0.12], [0.66, -0.12], [-0.24, -0.12]],
+  ];
   for (const side of [-1, 1]) {
-    box(0.7, 0.45, 4.6, timber, side * 3, TERRACE + 0.35, 9.2);
-    box(0.5, 0.06, 4.4, lamp, side * 3, TERRACE + 0.13, 9.2);
+    const badge = new THREE.Group();
+    badge.position.set(side * (W + 0.2), sign.y, sign.z);
+    badge.rotation.y = side * Math.PI / 2;
+    group.add(badge);
+    add(new THREE.CircleGeometry(8.4, 48), dark, 0, 0, 0.12, badge);
+    add(new THREE.TorusGeometry(9, 0.75, 10, 64), shell, 0, 0, 0.3, badge);
+    add(new THREE.TorusGeometry(8.1, 0.24, 8, 64), ice, 0, 0, 0.6, badge);
+    for (const points of letter) {
+      const shape = new THREE.Shape(points.map(([px, py]) => new THREE.Vector2(px * 8, py * 8)));
+      add(new THREE.ExtrudeGeometry(shape, { depth: 0.9, bevelEnabled: true, bevelThickness: 0.2, bevelSize: 0.2, bevelSegments: 1 }), shell, 0, 0, 0.5, badge);
+      add(new THREE.ShapeGeometry(shape), teal, 0, 0, 1.63, badge);
+    }
   }
-  add(new THREE.CylinderGeometry(0.85, 0.5, 0.5, 8), bronze, 0, TERRACE + 0.36, 9.2);
-  add(new THREE.CylinderGeometry(0.65, 0.65, 0.08, 8), lamp, 0, TERRACE + 0.62, 9.2);
 
-  // ---------- Landeplattform: ragt weit über die Straße, leuchtende Fuge lässt sie schweben ----------
-  add(prism(rect(7, SHOULDER, deck - 1), -4, REAR - 1, true), dark, 0, 0, 0);
-  block(-7, 7, -4, REAR - 1, SHOULDER, deck - 1);
-  const outline = [[-9, SET], [-12, -7], [-6.5, -28], [6.5, -28], [12, -7], [9, SET]].reverse();
-  const grow = k => outline.map(([px, pz]) => [px * k, (pz + 11) * k - 11]);
-  add(slab(outline, 0.55), deckMaterial, 0, deck, 0);
-  add(slab(grow(0.985), 0.18), ice, 0, deck - 0.55, 0);
-  add(slab(grow(0.93), 0.6), steel, 0, deck - 0.73, 0);
-  for (let pz = -28; pz < SET; pz += 1.5) {
-    const at = pz + 0.75;
-    const half = at < -7 ? lerp(6.5, 12, (at + 28) / 21) : lerp(12, 9, (at + 7) / (SET + 7));
-    block(-half, half, pz, pz + 1.5, deck - 1.2, deck);
-  }
-  // Zwei schlanke Kragarme verschwinden unter der Platte
-  for (const side of [-1, 1]) beam([side * 7, deck - 11, FRONT + 0.4], [side * 5, deck - 1.3, -20], 0.5, 0.9, steel);
-  // Winkel aus Licht führen zum Aufzug, Punkte markieren den Rand
-  for (let i = 0; i < 5; i++) {
-    for (const side of [-1, 1]) box(2.6, 0.05, 0.24, i % 2 ? ice : lamp, side * 1.1, deck + 0.03, -23 + i * 3.4).rotation.y = side * 0.55;
-  }
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < 8; i++) box(0.25, 0.1, 0.7, lamp, side * (lerp(6.5, 12, i / 7) - 0.6), deck + 0.04, lerp(-27, -7, i / 7));
-  }
-  add(new THREE.RingGeometry(5.0, 5.2, 6).rotateX(-Math.PI / 2), ice, 0, deck + 0.03, -0.4);
+  // ---------- Landebahn ----------
+  const edge = [];
+  for (let i = 0; i <= 16; i++) { const pz = lerp(CORE + 1, TIP, i / 16); edge.push([wide(pz), pz]); }
+  for (const a of [0.35, 0.8, 1.2]) edge.push([Math.cos(a) * 5.5, TIP - Math.sin(a) * 2.6]); // runde Nase
+  const rim = k => [...edge.map(([px, pz]) => [px * k, pz]), ...edge.slice().reverse().map(([px, pz]) => [-px * k, pz])];
+  add(slab(rim(1), 0.5), deckMaterial, 0, deck, 0);
+  add(slab(rim(1.015), 0.2), ice, 0, deck - 0.5, 0);
+  add(slab(rim(1), 0.9), shell, 0, deck - 0.7, 0);
+  block(-4, 4, TIP - 2.4, TIP, deck - 1.6, deck);
+  const marks = { ice: [], lamp: [] };
+  for (let pz = TIP + 3; pz < -8; pz += 4) marks.ice.push([0, deck + 0.03, pz, 0.4, 0.05, 2.2]);
+  for (let pz = TIP + 1; pz < CORE; pz += 3) for (const side of [-1, 1]) marks.lamp.push([side * (wide(pz) - 0.7), deck + 0.05, pz, 0.25, 0.12, 0.8]);
+  for (let i = -3; i <= 3; i++) if (i) marks.ice.push([i * 1.1, deck + 0.03, TIP + 5, 0.55, 0.05, 4]);
+  many(marks.ice, ice);
+  many(marks.lamp, lamp);
+  // Winkel aus Licht führen zum Aufzug
+  for (let i = 0; i < 6; i++) for (const side of [-1, 1]) box(2.6, 0.05, 0.24, i % 2 ? ice : lamp, side * 3.2, deck + 0.03, -36 + i * 4.6).rotation.y = side * 0.55;
+  add(new THREE.RingGeometry(5.6, 5.9, 48).rotateX(-Math.PI / 2), ice, 0, deck + 0.03, 0);
   add(new THREE.RingGeometry(SHAFT + 0.05, SHAFT + 0.25, 40).rotateX(-Math.PI / 2), lamp, 0, deck + 0.03, 0);
-  // Hohe Halle hinter dem Aufzug
-  box(9, 7.6, 0.4, bronze, 0, deck + 3.8, SET);
-  box(8.2, 6.9, 0.4, hall, 0, deck + 3.45, SET - 0.08);
-  block(-4.5, 4.5, SET - 0.3, SET + 0.2, deck, deck + 7.6);
-  for (const px of [-2.7, -0.9, 0.9, 2.7]) box(0.12, 6.9, 0.2, dark, px, deck + 3.45, SET - 0.3);
+  // Gläserne Brüstung an den Seiten der Halle
+  for (const side of [-1, 1]) {
+    box(0.08, 1.2, 12, pane, side * (W - 0.5), deck + 0.6, 8).castShadow = false;
+    box(0.14, 0.1, 12, steel, side * (W - 0.5), deck + 1.22, 8);
+    block(side * (W - 0.5) - 0.1, side * (W - 0.5) + 0.1, 2, CORE, deck, deck + 1.25);
+  }
+  // Erleuchtete Halle hinter dem Aufzug
+  box(26, 9.4, 0.4, shell, 0, deck + 4.7, CORE - 0.1);
+  box(24.6, 8.4, 0.4, hall, 0, deck + 4.4, CORE - 0.18);
+  many([-10, -7.5, -5, -2.5, 0, 2.5, 5, 7.5, 10].map(px => [px, deck + 4.4, CORE - 0.4, 0.14, 8.4, 0.2]), dark);
 
   // Lichtsäule, damit der Turm von überall zu finden ist
-  const pillar = add(new THREE.CylinderGeometry(0.4, 1.2, 80, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xffe2b8, transparent: true, opacity: 0.11, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }), 0, TERRACE + 41, 9.2);
+  const pillar = add(new THREE.CylinderGeometry(0.4, 1.2, 80, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xffe2b8, transparent: true, opacity: 0.11, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }), 0, deck + PEAK + 40, REAR - 4);
   pillar.castShadow = pillar.receiveShadow = false;
 
   // ---------- Schacht ----------
@@ -391,7 +519,7 @@ export function buildTower(world) {
 
 const PULL = 1.1;
 const LOCK = 0.7;
-const DOWN = 4.6;  // Schacht
+const DOWN = 5.4;  // Schacht
 const ACROSS = 2.8; // Querstollen
 const HALLWARD = 2.2; // von unten durch den Boden der Halle
 const RIDE = DOWN + ACROSS + HALLWARD;

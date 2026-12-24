@@ -14,8 +14,8 @@ const START = VAULT.distance + VAULT.pad;
 const GATE = VAULT.distance + VAULT.front;
 const IGNITE = START - GATE + 3; // Laufstrecke
 const OPEN_AT = START - 66;      // Luke geht auf, wenn die Kamera sicher im Tunnel ist
-const LENGTH = START + 20;       // danach fliegt die Figur frei
-const SPLIT = 12;                // so tief reicht der Tunnel im Turm selbst
+const LENGTH = START - HATCH.front + 14; // danach fliegt die Figur frei
+const SPLIT = HATCH.rear - 1;                // so tief reicht der Tunnel im Turm selbst
 export const PROFILE = [[-3.2, 0], [3.2, 0], [4.5, 2.6], [0, 7.8], [-4.5, 2.6]];
 
 const UP = new THREE.Vector3(0, 1, 0);
