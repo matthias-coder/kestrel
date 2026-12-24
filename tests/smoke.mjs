@@ -94,7 +94,7 @@ await context.addInitScript(() => {
   const waiting = [];
   window.requestAnimationFrame = callback => waiting.push(callback);
   window.drawFrames = count => { for (let i = 0; i < count; i++) for (const callback of waiting.splice(0)) callback(performance.now()); };
-  if (localStorage.getItem('kestrel-beta-anzuege-v1') === null) localStorage.setItem('kestrel-beta-anzuege-v1', JSON.stringify({ mark43: { abilities: ['nova', 'core'] } }));
+  if (localStorage.getItem('kestrel-beta-anzuege-v1') === null) localStorage.setItem('kestrel-beta-anzuege-v1', JSON.stringify({ mark42: { abilities: ['nova', 'core'] } }));
 });
 await open();
 
@@ -191,7 +191,7 @@ if (SHOTS) {
 
 await check('alter Stand: Gesperrtes ist weg', () => same(game.player.mods[1].abilities, ['dash', 'swarm', null]));
 
-await check('alter Stand ist auch im Speicher bereinigt', () => same(JSON.parse(localStorage.getItem('kestrel-beta-anzuege-v1')).mark43.abilities, ['dash', 'swarm', null]));
+await check('alter Stand ist auch im Speicher bereinigt', () => same(JSON.parse(localStorage.getItem('kestrel-beta-anzuege-v1')).mark42.abilities, ['dash', 'swarm', null]));
 
 await check('Suchpulse: fünf, mit Großem Schwarm acht', () => {
   const count = (...skills) => {
@@ -298,7 +298,8 @@ await check('Schwere Pulse treffen doppelt', () => {
     missions.foes.length = 0;
     return 10 - foe.hp;
   };
-  return same([damage(), damage('swarm8', 'pulse')], [1, 2]);
+  const [plain, heavy] = [damage(), damage('swarm8', 'pulse')];
+  return Math.abs(heavy - plain * 2) < 1e-6 || [plain, heavy];
 });
 
 await check('Zurücksetzen beendet laufende Wirkungen', () => {
@@ -861,7 +862,7 @@ await check('Anzüge: nur Marks in der Halle, Mark 50 als Nano-Kern, alle mit de
     player.group.traverse(o => { if (o.isMesh && o.geometry.attributes.position.array.some(Number.isNaN)) bad.push(`${player.suit.id}: kaputte Form`); });
   }
   const names = list => list.map(stand => { player.setSuit(stand.suit); return player.suit.id; }).join();
-  if (names(game.stands) !== 'mark22,mark43,mark45,mark46,mark47') bad.push(`Regal: ${names(game.stands)}`);
+  if (names(game.stands) !== 'mark22,mark38,mark39,mark40,mark41,mark42,mark43,mark45,mark46,mark47') bad.push(`Regal: ${names(game.stands)}`);
   if (names(game.cores) !== 'mark50' || !player.portable) bad.push(`Reaktor: ${names(game.cores)}`);
   player.setSuit(0);
   if (player.livery.liveryOn.value !== 1) bad.push('Flammenlack fehlt');
@@ -1843,7 +1844,7 @@ await check('Alte Spielstände: Belegung von Zunder und Nano-Anzug zieht zu Mark
   const mods = loadMods();
   localStorage.removeItem(old);
   localStorage.setItem(now, before);
-  return same([mods.length, mods[0], mods[1].abilities[0], mods[5]], [6, { abilities: ['magnet', null, null], ult: null }, 'dash', { abilities: ['core', 'dash', null], ult: 'shield' }]);
+  return same([mods.length, mods[0], mods[1].abilities[0], mods.at(-1)], [11, { abilities: ['magnet', null, null], ult: null }, 'dash', { abilities: ['core', 'dash', null], ult: 'shield' }]);
 });
 
 // ---------- Entwicklerkonsole ----------

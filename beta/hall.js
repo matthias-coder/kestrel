@@ -14,8 +14,12 @@ const LEVEL = 5.9;     // Abstand der Regalreihen
 const FOLD = 0.42;     // so weit knicken die Flügel der Regalwand nach hinten
 const RACK = 18;       // Abstand der Regalkante vom Podest
 
-// Fach je Anzug in der untersten Reihe, der stärkste rechts; der Nano-Anzug schwebt als Kern im Reaktor, siehe lab.js
-const PLACES = new Map(SUITS.flatMap((suit, i) => (suit.nano ? [] : [i])).map((suit, k, all) => [k - Math.floor(all.length / 2), suit]));
+// Fach je Anzug: von unten nach oben gefüllt, in jeder Reihe von links nach rechts; der Nano-Anzug schwebt als Kern im Reaktor, siehe lab.js
+const SHELF = SUITS.flatMap((suit, i) => (suit.nano ? [] : [i]));
+const onShelf = (row, k) => {
+  const shown = SHELF.slice(row * 7, row * 7 + 7);
+  return shown[k + Math.floor(shown.length / 2)];
+};
 
 function drawing(width, height, paint) {
   const canvas = document.createElement('canvas');
@@ -264,7 +268,7 @@ export function buildHall(world) {
         const p = new THREE.Vector3(x, py, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw).add(bay.position);
         box(material, w, h, d, p.x, p.y, p.z, yaw);
       };
-      const lit = row === 0;
+      const lit = row * 7 < SHELF.length;
       add(back, lit ? bright : dim, 0, 2.15, 0.95, bay);
       put(black, CELL, 0.35, 2.8, 0, -0.175, -0.3);                 // Boden mit Laufsteg davor
       put(black, CELL, 1.1, 1.9, 0, 4.98, 0.15);                     // Blende über dem Fach
@@ -277,7 +281,7 @@ export function buildHall(world) {
       const [bx, bz] = [Math.sin(yaw), Math.cos(yaw)];
       block(bay.position.x + bx * 1.3, bay.position.z + bz * 1.3, CELL / 2, 0.35, y, y + 4.4, yaw);
       block(bay.position.x + bx * 0.15, bay.position.z + bz * 0.15, CELL / 2, 0.95, y + 4.43, y + LEVEL - 0.36, yaw);
-      const suit = row === 0 ? PLACES.get(-k) : undefined; // von vorn gesehen von links nach rechts
+      const suit = onShelf(row, -k); // von vorn gesehen von links nach rechts
       if (suit === undefined) {
         add(new THREE.PlaneGeometry(CELL - 0.25, 4.3).rotateY(Math.PI), pane, 0, 2.15, -0.7, bay);
         continue;

@@ -12,10 +12,18 @@ test('Nur Marks, nach Nummer sortiert, der Nano-Anzug ist Mark 50', () => {
   assert.deepEqual(SUITS.filter(suit => suit.nano).map(suit => suit.id), ['mark50']);
 });
 
-test('Höhere Nummer heißt in jedem Wert besser', () => {
-  SUITS.slice(1).forEach((suit, i) => {
-    const below = SUITS[i];
-    for (const key of MORE) assert.ok(suit.tuning[key] > below.tuning[key], `${suit.name}: ${key}`);
-    for (const key of LESS) assert.ok(suit.tuning[key] < below.tuning[key], `${suit.name}: ${key}`);
-  });
+test('Mark 50 ist in jedem Wert der stärkste', () => {
+  const best = SUITS.at(-1);
+  for (const suit of SUITS.slice(0, -1)) {
+    for (const key of MORE) assert.ok(best.tuning[key] > suit.tuning[key], `${suit.name}: ${key}`);
+    for (const key of LESS) assert.ok(best.tuning[key] < suit.tuning[key], `${suit.name}: ${key}`);
+  }
+});
+
+test('Jeder andere Anzug ist eigen: keiner ist einem zweiten in allem überlegen', () => {
+  const others = SUITS.slice(0, -1);
+  for (const a of others) for (const b of others) {
+    if (a === b) continue;
+    assert.ok(MORE.some(key => a.tuning[key] < b.tuning[key]) || LESS.some(key => a.tuning[key] > b.tuning[key]), `${a.name} schlägt ${b.name} überall`);
+  }
 });
