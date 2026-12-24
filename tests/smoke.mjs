@@ -863,7 +863,7 @@ await check('Anzüge: nur Marks in der Halle, Mark 50 als Nano-Kern, jeder mit e
     player.group.traverse(o => { if (o.isMesh && o.geometry.attributes.position.array.some(Number.isNaN)) bad.push(`${player.suit.id}: kaputte Form`); });
   }
   const names = list => list.map(stand => { player.setSuit(stand.suit); return player.suit.id; }).join();
-  if (names(game.stands) !== 'mark1,mark2,mark3,mark4,mark5,mark6,mark7,mark22,mark38,mark39,mark40,mark41,mark42,mark43,mark45,mark46,mark47') bad.push(`Regal: ${names(game.stands)}`);
+  if (names(game.stands) !== 'mark1,mark2,mark3,mark4,mark5,mark6,mark7,mark8,mark9,mark10,mark11,mark12,mark13,mark14,mark22,mark38,mark39,mark40,mark41,mark42,mark43,mark45,mark46,mark47') bad.push(`Regal: ${names(game.stands)}`);
   if (names(game.cores) !== 'mark50' || !player.portable) bad.push(`Reaktor: ${names(game.cores)}`);
   player.setSuit(usual);
   if (player.livery.liveryOn.value !== 1) bad.push('Flammenlack fehlt');
@@ -919,6 +919,18 @@ await check('Auf dem Landedeck greift keine Stadtdrohne an', () => {
     return hunter.mode === 'attack';
   };
   return same([attacked(2), attacked(40)], [false, true]);
+});
+
+await check('Turm: Landebahn trägt, Einflughalle ist frei, Bogen und Kanzel sind fest', async () => {
+  const { world, player } = game;
+  const { HATCH } = await import('./tower.js');
+  const at = (x, y, z) => player.position.clone().set(TOWER_AT.x + x * Math.cos(TOWER_AT.yaw) + z * Math.sin(TOWER_AT.yaw), y, TOWER_AT.z - x * Math.sin(TOWER_AT.yaw) + z * Math.cos(TOWER_AT.yaw));
+  const { deck } = TOWER_AT;
+  const floors = [-44, -30, -15, 0, 8].map(z => { const p = at(0, deck + 2, z); return Math.abs(world.floorAt(p.x, p.z, p.y) - deck) < 0.05; });
+  const way = [-60, -40, -20, 0, 8].some(z => [2, 8].some(up => world.blocked(at(0, deck + up, z))));
+  const solid = [[deck + 16, -10], [deck + 50, 33], [60, -15], [100, 20]].every(([y, z]) => world.blocked(at(0, y, z)));
+  const free = [[deck - 12, -40], [deck + 45, 10], [HATCH.bottom + 3, HATCH.front - 4]].some(([y, z]) => world.blocked(at(0, y, z)));
+  return same([floors.every(Boolean), way, solid, free], [true, false, true, false]);
 });
 
 await check('Abschuss mit Aufstieg: Drohne kommt nicht sofort zurück', () => {
@@ -1872,7 +1884,7 @@ await check('Alte Spielstände: Belegung von Zunder und Nano-Anzug zieht zu Mark
   const mods = loadMods();
   localStorage.removeItem(old);
   localStorage.setItem(now, before);
-  return same([mods.length, mods[game.player.suitIndex], mods[game.player.suitIndex + 1].abilities[0], mods.at(-1)], [18, { abilities: ['magnet', null, null], ult: null }, 'dash', { abilities: ['core', 'dash', null], ult: 'shield' }]);
+  return same([mods.length, mods[game.player.suitIndex], mods[game.player.suitIndex + 1].abilities[0], mods.at(-1)], [25, { abilities: ['magnet', null, null], ult: null }, 'dash', { abilities: ['core', 'dash', null], ult: 'shield' }]);
 });
 
 // ---------- Entwicklerkonsole ----------

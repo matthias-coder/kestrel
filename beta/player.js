@@ -10,6 +10,7 @@ import { loadCharacter } from './charakter.js';
 import { dressCharacter } from './kleidung.js';
 import { ACTS, cycleLength, gait } from './bewegung.js';
 import { EARLY } from './fruehe.js';
+import { LEGION } from './legion.js';
 import { MASKS } from './masken.js';
 import { BOOT, FOREARM, HELMET, NECK, PELVIS, SHIN_FORM, THIGH_FORM, TORSO, UPPER_ARM, globe, handParts, helmetShape, hull, panel, round } from './anatomie.js';
 import { merge } from './dronemodels.js';
@@ -216,6 +217,7 @@ const REDS = ['mark50', ...FINE]; // gemeinsamer glatter Grundkörper, Einsätze
 const MARKS = [...REDS, 'mark42'];
 // Bremsklappen: wie weit der Rücken dort weiter heraussteht als üblich. Mark 1, 38 und 39 tragen einen Kasten und haben keine
 const REAR = { mark5: -0.007, mark7: 0.032, mark22: 0.028, mark40: -0.002, mark41: -0.025, mark50: 0.007 };
+const PARTS = { ...EARLY, ...LEGION }; // Anzüge, die ihre Teile selbst mitbringen
 const NO_FLAPS = ['mark1', 'mark38', 'mark39'];
 
 // Zweite Lackfarbe: weicher Übergang an Oberarmen und Oberschenkeln, Flammen auf den Schienbeinen.
@@ -278,6 +280,57 @@ const frozenLook = ({ nano, livery }) => ({
   ...nano, nanoFront: { value: 1000 },
   liveryOn: { value: livery.liveryOn.value }, liveryMain: { value: livery.liveryMain.value.clone() }, liveryFire: { value: livery.liveryFire.value.clone() },
 });
+
+// Standbilder bewegen sich nicht: alle Teile eines Materials werden ein Netz, sonst kostet jeder Anzug im Regal Hunderte Zeichenaufrufe
+const forget = function () { this.array = null; };
+function melt(figure) {
+  figure.updateMatrixWorld(true);
+  const home = figure.matrixWorld.clone().invert();
+  const groups = new Map();
+  const collect = o => {
+    if (!o.visible && o !== figure) return;
+    if (o.isMesh && o.geometry.attributes.position?.count) groups.set(o.material, [...groups.get(o.material) ?? [], o]);
+    for (const child of o.children) collect(child);
+  };
+  collect(figure);
+  figure.clear();
+  const v = new THREE.Vector3();
+  const [matrix, turn] = [new THREE.Matrix4(), new THREE.Matrix3()];
+  for (const [material, meshes] of groups) {
+    const count = meshes.reduce((sum, { geometry }) => sum + geometry.attributes.position.count, 0);
+    const corners = meshes.reduce((sum, { geometry }) => sum + (geometry.index ?? geometry.attributes.position).count, 0);
+    const data = { position: new Float32Array(count * 3), normal: new Int8Array(count * 4), uv: new Float32Array(count * 2) };
+    for (const [name, size, Type] of [['deep', 1, Float32Array], ['rest', 4, Float32Array]]) if (meshes.some(m => m.geometry.attributes[name])) data[name] = new Type(count * size);
+    const index = new Uint32Array(corners);
+    let [at, corner] = [0, 0];
+    for (const { geometry, matrixWorld } of meshes) {
+      const { position, normal } = geometry.attributes;
+      matrix.multiplyMatrices(home, matrixWorld);
+      turn.getNormalMatrix(matrix);
+      for (let i = 0; i < position.count; i++) {
+        v.fromBufferAttribute(position, i).applyMatrix4(matrix).toArray(data.position, (at + i) * 3);
+        v.fromBufferAttribute(normal, i).applyMatrix3(turn).normalize().multiplyScalar(127).toArray(data.normal, (at + i) * 4);
+      }
+      for (const name of ['uv', 'deep', 'rest']) {
+        const from = geometry.attributes[name];
+        if (from && data[name]) data[name].set(from.array, at * from.itemSize);
+      }
+      const corns = geometry.index?.array;
+      const amount = corns?.length ?? position.count;
+      for (let i = 0; i < amount; i++) index[corner++] = at + (corns ? corns[i] : i);
+      at += position.count;
+    }
+    const geometry = new THREE.BufferGeometry();
+    for (const name in data) geometry.setAttribute(name, new THREE.BufferAttribute(data[name], data[name].length / count, name === 'normal'));
+    geometry.setIndex(new THREE.BufferAttribute(index, 1));
+    geometry.computeBoundingSphere();
+    // Nach dem Hochladen braucht nur noch die Grafikkarte die Daten
+    for (const attribute of [geometry.index, ...Object.values(geometry.attributes)]) attribute.onUpload(forget);
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.castShadow = meshes[0].castShadow;
+    figure.add(mesh);
+  }
+}
 
 export class Player {
   constructor(scene, world) {
@@ -515,19 +568,20 @@ export class Player {
     };
     const skin = (face, parent, options) => part(hull(face, options), dark, 0, 0, 0, parent);
 
-    // Mark 1 bis 7 bringen ihre Teile je Zone selbst mit, siehe fruehe.js
+    // Mark 1 bis 14 bringen ihre Teile je Zone selbst mit, siehe fruehe.js und legion.js
     const leather = new THREE.MeshStandardMaterial({ color: 0x1f1915, roughness: 0.9 });
     const brass = new THREE.MeshStandardMaterial({ color: 0xa07a3a, metalness: 0.8, roughness: 0.4 });
     const chrome = new THREE.MeshStandardMaterial({ color: 0xe2e6ec, metalness: 0.9, roughness: 0.25 });
-    this.materials.push(leather, brass, chrome);
+    const umber = new THREE.MeshStandardMaterial({ color: 0x54444a, metalness: 0.75, roughness: 0.45 });
+    this.materials.push(leather, brass, chrome, umber);
     const solid = (make, material, x, y, z, parent, rx = 0, ry = 0, rz = 0) =>
       seat(() => make().applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z)), material, parent);
     const kit = {
-      petrol, bone, steel, silver, seam, ink, tech, slate, leather, brass, chrome, glow, seat, solid, merge, armorOn, pair, cover, strip, crease, creases, oval, guts, chips, mirror, tube, box, ball, shell, plate,
+      petrol, bone, steel, silver, seam, ink, tech, slate, leather, brass, chrome, umber, glow, seat, solid, merge, armorOn, pair, cover, strip, crease, creases, oval, guts, chips, mirror, tube, box, ball, shell, plate,
       torus: (r, w, turn) => new THREE.TorusGeometry(r, w, 8, 20, turn), sphere: (x, y, z) => new THREE.SphereGeometry(1, 20, 8, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(x, y, z), side: Math.PI / 2,
     };
     const early = (place, joints) => {
-      for (const [id, suit] of Object.entries(EARLY)) { only = id; suit[place]({ ...kit, ...joints }); }
+      for (const [id, suit] of Object.entries(PARTS)) { only = id; suit[place]({ ...kit, ...joints }); }
       only = null;
     };
 
@@ -1059,7 +1113,7 @@ export class Player {
       const n = Math.max(1, Math.ceil(Math.hypot(u - x, v - y) / 0.008));
       return Array.from({ length: n }, (_, k) => [x + (u - x) * k / n, y + (v - y) * k / n]);
     });
-    const stuff = { armor: petrol, trim: bone, steel, silver, ink, slate, pale };
+    const stuff = { armor: petrol, trim: bone, steel, silver, ink, slate, pale, chrome };
     for (const coat of new Set(Object.values(MASKS).map(m => stuff[m.shell ?? 'armor']))) {
     only = Object.keys(MASKS).filter(id => !MASKS[id].round && stuff[MASKS[id].shell ?? 'armor'] === coat);
       // Hinterkopf: Mittelstück mit Schacht, darunter Lamellen, seitlich je zwei Platten
@@ -1392,12 +1446,12 @@ export class Player {
       seat(() => merge(handParts(s).back), petrol, elbow);
       only = 'mark47'; // silberne Finger, roter Handrücken
       seat(() => merge(handParts(s, 1.05).skin), silver, elbow);
-      only = ['mark47', 'mark46', 'mark43', 'mark40', 'mark39', ...Object.keys(EARLY)];
+      only = ['mark47', 'mark46', 'mark43', 'mark40', 'mark39', ...Object.keys(PARTS)];
       seat(() => merge(handParts(s, 1.05).back), petrol, elbow);
       only = 'mark38'; // Stahlhände
       seat(() => merge(handParts(s, 1.12).skin), steel, elbow);
       seat(() => merge(handParts(s, 1.12).back), bone, elbow);
-      only = ['mark50', 'mark46', 'mark45', 'mark43', 'mark42', 'mark41', 'mark40', 'mark39', ...Object.keys(EARLY)]; // Finger in der Anzugfarbe
+      only = ['mark50', 'mark46', 'mark45', 'mark43', 'mark42', 'mark41', 'mark40', 'mark39', ...Object.keys(PARTS)]; // Finger in der Anzugfarbe
       seat(() => merge(handParts(s, 1.05).skin), petrol, elbow);
       only = ['mark50', 'mark45', 'mark42', 'mark41']; // goldener Handrücken
       seat(() => merge(handParts(s, 1.05).back), bone, elbow);
@@ -2064,6 +2118,7 @@ export class Player {
       const spare = [];
       copy.traverse(o => { if (o.isMesh && !o.visible && !o.children.length) spare.push(o); });
       for (const mesh of spare) mesh.removeFromParent();
+      melt(copy);
     }
     this.heading = heading;
     this.suited = suited;
