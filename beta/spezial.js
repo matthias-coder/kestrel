@@ -3,10 +3,10 @@ import { BOOT, PELVIS, TORSO, round } from './anatomie.js';
 import { BEHIND, BIG, FLAT, HIGH, LINE, arc, back, bigCap, boots, disc, rivets, tallShin } from './fruehe.js';
 import { TOP, at, bolts, calf, cap, clamps, gauntlet, girdle, instep, scales, shieldShin, spokes, wedgeArm, well } from './legion.js';
 
-const dye = (k, petrol) => ({ ...k, petrol }); // dieselben Teile in anderem Metall
-const EDGE = { lift: 0.0285, thick: 0.0025, bevel: 0.0015, tier: 0 }; // helle Linie auf einer Platte
-const outer = (k, material = k.petrol) => k.armorOn(k.upper, material, k.hip, k.s * 1.5, -0.2, k.mirror([[-0.036, 0.13], [0.045, 0.13], [0.04, -0.12], [-0.03, -0.15]], k.s), FLAT);
-const ring = (k, y, r, parts) => { for (const [q, material, lift] of parts) k.armorOn(TORSO, material, k.waist, 0, y, k.oval(0, 0, r * 0.86 * q, r * q, 28), { lift, thick: 0.002, bevel: 0.0015, tier: 0 }); };
+export const dye = (k, petrol) => ({ ...k, petrol }); // dieselben Teile in anderem Metall
+export const EDGE = { lift: 0.0285, thick: 0.0025, bevel: 0.0015, tier: 0 }; // helle Linie auf einer Platte
+export const outer = (k, material = k.petrol) => k.armorOn(k.upper, material, k.hip, k.s * 1.5, -0.2, k.mirror([[-0.036, 0.13], [0.045, 0.13], [0.04, -0.12], [-0.03, -0.15]], k.s), FLAT);
+export const ring = (k, y, r, parts) => { for (const [q, material, lift] of parts) k.armorOn(TORSO, material, k.waist, 0, y, k.oval(0, 0, r * 0.86 * q, r * q, 28), { lift, thick: 0.002, bevel: 0.0015, tier: 0 }); };
 
 export const SPECIAL = {
   // Schleicher: schwarze Schuppen mit graublauen Kanten, blanke Schenkel, Rauten am Bauch
