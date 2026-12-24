@@ -35,7 +35,7 @@ export const OPTIONS = {
 // Nur für den Nano-Anzug: seine Kristalle können jede Form annehmen
 export const NANO_OPTIONS = {
   plates: { label: 'Panzerform', choices: [
-    { value: 'polar', name: 'Schuppen' }, { value: 'kestrel', name: 'Leicht' }, { value: 'basalt', name: 'Schwer' }, { value: 'zenit', name: 'Glatt' }, { value: 'zunder', name: 'Harnisch' },
+    { value: 'polar', name: 'Schuppen' }, { value: 'kestrel', name: 'Leicht' }, { value: 'basalt', name: 'Schwer' }, { value: 'zenit', name: 'Glatt' }, { value: 'zunder', name: 'Harnisch' }, { value: 'mark50', name: 'Einlagen' },
   ] },
   helm: { label: 'Helm', choices: [{ value: 'polar', name: 'Glatt' }, { value: 'zenit', name: 'Mit Finnen' }] },
   bulk: { label: 'Statur', choices: [

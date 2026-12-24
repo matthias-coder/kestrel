@@ -844,7 +844,7 @@ await check('Garderobe: Wahl wirkt sofort, wird gespeichert, Anzug kommt zurück
   return same([...seen, player.suited], [true, false, 'frau', 'frau', 'dutt', 'umhang', false, true]);
 });
 
-await check('Anzüge: Zunder im Regal, alle mit derselben Maske', () => {
+await check('Anzüge: Zunder und Mark 50 im Regal, alle mit derselben Maske', () => {
   onFoot(0);
   const { player } = game;
   const worn = player.suitIndex;
@@ -868,6 +868,18 @@ await check('Anzüge: Zunder im Regal, alle mit derselben Maske', () => {
     if (player.livery.liveryOn.value !== 1) bad.push('Flammenlack fehlt');
     player.setSuit(0);
     if (player.livery.liveryOn.value !== 0) bad.push('Flammenlack bleibt am nächsten Anzug hängen');
+  }
+  // Mark 50 steht in der Halle und ist in allem mindestens so gut wie jeder andere Anzug
+  const best = [...suits].find(suit => { player.setSuit(suit); return player.suit.id === 'mark50'; });
+  if (best === undefined) bad.push('Mark 50 fehlt in der Halle');
+  else {
+    const top = { ...player.tuning };
+    for (const suit of suits) {
+      if (suit === best) continue;
+      player.setSuit(suit);
+      for (const key of ['flySpeed', 'boostSpeed', 'climbSpeed', 'accel', 'launchSpeed', 'recharge', 'hyperSpeed', 'shotSize', 'shotReach', 'shotDamage']) if (!(top[key] > player.tuning[key] || (key !== 'flySpeed' && top[key] === player.tuning[key]))) bad.push(`${player.suit.id}: ${key} besser als Mark 50`);
+      for (const key of ['boostDrain', 'shotCost', 'shotCooldown', 'rollTime']) if (top[key] > player.tuning[key]) bad.push(`${player.suit.id}: ${key} sparsamer als Mark 50`);
+    }
   }
   player.setSuit(worn);
   return bad.length === 0 || bad.join(' | ');

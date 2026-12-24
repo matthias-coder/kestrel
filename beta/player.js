@@ -36,6 +36,7 @@ export const TUNING = {
   rollKick: 16,       // seitlicher Stoß bei der Rolle
   shotSize: 1,
   shotReach: 0,       // vergrößert den Trefferbereich
+  shotDamage: 1,      // Schaden je Treffer, mal dem Wert aus dem Skilltree
 };
 
 export const MACH = 180;   // Schallmauer der Stadt im Kleinformat
@@ -175,7 +176,7 @@ function wearTexture() {
 }
 
 // Formen mit glatten Schalen an Armen und Beinen; Schubringe sitzen an Handgelenk und Sohle
-const SMOOTH = ['zenit', 'zunder'];
+const SMOOTH = ['zenit', 'zunder', 'mark50'];
 const holds = (rule, form) => (Array.isArray(rule) ? rule.includes(form) : rule === form);
 
 // Zweite Lackfarbe: weicher Übergang an Oberarmen und Oberschenkeln, Flammen auf den Schienbeinen.
@@ -421,6 +422,23 @@ export class Player {
     };
     const pair = (face, material, parent, turn, y, points, options) => { for (const s of [-1, 1]) armorOn(face, material, parent, turn === Math.PI ? turn : s * turn, y, mirror(points, s), options); };
     const cover = (face, material, parent, low, high, lift) => seat(hull(face, { low, high, lift, sides: face === TORSO ? 32 : 22 }), material, parent);
+    // Schmale Leiste entlang eines Linienzugs, halbe Breite w
+    const strip = (line, w) => {
+      const off = line.map((p, i) => {
+        const [a, b] = [line[Math.max(0, i - 1)], line[Math.min(line.length - 1, i + 1)]];
+        const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        return [(a[1] - b[1]) / l * w, (b[0] - a[0]) / l * w];
+      });
+      return [...line.map(([x, y], i) => [x + off[i][0], y + off[i][1]]), ...line.map(([x, y], i) => [x - off[i][0], y - off[i][1]]).reverse()];
+    };
+    // Mark 50: silberne Fuge, goldener Einsatz und das kleine Licht darin, dunkel eingefasst
+    const inlay = { lift: 0.013, thick: 0.004, bevel: 0.003, tier: 0 };
+    const vein = (face, parent, turn, y, line, w = 0.0045) => armorOn(face, steel, parent, turn, y, strip(line, w), { lift: 0.013, thick: 0.003, bevel: 0.002, tier: 0 });
+    const lamp = (face, parent, turn, y, x, size = 1, lean = 0, up = 0) => {
+      const pill = k => [[-0.5, 0.55], [0, 1], [0.5, 0.55], [0.5, -0.55], [0, -1], [-0.5, -0.55]].map(([a, b]) => [x + a * k + b * k * lean, b * k]);
+      armorOn(face, seam, parent, turn, y, pill(0.021 * size), { lift: 0.022 + up, thick: 0.004, bevel: 0.002 });
+      armorOn(face, glow, parent, turn, y, pill(0.0145 * size), { lift: 0.027 + up, thick: 0.002, bevel: 0.0015 });
+    };
     const skin = (face, parent, options) => part(hull(face, options), dark, 0, 0, 0, parent);
     // Gewölbte Klappe, Ursprung am Scharnier; way = 1 zeigt nach hinten oder außen, -1 nach vorn
     const bowed = (points, thick, bevel, radius, way = 1) => panel(round(radius), points, { turn: way > 0 ? Math.PI : 0, lift: 0, thick, bevel }).translate(0, 0, -way * radius);
@@ -430,10 +448,18 @@ export class Player {
 
     // Becken
     skin(PELVIS, this.body);
+    not = 'mark50';
     armorOn(PELVIS, petrol, this.body, 0, -0.01, [[-0.075, 0.07], [0.075, 0.07], [0.055, -0.02], [0.028, -0.115], [-0.028, -0.115], [-0.055, -0.02]], { lift: 0.012 });
     pair(PELVIS, bone, this.body, 1.35, -0.005, [[-0.06, 0.066], [0.06, 0.07], [0.055, -0.03], [0.02, -0.085], [-0.045, -0.04]], { lift: 0.01 });
     pair(PELVIS, petrol, this.body, Math.PI, -0.02, [[0.012, 0.075], [0.12, 0.08], [0.125, 0], [0.07, -0.06], [0.012, -0.05]], { lift: 0.008 });
     cover(PELVIS, steel, this.body, 0.068, 0.092, 0.012); // Gürtel
+    not = null;
+    only = 'mark50'; // glatter Unterleib, die goldenen Spitzen laufen von der Taille herunter
+    cover(PELVIS, petrol, this.body, -0.11, 0.1, 0.012);
+    pair(PELVIS, petrol, this.body, Math.PI, -0.02, [[0.012, 0.075], [0.12, 0.08], [0.125, 0], [0.07, -0.06], [0.012, -0.05]], { lift: 0.013, thick: 0.008, tier: 0 });
+    armorOn(PELVIS, petrol, this.body, 0, 0, [[-0.1, 0.085], [0.1, 0.085], [0.085, 0], [0.034, -0.118], [-0.034, -0.118], [-0.085, 0]], { lift: 0.016, thick: 0.008, tier: 0 });
+    pair(PELVIS, bone, this.body, 0.84, 0.03, [[-0.012, 0.068], [0.024, 0.068], [0.002, 0.026], [-0.028, -0.07], [-0.028, 0]], { lift: 0.02, thick: 0.008, bevel: 0.003, tier: 0 });
+    only = null;
 
     // Taille und Brust
     zone = ZONE.chest;
@@ -510,6 +536,43 @@ export class Player {
     pair(TORSO, petrol, this.waist, 1.75, 0.32, [[-0.03, 0.09], [0.05, 0.1], [0.045, -0.1], [-0.02, -0.12]], { lift: 0.006, thick: 0.014 });
     pair(TORSO, petrol, this.waist, Math.PI, 0.43, [[0.032, 0.14], [0.1, 0.15], [0.175, 0.09], [0.17, -0.03], [0.11, -0.15], [0.04, -0.19]], { lift: 0.012, thick: 0.02, bevel: 0.008, tier: 0.012, rim: 0.016 });
     pair(TORSO, petrol, this.waist, Math.PI, 0.17, [[0.03, 0.05], [0.12, 0.08], [0.11, -0.07], [0.03, -0.09]], { lift: 0.006, thick: 0.014 });
+    only = null;
+
+    // Mark 50: glatter Panzer mit silbernen Fugen und goldenen Einsätzen, in jedem sitzt ein kleines Licht
+    only = 'mark50';
+    cover(TORSO, petrol, this.waist, -0.01, 0.585, 0.012);
+    armorOn(TORSO, petrol, this.waist, 0, 0.455, [[-0.13, 0.125], [0.13, 0.125], [0.19, 0.08], [0.2, 0], [0.165, -0.06], [0.085, -0.11], [-0.085, -0.11], [-0.165, -0.06], [-0.2, 0], [-0.19, 0.08]], { lift: 0.014, thick: 0.014, bevel: 0.009, tier: 0 });
+    pair(TORSO, petrol, this.waist, 0, 0.55, [[0.008, 0.022], [0.12, 0.03], [0.1, 0.008], [0.03, -0.03], [0.012, -0.034]], { lift: 0.032, thick: 0.005, bevel: 0.003, tier: 0 });
+    for (let i = 0; i < 2; i++) pair(TORSO, seam, this.waist, 0, 0.455, strip([[0.15 - i * 0.012, 0.1], [0.172 - i * 0.012, 0.066], [0.18 - i * 0.012, 0.002], [0.148 - i * 0.012, -0.052]], 0.0013), { lift: 0.0465, thick: 0.001, bevel: 0.0006 });
+    // Reaktor: Sechseck, oben breit und leicht eingezogen, unten schmal
+    const heart = k => [[-0.0345, 0.04], [0, 0.035], [0.0345, 0.04], [0.0505, 0.019], [0.016, -0.04], [-0.016, -0.04], [-0.0505, 0.019]].map(([x, y]) => [x * k * 0.84, y * k]); // die Wölbung zieht vorn in die Breite
+    armorOn(TORSO, seam, this.waist, 0, 0.455, heart(1.2), { lift: 0.038, thick: 0.005, bevel: 0.003 });
+    armorOn(TORSO, steel, this.waist, 0, 0.455, heart(1.12), { lift: 0.036, thick: 0.007, bevel: 0.002, tier: 0, holes: [heart(0.96).reverse()] });
+    armorOn(TORSO, glow, this.waist, 0, 0.455, heart(0.99), { lift: 0.05, thick: 0.001, bevel: 0.001 });
+    // Rippen: goldener Einsatz unter der Brust, sein Arm läuft nach außen oben, dahinter rote Lamellen
+    pair(TORSO, seam, this.waist, 0, 0.335, [[0.078, 0], [0.108, 0.054], [0.215, 0.079], [0.24, 0.07], [0.234, 0.042], [0.184, 0.026], [0.167, -0.002], [0.147, -0.038], [0.112, -0.055], [0.079, -0.028]], { lift: 0.016, thick: 0.009, bevel: 0.004 });
+    pair(TORSO, bone, this.waist, 0, 0.335, [[0.085, -0.002], [0.112, 0.046], [0.215, 0.071], [0.232, 0.064], [0.226, 0.05], [0.178, 0.032], [0.16, 0.003], [0.142, -0.032], [0.112, -0.047], [0.086, -0.024]], { lift: 0.019, thick: 0.007, bevel: 0.003, tier: 0 });
+    pair(TORSO, seam, this.waist, 0, 0.335, strip([[0.094, -0.022], [0.094, -0.002], [0.116, 0.034], [0.17, 0.046]], 0.0014), { lift: 0.036, thick: 0.001, bevel: 0.0006 });
+    pair(TORSO, seam, this.waist, 0, 0.335, strip([[0.112, -0.036], [0.136, -0.026], [0.15, 0.004], [0.172, 0.036]], 0.0014), { lift: 0.036, thick: 0.001, bevel: 0.0006 });
+    for (const s of [-1, 1]) lamp(TORSO, this.waist, 0, 0.323, s * 0.116, 1.1, s * 0.3, 0.012);
+    for (let i = 0; i < 4; i++) pair(TORSO, petrol, this.waist, 1.3, 0.385 - i * 0.028, [[-0.04 + i * 0.004, -0.012], [-0.03, 0.004], [0.03, 0.026], [0.046, 0.02], [0.046, 0.006], [-0.02, -0.02]], { lift: 0.018, thick: 0.012, bevel: 0.006, tier: 0 });
+    // Bauch: Silberbögen, in der Mitte flach, an den Flanken in Stufen nach oben; die dritte Fuge ist nur eine Kante
+    for (const [y, w, thick] of [[0.222, 0.044, 0.0055], [0.174, 0.046, 0.0055], [0.105, 0.05, 0], [0.03, 0.052, 0.006]]) {
+      const side = [[w, 0], [w + 0.018, 0.012], [w + 0.036, 0.044], [w + 0.062, 0.058], [w + 0.082, 0.088], [w + 0.13, 0.108]];
+      if (thick) armorOn(TORSO, steel, this.waist, 0, y, [[-w - 0.004, 0.006], [w + 0.004, 0.006], [w - 0.008, -thick], [-w + 0.008, -thick]], { lift: 0.017, thick: 0.004, bevel: 0.002, tier: 0 });
+      else armorOn(TORSO, seam, this.waist, 0, y, strip([[-w, 0], [w, 0]], 0.0018), { lift: 0.017, thick: 0.002, bevel: 0.001 });
+      for (const s of [-1, 1]) vein(TORSO, this.waist, 0, y, mirror(side, s), thick ? 0.0038 : 0.0026);
+    }
+    for (const [low, high, w] of [[0.234, 0.34, 0.05], [0.186, 0.214, 0.045], [0.112, 0.166, 0.05], [0.042, 0.1, 0.052]]) armorOn(TORSO, petrol, this.waist, 0, (low + high) / 2, [[-w - 0.004, (high - low) / 2], [w + 0.004, (high - low) / 2], [w - 0.006, (low - high) / 2], [-w + 0.006, (low - high) / 2]], { lift: 0.012, thick: 0.006, bevel: 0.004, tier: 0 });
+    // Taille: goldener Einsatz mit Licht, ein schmales Band zieht sich an der Flanke hoch
+    pair(TORSO, bone, this.waist, 0.88, 0.062, [[-0.048, -0.007], [-0.018, 0.046], [0.018, 0.06], [0.04, 0.097], [0.098, 0.19], [0.116, 0.194], [0.062, 0.105], [0.046, 0.08], [0.03, 0.03], [0.043, -0.011], [0.012, -0.052], [-0.014, -0.052]], { lift: 0.018, thick: 0.007, bevel: 0.003, tier: 0 });
+    pair(TORSO, seam, this.waist, 0.88, 0.062, strip([[-0.01, -0.044], [-0.038, -0.006], [-0.013, 0.036], [0.018, 0.05]], 0.0014), { lift: 0.034, thick: 0.001, bevel: 0.0006 });
+    pair(TORSO, seam, this.waist, 0.88, 0.062, strip([[0.01, -0.044], [0.032, -0.011], [0.02, 0.026]], 0.0014), { lift: 0.034, thick: 0.001, bevel: 0.0006 });
+    for (const s of [-1, 1]) lamp(TORSO, this.waist, s * 0.88, 0.062, 0, 1.1, -s * 0.25, 0.012);
+    // Rücken: Schulterblätter, dazwischen zwei Goldspangen
+    pair(TORSO, petrol, this.waist, Math.PI, 0.43, [[0.03, 0.13], [0.1, 0.145], [0.175, 0.09], [0.17, -0.03], [0.1, -0.14], [0.034, -0.17]], { lift: 0.013, thick: 0.012, bevel: 0.008, tier: 0 });
+    pair(TORSO, bone, this.waist, Math.PI, 0.4, [[0.05, 0.1], [0.066, 0.1], [0.12, 0.02], [0.074, -0.12], [0.06, -0.12], [0.098, 0.02]], { lift: 0.03, thick: 0.005, bevel: 0.003, tier: 0 });
+    for (let i = 0; i < 3; i++) for (const s of [-1, 1]) vein(TORSO, this.waist, Math.PI, 0.2 - i * 0.06, mirror([[0.03, -0.01], [0.07, 0], [0.13, 0.045]], s));
     only = null;
 
     // Kopf: glatter Helm, bei allen Anzügen dieselbe Maske
@@ -692,6 +755,13 @@ export class Player {
       armorOn(globe(0.096), bone, crown, s * side, -0.024, mirror([[-0.12, 0.018], [-0.08, 0.014], [0.08, 0.014], [0.12, 0.018], [0.1, -0.014], [0.05, -0.034], [-0.05, -0.034], [-0.1, -0.014]], s), { lift: 0.006, thick: 0.016, bevel: 0.006, tier: 0 });
       cover(upper, petrol, shoulder, -0.31, 0, 0.008);
       armorOn(upper, petrol, shoulder, s * side, -0.2, mirror([[-0.045, 0.06], [0.045, 0.06], [0.04, -0.05], [0, -0.075], [-0.04, -0.05]], s), { lift: 0.012, thick: 0.009 });
+      only = 'mark50'; // große rote Kappe bis zur Armmitte mit gestaffelter Kante, darunter der silberne Bogen und der goldene Einsatz
+      part(shell([[0.002, 0.092], [0.036, 0.085], [0.072, 0.06], [0.094, 0.02], [0.102, -0.03], [0.103, -0.075], [0.101, -0.098]], 1.03), petrol, 0, 0.002, 0, crown);
+      for (let i = 0; i < 2; i++) part(band(0.1025, 0.0016), seam, 0, -0.072 + i * 0.013, 0, crown).scale.z = 1.03;
+      cover(upper, petrol, shoulder, -0.335, 0, 0.01);
+      armorOn(upper, steel, shoulder, s * side, -0.115, mirror([[-0.17, 0.062], [-0.06, 0.05], [0.06, 0.05], [0.17, 0.062], [0.168, 0.046], [0.11, 0.012], [0.05, -0.022], [0.004, -0.028], [-0.024, -0.036], [-0.036, -0.074], [-0.052, -0.044], [-0.09, -0.012], [-0.125, 0.018], [-0.168, 0.046]], s), { lift: 0.014, thick: 0.004, bevel: 0.003, tier: 0 });
+      armorOn(upper, bone, shoulder, s * 1.45, -0.185, mirror([[-0.022, 0.026], [0.004, 0.036], [0.034, 0.044], [0.032, 0.008], [0.016, -0.03], [0.016, -0.1], [-0.012, -0.1], [-0.012, -0.034], [-0.024, -0.008]], s), { lift: 0.014, thick: 0.005, bevel: 0.003, tier: 0 });
+      lamp(upper, shoulder, s * 1.45, -0.178, s * 0.004, 1, s * 0.3);
       only = null;
       not = SMOOTH;
       part(cap(0.1, 0.103, 0.106, 0.43), petrol, s * 0.01, 0.002, 0, shoulder, 0, 0, -s * 0.38);
@@ -715,8 +785,18 @@ export class Player {
       skin(lower, elbow);
       only = SMOOTH;
       cover(lower, petrol, elbow, -0.25, -0.03, 0.011);
+      only = ['zenit', 'zunder'];
       cover(lower, seam, elbow, -0.132, -0.126, 0.013);
       cover(lower, bone, elbow, -0.262, -0.244, 0.016);
+      only = 'mark50'; // Goldbahn: oben breit von außen kommend, unten schmal bis zum Handgelenk, dazwischen silberne Winkel
+      armorOn(lower, bone, elbow, s * 1.0, -0.13, mirror([[-0.018, 0.034], [0.018, 0.088], [0.052, 0.096], [0.058, 0.064], [0.012, 0.004], [0, -0.02], [-0.004, -0.108], [-0.026, -0.108], [-0.024, -0.04]], s), inlay);
+      armorOn(lower, bone, elbow, -s * 0.75, -0.13, mirror([[0.026, 0.092], [0.038, 0.07], [0.012, 0.012], [0.002, -0.108], [-0.018, -0.108], [-0.01, 0.0]], s), inlay);
+      vein(lower, elbow, s * 1.0, -0.13, mirror([[-0.032, -0.04], [-0.027, 0.036], [0.012, 0.098], [0.054, 0.106]], s), 0.004);
+      for (let i = 0; i < 3; i++) vein(lower, elbow, s * 1.0, -0.13, mirror([[0.008 + i * 0.022, -0.1], [0.008 + i * 0.022, -0.014 - i * 0.022], [0.026 + i * 0.022, 0.008 - i * 0.022], [0.07 + i * 0.014, 0.058 - i * 0.026]], s), 0.0034);
+      cover(lower, petrol, elbow, -0.045, -0.005, 0.01);
+      cover(lower, petrol, elbow, -0.288, -0.232, 0.02);
+      armorOn(lower, petrol, elbow, s * side, -0.235, mirror([[-0.055, 0.026], [0.01, 0.042], [0.055, 0.026], [0.06, -0.03], [0.02, -0.056], [-0.05, -0.042]], s), { lift: 0.021, thick: 0.009, bevel: 0.006, tier: 0 });
+      only = SMOOTH;
       only = 'zunder'; // kräftiger Unterarmschutz in Stufen
       armorOn(lower, petrol, elbow, s * side, -0.13, mirror([[-0.065, 0.085], [0.065, 0.085], [0.066, 0.02], [0.045, -0.1], [-0.045, -0.1], [-0.066, 0.02]], s), { lift: 0.013, thick: 0.014, bevel: 0.007, tier: 0 });
       armorOn(lower, petrol, elbow, s * side, -0.12, mirror([[-0.035, 0.055], [0.035, 0.055], [0.026, -0.07], [-0.026, -0.07]], s), { lift: 0.036, thick: 0.008, bevel: 0.004 });
@@ -739,11 +819,14 @@ export class Player {
       const hand = handParts(s);
       part(merge(hand.skin), dark, 0, 0, 0, elbow);
       const knuckles = merge(hand.back);
-      not = 'zunder';
+      not = ['zunder', 'mark50'];
       seat(knuckles, steel, elbow);
       not = null;
       only = 'zunder';
       seat(merge(handParts(s).back), petrol, elbow);
+      only = 'mark50'; // rote Finger, goldener Handrücken
+      seat(merge(handParts(s, 1.05).skin), petrol, elbow);
+      seat(merge(handParts(s, 1.05).back), bone, elbow);
       only = null;
       return { shoulder, elbow };
     });
@@ -768,6 +851,19 @@ export class Player {
       armorOn(upper, bone, hip, s * 0.25, -0.17, mirror([[-0.07, 0.06], [0.05, 0.115], [0.09, 0.04], [0.07, -0.09], [0.01, -0.14], [-0.05, -0.1]], s), { lift: 0.012, thick: 0.014, bevel: 0.006, tier: 0 });
       armorOn(upper, petrol, hip, s * 0.25, -0.165, mirror([[-0.052, 0.045], [0.044, 0.09], [0.07, 0.03], [0.052, -0.075], [0.008, -0.112], [-0.036, -0.08]], s), { lift: 0.026, thick: 0.014, bevel: 0.007 });
       armorOn(upper, petrol, hip, s * 1.75, -0.2, mirror([[-0.04, 0.12], [0.045, 0.12], [0.035, -0.12], [-0.03, -0.12]], s), { lift: 0.013, thick: 0.01 });
+      only = 'mark50'; // lange Goldraute mit Licht, silberne Klammer zum Knie, außen ein zweiter Goldstreifen
+      cover(upper, petrol, hip, -0.06, 0.035, 0.011);
+      const gem = k => mirror([[0, 0.148], [0.035, 0.082], [0.033, -0.056], [0.008, -0.148], [-0.036, -0.066], [-0.031, 0.094]].map(([x, y]) => [x * k, y * (k > 1 ? 1.05 : 1)]), s);
+      armorOn(upper, seam, hip, s * 0.62, -0.18, gem(1.2), { lift: 0.012, thick: 0.004, bevel: 0.003 });
+      armorOn(upper, bone, hip, s * 0.62, -0.18, gem(1), { lift: 0.014, thick: 0.005, bevel: 0.003, tier: 0 });
+      armorOn(upper, seam, hip, s * 0.62, -0.18, mirror(strip([[-0.005, 0.02], [-0.005, -0.05], [0.014, -0.104]], 0.0014), s), { lift: 0.027, thick: 0.001, bevel: 0.0006 });
+      armorOn(upper, seam, hip, s * 0.62, -0.18, mirror(strip([[0.005, 0.02], [0.005, -0.048], [0.02, -0.092]], 0.0014), s), { lift: 0.027, thick: 0.001, bevel: 0.0006 });
+      armorOn(upper, seam, hip, s * 0.62, -0.18, mirror(strip([[-0.008, 0.07], [-0.008, 0.092], [0, 0.116], [0.008, 0.092], [0.008, 0.07]], 0.0014), s), { lift: 0.027, thick: 0.001, bevel: 0.0006 });
+      lamp(upper, hip, s * 0.62, -0.135, 0, 1.2);
+      armorOn(upper, steel, hip, s * 0.62, -0.18, mirror([[0.014, -0.1], [0.03, -0.108], [0.024, -0.186], [0.034, -0.212], [-0.012, -0.218], [-0.04, -0.236], [-0.05, -0.212], [-0.004, -0.184], [0.003, -0.13]], s), { lift: 0.018, thick: 0.005, bevel: 0.003, tier: 0 });
+      armorOn(upper, bone, hip, s * 1.2, -0.29, mirror([[0.004, 0.09], [0.014, 0.084], [0.022, -0.106], [-0.004, -0.08], [-0.022, -0.03]], s), inlay);
+      for (let i = 0; i < 2; i++) vein(upper, hip, -s * 0.35, -0.12 - i * 0.03, mirror([[-0.06, 0.03], [-0.03, 0], [0.05, -0.012]], s), 0.0022);
+      armorOn(upper, petrol, hip, Math.PI, -0.2, [[-0.055, 0.1], [0.055, 0.1], [0.045, -0.11], [-0.045, -0.11]], { lift: 0.011, thick: 0.008, bevel: 0.006, tier: 0 });
       only = null;
       not = SMOOTH;
       armorOn(upper, petrol, hip, s * 0.12, -0.19, mirror([[-0.07, 0.09], [0, 0.125], [0.075, 0.13], [0.078, 0], [0.055, -0.13], [0, -0.165], [-0.05, -0.13], [-0.07, -0.02]], s), { lift: 0.009, thick: 0.015, bevel: 0.008 });
@@ -795,7 +891,11 @@ export class Player {
       cover(lower, petrol, knee, -0.425, -0.045, 0.011);
       only = 'zenit';
       armorOn(lower, petrol, knee, 0, -0.24, [[-0.045, 0.13], [0.045, 0.13], [0.055, 0.02], [0.034, -0.14], [-0.034, -0.14], [-0.055, 0.02]], { lift: 0.011, thick: 0.012, bevel: 0.007 });
-      only = SMOOTH;
+      only = 'mark50'; // hohe, glatte Kniekappe, darunter gestaffelte Silberbögen; am Knöchel laufen sie wieder zusammen
+      armorOn(lower, petrol, knee, 0, -0.03, [[-0.056, 0.03], [-0.048, 0.062], [-0.026, 0.086], [0.026, 0.086], [0.048, 0.062], [0.056, 0.03], [0.056, -0.02], [0.046, -0.054], [0.022, -0.08], [-0.022, -0.08], [-0.046, -0.054], [-0.056, -0.02]], { lift: 0.014, thick: 0.01, bevel: 0.009, tier: 0 });
+      for (let i = 0; i < 3; i++) vein(lower, knee, 0, -0.128 - i * 0.026, [[-0.088, 0.09], [-0.068, 0.05], [-0.03, 0.006], [-0.018, 0], [0.018, 0], [0.03, 0.006], [0.068, 0.05], [0.088, 0.09]], i === 2 ? 0.006 : 0.0034);
+      for (let i = 0; i < 2; i++) vein(lower, knee, 0, -0.4 - i * 0.014, [[-0.085, 0.08], [-0.055, 0.02], [-0.03, 0], [0.03, 0], [0.055, 0.02], [0.085, 0.08]], 0.0032);
+      only = ['zenit', 'zunder'];
       cover(lower, bone, knee, -0.436, -0.414, 0.015);
       only = null;
       not = SMOOTH;
@@ -820,12 +920,16 @@ export class Player {
       only = null;
       not = SMOOTH;
       cover(BOOT, petrol, ankle, -0.08, -0.022, 0.006);
-      not = 'zunder';
+      not = ['zunder', 'mark50'];
       part(new THREE.SphereGeometry(1, 18, 7, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(0.05, 0.043, 0.062), bone, 0, -0.082, -0.15, ankle); // Zehenkappe
-      only = 'zunder';
+      only = ['zunder', 'mark50'];
       not = null;
       part(new THREE.SphereGeometry(1, 18, 7, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(0.051, 0.045, 0.064), petrol, 0, -0.082, -0.15, ankle);
       armorOn(BOOT, dark, ankle, 0, 0.012, [[-0.032, 0.012], [0.032, 0.012], [0.03, -0.012], [-0.03, -0.012]], { lift: 0.006, thick: 0.008, bevel: 0.004 });
+      only = 'mark50';
+      cover(lower, petrol, knee, -0.5, -0.42, 0.006);
+      cover(BOOT, petrol, ankle, -0.02, 0.06, 0.007);
+      for (const e of [-1, 1]) vein(BOOT, ankle, e * 1.5, -0.045, mirror([[-0.09, -0.012], [-0.05, -0.012], [-0.02, 0.008], [0.03, 0.008], [0.05, 0.03]], e), 0.0035);
       only = null;
       return { hip, knee, ankle };
     });
@@ -985,7 +1089,7 @@ export class Player {
     }
     for (const { sleeve, rod } of this.struts) sleeve.visible = rod.visible = visible;
     // Der Kern sitzt auf der jeweils äußersten Brustschicht
-    this.core.position.z = !visible ? -this.outfit.front : ({ basalt: -0.222, zenit: -0.182, zunder: -0.1 }[this.suit.plates] ?? -0.176) * this.suit.bulk;
+    this.core.position.z = !visible ? -this.outfit.front : ({ basalt: -0.222, zenit: -0.182, zunder: -0.1, mark50: -0.1 }[this.suit.plates] ?? -0.176) * this.suit.bulk;
   }
 
   // Person im Anzug neu aufbauen, siehe charakter.js
@@ -2062,7 +2166,7 @@ export class Player {
       const steps = Math.max(1, Math.ceil(shot.velocity.length() * dt / 0.4));
       for (let i = 0; i < steps && shot.life > 0; i++) {
         at.addScaledVector(shot.velocity, dt / steps);
-        const hit = this.world.hitTest(at, this.tuning.shotReach, shot.velocity, this.tuning.shotSize, this.passives.shotDamage);
+        const hit = this.world.hitTest(at, this.tuning.shotReach, shot.velocity, this.tuning.shotSize, this.tuning.shotDamage * this.passives.shotDamage);
         if (!hit) continue;
         shot.life = 0;
         this.impact(shot, hit);

@@ -79,4 +79,16 @@ export const SUITS = [
       shotCost: 6, shotCooldown: 0.2, shotSize: 1.4, rollTime: 0.6, rollKick: 20,
     },
   },
+  {
+    id: 'mark50',
+    name: 'Mark 50',
+    note: 'der stärkste: schneller als alle anderen, mit der größten Schusskraft',
+    armor: 0x960b19, trim: 0xcda650, glow: 0xe6fcff,
+    bulk: 1,
+    hover: 'glide', tuck: true, soles: true, stoop: 0.14,
+    tuning: {
+      flySpeed: 44, boostSpeed: 100, climbSpeed: 27, accel: 3.6, launchSpeed: 34, boostDrain: 14.5, recharge: 26, sonicSpeed: 76, hyperSpeed: 235,
+      shotCost: 3, shotCooldown: 0.11, shotSize: 2.5, shotReach: 4.5, shotDamage: 2, rollTime: 0.5, rollKick: 23,
+    },
+  },
 ];
