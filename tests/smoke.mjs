@@ -874,6 +874,33 @@ await check('Anzüge: nur Marks in der Halle, Mark 50 als Nano-Kern, jeder mit e
   return bad.length === 0 || bad.join(' | ');
 });
 
+await check('Bremsklappen liegen bei jedem Anzug am Rücken an', async () => {
+  onFoot(0);
+  const THREE = await import('three');
+  const { player } = game;
+  const bad = [];
+  for (const { suit } of [...game.stands, ...game.cores]) {
+    player.setSuit(suit);
+    player.finishSuitUp();
+    run(0.5);
+    player.group.updateMatrixWorld(true);
+    const hinges = player.panels.map(p => p.hinge);
+    const back = player.pieces.map(p => p.mesh).filter(m => m.visible && m.parent === player.waist);
+    for (const hinge of hinges) {
+      if (!hinge.children.some(m => m.visible)) continue; // Anzüge mit Rückenkasten haben keine
+      const { x, y, z } = hinge.position;
+      const from = player.waist.localToWorld(new THREE.Vector3(x, y, 1));
+      const to = player.waist.localToWorld(new THREE.Vector3(x, y, 0));
+      const hit = new THREE.Raycaster(from, to.sub(from).normalize()).intersectObjects(back, false)[0];
+      const gap = hit ? z - player.waist.worldToLocal(hit.point.clone()).z : 1;
+      if (Math.abs(gap) > 0.012) bad.push(`${player.suit.id}: ${gap.toFixed(3)}`);
+    }
+  }
+  player.setSuit(usual);
+  player.finishSuitUp();
+  return bad.length === 0 || bad.join(' | ');
+});
+
 await check('Offenes Menü schützt vor Schüssen, die schon fliegen', () => {
   fresh();
   press('KeyT');

@@ -214,6 +214,9 @@ function wearTexture() {
 const FINE = ['mark47', 'mark46', 'mark45', 'mark43'];
 const REDS = ['mark50', ...FINE]; // gemeinsamer glatter Grundkörper, Einsätze je Anzug
 const MARKS = [...REDS, 'mark42'];
+// Bremsklappen: wie weit der Rücken dort weiter heraussteht als üblich. Mark 1, 38 und 39 tragen einen Kasten und haben keine
+const REAR = { mark5: -0.007, mark7: 0.032, mark22: 0.028, mark40: -0.002, mark41: -0.025, mark50: 0.007 };
+const NO_FLAPS = ['mark1', 'mark38', 'mark39'];
 
 // Zweite Lackfarbe: weicher Übergang an Oberarmen und Oberschenkeln, Flammen auf den Schienbeinen.
 // rest = Stelle am stehenden Körper und Zone + 10, nur Panzerplatten haben sie
@@ -511,8 +514,6 @@ export class Player {
       return armorOn(face, material, parent, turn, y, strip([m(0.502), ...points.slice(1), a, m(0.498)], w), options);
     };
     const skin = (face, parent, options) => part(hull(face, options), dark, 0, 0, 0, parent);
-    // Gewölbte Klappe, Ursprung am Scharnier; way = 1 zeigt nach hinten oder außen, -1 nach vorn
-    const bowed = (points, thick, bevel, radius, way = 1) => panel(round(radius), points, { turn: way > 0 ? Math.PI : 0, lift: 0, thick, bevel }).translate(0, 0, -way * radius);
 
     // Mark 1 bis 7 bringen ihre Teile je Zone selbst mit, siehe fruehe.js
     const leather = new THREE.MeshStandardMaterial({ color: 0x1f1915, roughness: 0.9 });
@@ -1145,12 +1146,6 @@ export class Player {
       parent.add(halo);
       this.halos.push(halo);
     };
-    // Bremsklappe
-    const flap = (geometry, material, x, y, z, parent, axis, direction) => {
-      const hinge = joint(x, y, z, parent);
-      part(geometry, material, 0, 0, 0, hinge);
-      this.panels.push({ hinge, axis, direction });
-    };
     // Kolben zwischen einem Glied und dem nächsten Gelenk
     const strut = (parent, from, child, to, radius) => {
       const unit = new THREE.CylinderGeometry(1, 1, 1, 10).translate(0, 0.5, 0);
@@ -1160,9 +1155,27 @@ export class Player {
       this.struts.push({ from: new THREE.Vector3(...from), child, to: new THREE.Vector3(...to), radius, sleeve, rod });
     };
     zone = ZONE.chest;
+    // Bremsklappen: folgen geschlossen der Rückenform, oben an einem Scharnier
+    const flapped = SUITS.map(suit => suit.id).filter(id => !NO_FLAPS.includes(id));
     for (const s of [-1, 1]) {
-      flap(bowed([[-0.042, 0], [0.042, 0], [0.028, -0.15], [-0.028, -0.15]], 0.01, 0.005, 0.2), bone, s * 0.085, 0.43, 0.212, this.waist, 'x', -1);
+      const turn = Math.PI + s * 0.41;
+      const y = 0.43;
+      const lift = 0.179 - TORSO.at(turn, y, 0).z;
+      const { x, z } = TORSO.at(turn, y, lift + 0.004);
+      const hinge = joint(x, y, z, this.waist);
+      const leaf = panel(TORSO, [[-0.034, -0.004], [0.034, -0.004], [0.03, -0.08], [0.018, -0.125], [-0.018, -0.125], [-0.03, -0.08]], { turn, y, lift, thick: 0.005, bevel: 0.003 });
+      leaf.translate(-x, -y, -z);
+      only = flapped.filter(id => id !== 'mark42');
+      part(leaf, petrol, 0, 0, 0, hinge);
+      only = 'mark42'; // sein Rücken ist golden
+      part(leaf.clone(), bone, 0, 0, 0, hinge);
+      only = flapped;
+      const lean = Math.atan2(x, z); // Achse liegt quer zum Rücken
+      part(tube(0.0045, 0.0045, 0.07, 10).rotateZ(Math.PI / 2).rotateY(lean), steel, 0, 0, 0, hinge);
+      for (const e of [-0.024, 0.024]) part(tube(0.0075, 0.0075, 0.012, 12).rotateZ(Math.PI / 2).translate(e, 0, 0).rotateY(lean), ink, 0, 0, 0, hinge);
+      this.panels.push({ hinge, axis: 'x', direction: -1 });
     }
+    only = null;
 
     // Arme mit Unterarmdüsen
     this.arms = [-1, 1].map(s => {
@@ -1820,7 +1833,10 @@ export class Player {
     }
     const chest = girth(suit, ZONE.chest);
     wider.set(chest, 1, chest);
-    for (const { hinge, seat } of this.panels) hinge.position.copy(seat).multiply(wider);
+    for (const { hinge, seat } of this.panels) {
+      hinge.position.copy(seat).multiply(wider);
+      hinge.position.z += (REAR[suit.id] ?? 0) * chest;
+    }
     this.breadth = 1 + (chest - 1) * 0.8;
     this.stance = 1 + (girth(suit, ZONE.thigh) - 1) * 0.8;
     this.showPieces(this.suited);

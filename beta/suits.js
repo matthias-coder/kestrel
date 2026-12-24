@@ -21,7 +21,7 @@ export const SUITS = [
     name: 'Mark 2',
     note: 'blankes, genietetes Metall, der Flugprototyp: sehr flott in der Luft, fast unbewaffnet',
     armor: 0x9298a3, trim: 0x5a5f69, glow: 0xdff0ff,
-    bulk: 1, build: [1.04, 1, 1, 1.03, 1.02, 1.06],
+    bulk: 1.06, build: [1.06, 1.08, 1.06, 1.09, 1.1, 1.1],
     hover: 'glide', tuck: true, soles: true, stoop: 0.14,
     tuning: {
       flySpeed: 42.5, boostSpeed: 92, climbSpeed: 26.2, accel: 3, launchSpeed: 29, boostDrain: 17, recharge: 17, sonicSpeed: 71, hyperSpeed: 205,
@@ -33,7 +33,7 @@ export const SUITS = [
     name: 'Mark 3',
     note: 'der erste in Rot und Gold, solide in allem',
     armor: 0xa80d14, trim: 0xc4a052, glow: 0xf2f8ff,
-    bulk: 1.01, build: [1.05, 1.01, 1.01, 1.04, 1.03, 1.07],
+    bulk: 1.06, build: [1.07, 1.1, 1.06, 1.09, 1.1, 1.11],
     hover: 'glide', tuck: true, soles: true, stoop: 0.14,
     tuning: {
       flySpeed: 38, boostSpeed: 89, climbSpeed: 24.2, accel: 3.1, launchSpeed: 30.5, boostDrain: 20, recharge: 21, sonicSpeed: 68, hyperSpeed: 209,
@@ -45,7 +45,7 @@ export const SUITS = [
     name: 'Mark 4',
     note: 'glatter Nachfolger von Mark 3, behände im Ausweichen, lädt zügig nach',
     armor: 0x951226, trim: 0xc2b286, glow: 0xffffff,
-    bulk: 1,
+    bulk: 1.09, build: [1.07, 1.1, 1.08, 1.11, 1.11, 1.1],
     hover: 'glide', tuck: true, soles: true, stoop: 0.14,
     tuning: {
       flySpeed: 39, boostSpeed: 87.5, climbSpeed: 24.4, accel: 3.15, launchSpeed: 30.2, boostDrain: 18.5, recharge: 22.5, sonicSpeed: 69, hyperSpeed: 207,
@@ -55,9 +55,9 @@ export const SUITS = [
   {
     id: 'mark5',
     name: 'Mark 5',
-    note: 'der Kofferanzug: dünn und leicht, zieht sofort an und rollt blitzschnell, dafür langsam auf der Strecke',
+    note: 'der Kofferanzug: leicht gebaut, zieht sofort an und rollt blitzschnell, dafür langsam auf der Strecke',
     armor: 0xac1026, trim: 0xcdd1d6, glow: 0xf6fbff,
-    bulk: 0.94, build: [0.95, 0.95, 0.95, 0.96, 0.92, 0.95],
+    bulk: 1.08, build: [1.06, 1.08, 1.08, 1.12, 1.16, 1.13],
     hover: 'glide', tuck: true, soles: true, stoop: 0.14,
     tuning: {
       flySpeed: 35, boostSpeed: 78, climbSpeed: 22, accel: 3.52, launchSpeed: 28, boostDrain: 25, recharge: 25.5, sonicSpeed: 64, hyperSpeed: 192,
@@ -69,7 +69,7 @@ export const SUITS = [
     name: 'Mark 6',
     note: 'dreieckiger Reaktor mit gewaltigem Strahl, goldene Schenkel',
     armor: 0xa3160f, trim: 0xa88639, glow: 0xd8f3ff,
-    bulk: 1.02,
+    bulk: 1.09,
     hover: 'glide', tuck: true, soles: true, stoop: 0.14,
     tuning: {
       flySpeed: 38, boostSpeed: 90.5, climbSpeed: 23.6, accel: 2.9, launchSpeed: 29.5, boostDrain: 19.5, recharge: 22, sonicSpeed: 70, hyperSpeed: 213,
@@ -81,7 +81,7 @@ export const SUITS = [
     name: 'Mark 7',
     note: 'mit Raketentornister: steigt aus dem Stand davon und hält hohes Tempo',
     armor: 0x861a1a, trim: 0xb09150, glow: 0xfff6e2,
-    bulk: 1.03, build: [1.06, 1.03, 1.02, 1.04, 1.03, 1.05],
+    bulk: 1.09, build: [1.08, 1.09, 1.08, 1.1, 1.1, 1.1],
     hover: 'glide', tuck: true, soles: true, stoop: 0.14,
     tuning: {
       flySpeed: 39.5, boostSpeed: 98, climbSpeed: 25.5, accel: 2.8, launchSpeed: 33.6, boostDrain: 19, recharge: 18, sonicSpeed: 72, hyperSpeed: 228,
@@ -142,7 +142,7 @@ export const SUITS = [
     name: 'Mark 41',
     note: 'dünnes Kupfergerippe über offener Technik, leicht und sehr wendig, der letzte der Iron Legion',
     armor: 0x1b1d22, trim: 0x8a5f3c, glow: 0xf6faff,
-    bulk: 0.95,
+    bulk: 1.09, build: [1.16, 1.1, 1.08, 1.12, 1.16, 1.13],
     hover: 'glide', tuck: true, soles: true, stoop: 0.14,
     tuning: {
       flySpeed: 41, boostSpeed: 90, climbSpeed: 26, accel: 3.55, launchSpeed: 30, boostDrain: 21, recharge: 18, sonicSpeed: 72, hyperSpeed: 214,
@@ -154,7 +154,7 @@ export const SUITS = [
     name: 'Mark 42',
     note: 'goldener Körper mit roten Einsätzen, Reaktor im Goldring, startet blitzschnell',
     armor: 0x7d1319, trim: 0xc2ab7c, glow: 0xf4fbff,
-    bulk: 1,
+    bulk: 1.09, build: [1.08, 1.09, 1.08, 1.12, 1.15, 1.11],
     hover: 'glide', tuck: true, soles: true, stoop: 0.14,
     tuning: {
       flySpeed: 37, boostSpeed: 86, climbSpeed: 24, accel: 3.3, launchSpeed: 33.5, boostDrain: 22, recharge: 19, sonicSpeed: 67, hyperSpeed: 208,
@@ -166,7 +166,7 @@ export const SUITS = [
     name: 'Mark 43',
     note: 'goldene Arme und Schenkel, runder Reaktor, in allem ausgewogen',
     armor: 0x9c1018, trim: 0xc79d47, glow: 0xeaf6ff,
-    bulk: 1,
+    bulk: 1.1, build: [1.2, 1.15, 1.08, 1.11, 1.14, 1.11],
     hover: 'glide', tuck: true, soles: true, stoop: 0.14,
     tuning: {
       flySpeed: 38.5, boostSpeed: 88, climbSpeed: 24, accel: 3, launchSpeed: 30, boostDrain: 19, recharge: 20, sonicSpeed: 68, hyperSpeed: 212,
@@ -178,7 +178,7 @@ export const SUITS = [
     name: 'Mark 45',
     note: 'runde Schalen und goldene Rippenrahmen, die breitesten Pulse',
     armor: 0x7a1519, trim: 0xb99c5c, glow: 0xffffff,
-    bulk: 1.04,
+    bulk: 1.12, build: [1.26, 1.11, 1.09, 1.13, 1.15, 1.13],
     hover: 'glide', tuck: true, soles: true, stoop: 0.14,
     tuning: {
       flySpeed: 38, boostSpeed: 87, climbSpeed: 23, accel: 2.9, launchSpeed: 29, boostDrain: 18, recharge: 20, sonicSpeed: 69, hyperSpeed: 210,
@@ -190,7 +190,7 @@ export const SUITS = [
     name: 'Mark 46',
     note: 'Lichter am ganzen Körper, schnelle Pulse und viel Ausdauer',
     armor: 0x7f0e18, trim: 0xc9b083, glow: 0xe9f4ff,
-    bulk: 1,
+    bulk: 1.1, build: [1.2, 1.08, 1.08, 1.13, 1.14, 1.11],
     hover: 'glide', tuck: true, soles: true, stoop: 0.14,
     tuning: {
       flySpeed: 40, boostSpeed: 90, climbSpeed: 24.5, accel: 3.3, launchSpeed: 30, boostDrain: 15.5, recharge: 25, sonicSpeed: 71, hyperSpeed: 216,
@@ -202,7 +202,7 @@ export const SUITS = [
     name: 'Mark 47',
     note: 'silberner Körper, rote Brust, harte Treffer und gutes Tempo',
     armor: 0xa3101d, trim: 0xcbb079, glow: 0xeefaff,
-    bulk: 1,
+    bulk: 1.1, build: [1.24, 1.11, 1.08, 1.12, 1.15, 1.12],
     hover: 'glide', tuck: true, soles: true, stoop: 0.14,
     tuning: {
       flySpeed: 41, boostSpeed: 94, climbSpeed: 25, accel: 3.2, launchSpeed: 31, boostDrain: 18, recharge: 21, sonicSpeed: 73, hyperSpeed: 222,
@@ -215,7 +215,7 @@ export const SUITS = [
     note: 'Nano-Anzug und der stärkste von allen: wächst aus dem Elektromagneten, mit N überall an- und ablegbar',
     nano: true, // wächst aus dem Magnetkern statt aus Einzelteilen
     armor: 0x960b19, trim: 0xcda650, glow: 0xe6fcff,
-    bulk: 1,
+    bulk: 1.11, build: [1.28, 1.17, 1.1, 1.12, 1.13, 1.13],
     hover: 'glide', tuck: true, soles: true, stoop: 0.14,
     tuning: {
       flySpeed: 44, boostSpeed: 100, climbSpeed: 27, accel: 3.6, launchSpeed: 34, boostDrain: 14.5, recharge: 26, sonicSpeed: 76, hyperSpeed: 235,
