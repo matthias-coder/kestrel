@@ -9,6 +9,7 @@ import { PulseLook } from './fx.js';
 import { loadCharacter } from './charakter.js';
 import { dressCharacter } from './kleidung.js';
 import { ACTS, cycleLength, gait } from './bewegung.js';
+import { MASKS } from './masken.js';
 import { BOOT, FOREARM, HELMET, NECK, PELVIS, SHIN_FORM, THIGH_FORM, TORSO, UPPER_ARM, globe, handParts, helmetShape, hull, panel, round } from './anatomie.js';
 import { merge } from './dronemodels.js';
 
@@ -383,7 +384,10 @@ export class Player {
     const scales = new THREE.MeshStandardMaterial({ color: 0x6e6c74, map: comb, bumpMap: comb, bumpScale: 1.2, metalness: 0.75, roughness: 0.4 }); // Schuppen
     const chalk = new THREE.MeshStandardMaterial({ color: 0xd4d8dc, roughness: 0.75 }); // aufgemalte Warnstreifen
     const rust = new THREE.MeshStandardMaterial({ color: 0x9a8574, metalness: 0.5, roughness: 0.6 }); // blankes Metall unter abgeplatztem Lack
-    this.materials.push(seam, ink, tech, scales, chalk, rust);
+    const slate = new THREE.MeshStandardMaterial({ color: 0x4b545e, metalness: 0.7, roughness: 0.45 }); // dunkles Visier
+    const pale = new THREE.MeshPhysicalMaterial({ color: 0xd9d0c0, metalness: 0.45, roughness: 0.45, clearcoat: 0.6, clearcoatRoughness: 0.3 }); // helles Champagner
+    for (const material of [slate, pale]) growable(material, { ...this.nano, ...this.livery });
+    this.materials.push(seam, ink, tech, scales, chalk, rust, slate, pale);
     // Glatte Schale aus einem Profil [Radius, Höhe]
     const shell = (profile, depth = 1) =>
       new THREE.LatheGeometry(new THREE.SplineCurve(profile.map(([r, y]) => new THREE.Vector2(r, y))).getPoints(20), 32).scale(1, 1, depth);
@@ -1024,24 +1028,36 @@ export class Player {
     const middle = 0.185;
     // Dunkle Schale, darauf liegen Maske und Helmplatten alle gleich hoch; dazwischen bleiben tiefe Fugen
     const flush = { lift: 0.001, thick: 0.007, bevel: 0.003 };
-    const tile = (material, parent, turn, points, options) => seat(panel(HELMET, points, { turn, ...flush, ...options }), material, parent);
+    const whole = half => [...half, ...mirror(half, -1).filter(([x]) => x)];
+    const tile = (material, parent, turn, points, options) => seat(() => panel(HELMET, points, { turn, ...flush, ...options }), material, parent);
     part(dome(0.155, -0.5, Math.PI + 0.5, 0, Math.PI), dark, 0, middle, 0, this.head);
     part(dome(0.155, Math.PI + 0.5, Math.PI * 2 - 0.5, 0, 0.95), dark, 0, middle, 0, this.head);
     part(dome(0.155, Math.PI + 0.5, Math.PI * 2 - 0.5, 2.35, Math.PI), petrol, 0, middle, 0, this.head);
-    part(dome(0.1655, 0, Math.PI * 2, 0, 0.735), petrol, 0, middle, 0, this.head);
+    part(dome(0.1655, 0, Math.PI * 2, 0, 0.6), petrol, 0, middle, 0, this.head);
     const shells = joint(0, middle, 0, this.head);
-    // Hinterkopf: Mittelstück mit Schacht, darunter Lamellen, seitlich je zwei Platten
-    tile(petrol, shells, Math.PI, [[-0.026, 0.122], [0.026, 0.122], [0.032, 0.03], [0.02, -0.018], [-0.02, -0.018], [-0.032, 0.03]], { holes: [[[-0.01, 0.082], [0.01, 0.082], [0.013, 0.034], [0.006, 0.014], [-0.006, 0.014], [-0.013, 0.034]]] });
-    tile(bone, shells, Math.PI, [[-0.0045, 0.074], [0.0045, 0.074], [0.006, 0.036], [0, 0.026], [-0.006, 0.036]], { thick: 0.002, bevel: 0.0015 });
-    for (let i = 0; i < 4; i++) tile(i % 2 ? steel : bone, shells, Math.PI, [[-0.021, 0.006], [0.021, 0.006], [0.018, -0.005], [-0.018, -0.005]].map(([x, y]) => [x * (1 + i * 0.1), y - 0.034 - i * 0.02]), { thick: 0.004, bevel: 0.002 });
-    for (const s of [-1, 1]) {
-      tile(petrol, shells, Math.PI, mirror([[0.033, 0.122], [0.084, 0.122], [0.09, 0.04], [0.074, 0.018], [0.036, 0.004], [0.039, 0.03]], s));
-      tile(petrol, shells, Math.PI, mirror([[0.034, -0.005], [0.072, 0.009], [0.09, 0.03], [0.09, -0.06], [0.066, -0.122], [0.036, -0.112], [0.028, -0.024]], s), { holes: [0, 1, 2].map(i => mirror([[0.045, -0.026], [0.074, -0.018], [0.074, -0.026], [0.045, -0.034]].map(([x, y]) => [x, y - i * 0.02]), s)) });
-      // Seite: Schläfenplatte mit Schlitz, Kieferplatte, Nackenbogen; in der Mitte die gestufte Ohrkapsel
-      tile(petrol, shells, s * Math.PI / 2, mirror([[-0.052, 0.122], [0.085, 0.122], [0.09, 0.04], [0.052, 0.022], [0.028, 0.034], [-0.022, 0.034], [-0.052, 0.012]], s), { holes: [mirror([[-0.03, 0.066], [0.05, 0.066], [0.06, 0.054], [-0.03, 0.054]], s)] });
-      tile(petrol, shells, s * Math.PI / 2, mirror([[-0.052, 0.003], [-0.042, 0.011], [-0.044, -0.02], [-0.026, -0.052], [0.008, -0.06], [0.03, -0.108], [-0.052, -0.122]], s));
-      tile(petrol, shells, s * Math.PI / 2, mirror([[0.05, 0.013], [0.09, 0.03], [0.09, -0.06], [0.064, -0.122], [0.038, -0.122], [0.016, -0.06], [0.034, -0.046], [0.046, -0.02]], s));
+    // Fugen fein unterteilt, sonst tauchen lange Stücke in die Wölbung
+    const fine = line => line.flatMap(([x, y], i) => {
+      const [u, v] = line[i + 1] ?? [x, y];
+      const n = Math.max(1, Math.ceil(Math.hypot(u - x, v - y) / 0.008));
+      return Array.from({ length: n }, (_, k) => [x + (u - x) * k / n, y + (v - y) * k / n]);
+    });
+    const stuff = { armor: petrol, trim: bone, steel, silver, ink, slate, pale };
+    for (const coat of new Set(Object.values(MASKS).map(m => stuff[m.shell ?? 'armor']))) {
+    only = Object.keys(MASKS).filter(id => stuff[MASKS[id].shell ?? 'armor'] === coat);
+      // Hinterkopf: Mittelstück mit Schacht, darunter Lamellen, seitlich je zwei Platten
+      tile(coat, shells, Math.PI, [[-0.026, 0.1405], [0.026, 0.1405], [0.032, 0.03], [0.02, -0.018], [-0.02, -0.018], [-0.032, 0.03]], { holes: [[[-0.01, 0.082], [0.01, 0.082], [0.013, 0.034], [0.006, 0.014], [-0.006, 0.014], [-0.013, 0.034]]] });
+      tile(bone, shells, Math.PI, [[-0.0045, 0.074], [0.0045, 0.074], [0.006, 0.036], [0, 0.026], [-0.006, 0.036]], { thick: 0.002, bevel: 0.0015 });
+      for (let i = 0; i < 4; i++) tile(i % 2 ? steel : bone, shells, Math.PI, [[-0.021, 0.006], [0.021, 0.006], [0.018, -0.005], [-0.018, -0.005]].map(([x, y]) => [x * (1 + i * 0.1), y - 0.034 - i * 0.02]), { thick: 0.004, bevel: 0.002 });
+      for (const s of [-1, 1]) {
+        tile(coat, shells, Math.PI, mirror([[0.033, 0.1405], [0.084, 0.1405], [0.09, 0.04], [0.074, 0.018], [0.036, 0.004], [0.039, 0.03]], s));
+        tile(coat, shells, Math.PI, mirror([[0.034, -0.005], [0.072, 0.009], [0.09, 0.03], [0.09, -0.06], [0.066, -0.1405], [0.036, -0.112], [0.028, -0.024]], s), { holes: [0, 1, 2].map(i => mirror([[0.045, -0.026], [0.074, -0.018], [0.074, -0.026], [0.045, -0.034]].map(([x, y]) => [x, y - i * 0.02]), s)) });
+        // Seite: Schläfenplatte mit Schlitz, Kieferplatte, Nackenbogen; in der Mitte die gestufte Ohrkapsel
+        tile(coat, shells, s * Math.PI / 2, mirror([[-0.052, 0.1405], [0.085, 0.1405], [0.09, 0.04], [0.052, 0.022], [0.028, 0.034], [-0.022, 0.034], [-0.052, 0.012]], s), { holes: [mirror([[-0.03, 0.066], [0.05, 0.066], [0.06, 0.054], [-0.03, 0.054]], s)] });
+        tile(coat, shells, s * Math.PI / 2, mirror([[-0.052, 0.003], [-0.042, 0.011], [-0.044, -0.02], [-0.026, -0.052], [0.008, -0.06], [0.03, -0.108], [-0.052, -0.1405]], s));
+        tile(coat, shells, s * Math.PI / 2, mirror([[0.05, 0.013], [0.09, 0.03], [0.09, -0.06], [0.064, -0.1405], [0.038, -0.1405], [0.016, -0.06], [0.034, -0.046], [0.046, -0.02]], s));
+      }
     }
+    only = null;
     // Maske aus einem Stück: dreht um die Schläfen nach oben über den Helm
     this.maskHinge = joint(0, middle, 0, this.head);
     this.maskSeat = middle;
@@ -1055,20 +1071,24 @@ export class Player {
       zone = ZONE.visor;
       const width = Math.PI / 2 - 0.48;
       patch(0.158, 0, width, 0.92, 2.38, dark); // dunkler Grund, darin liegen Augen und Fugen
-      // Alle Anzüge tragen dieselbe Maske: die Gesichtsplatte läuft aus einem Stück vom Kinn über die Augen bis auf die Stirn, ohne Mundfuge
-      const mask = (material, points, options) => tile(material, this.maskHinge, 0, points, options);
-      const whole = half => [...half, ...mirror(half, -1).filter(([x]) => x)];
-      const eye = [[0.016, 0.003], [0.017, 0.018], [0.07, 0.022], [0.079, 0.016], [0.068, 0.002]];
-      mask(this.visor, mirror([[0.011, -0.002], [0.011, 0.026], [0.084, 0.026], [0.084, -0.002]], s), { lift: 0.0035, thick: 0.001, bevel: 0.0005 });
-      if (s > 0) {
-        // Schlitz unter dem Kinn: dunkle Fuge zwischen Maske und Hals
-        mask(dark, whole([[0, -0.112], [0.07, -0.098], [0.094, -0.104], [0.082, -0.126], [0.05, -0.139], [0, -0.14]]), { lift: 0.002, thick: 0.001, bevel: 0.0005 });
-        mask(bone, whole([[0, 0.06], [0.022, 0.06], [0.032, 0.082], [0.074, 0.086], [0.094, 0.062], [0.099, 0.018], [0.096, -0.045], [0.085, -0.084], [0.058, -0.12], [0.032, -0.127], [0, -0.127]]), { holes: [eye, mirror(eye, -1)] });
-        mask(petrol, whole([[0, 0.122], [0.128, 0.122], [0.128, 0.056], [0.1, 0.066], [0.077, 0.091], [0.029, 0.087], [0.019, 0.065], [0, 0.065]]));
-      }
-      mask(petrol, mirror([[0.105, 0.058], [0.128, 0.049], [0.128, -0.045], [0.12, -0.092], [0.096, -0.118], [0.076, -0.109], [0.091, -0.086], [0.102, -0.046], [0.105, 0.018]], s));
       zone = ZONE.helmet;
     }
+    // Jeder Anzug hat seine eigene Maske, die Umrisse stehen in masken.js
+    zone = ZONE.visor;
+    for (const [id, { eye, parts, lines, crown = [] }] of Object.entries(MASKS)) {
+      only = id;
+      const [xs, ys] = [0, 1].map(k => eye.map(p => p[k]));
+      const [l, r, b, t] = [Math.min(...xs) - 0.002, Math.max(...xs) + 0.002, Math.min(...ys) - 0.002, Math.max(...ys) + 0.002];
+      for (const s of [-1, 1]) {
+        tile(this.visor, this.maskHinge, 0, mirror([[l, b], [l, t], [r, t], [r, b]], s), { lift: 0.0035, thick: 0.001, bevel: 0.0005 });
+        for (const { on = 'armor', pair, ...options } of parts) if (pair) tile(stuff[on], this.maskHinge, 0, mirror(pair, s), options);
+        for (const line of lines) tile(ink, this.maskHinge, 0, strip(mirror(fine(line), s), 0.001), { lift: line[0][2] ?? 0.011, thick: 0.0006, bevel: 0.0004 });
+        for (const [on, from, to] of crown) part(dome(0.1668, ...[front - s * from, front - s * to].sort((a, b) => a - b), 0, 0.605), stuff[on], 0, 0, 0, this.maskHinge);
+      }
+      for (const { on = 'armor', whole: half, eyes, ...options } of parts) if (half) tile(stuff[on], this.maskHinge, 0, whole(half), eyes ? { ...options, holes: [eye, mirror(eye, -1)] } : options);
+    }
+    only = null;
+    zone = ZONE.helmet;
     helmet = false;
 
     // Flammen: heller Kern in farbigem Mantel
@@ -1835,6 +1855,7 @@ export class Player {
     const { size = 1, head: [rise, reach] = [0, 0] } = this.suit;
     this.group.scale.setScalar(lerp(size, 1, this.slim));
     this.head.position.set(0, lerp(0.645 + rise, 0.645, this.slim), lerp(reach, 0, this.slim));
+    this.head.scale.set(...(MASKS[this.suit.id].size ?? [1, 1, 1]).map(k => lerp(k, 1, this.slim)));
     this.arms.forEach(({ shoulder }, i) => shoulder.position.set((i ? 1 : -1) * lerp(SHOULDER[0] * (this.breadth ?? 1), outfit.shoulder, this.slim), lerp(SHOULDER[1], 0.5, this.slim), 0));
     this.face.scale.setScalar(hidden[ZONE.helmet] ? 1 : outfit.headScale);
     this.face.position.y = hidden[ZONE.helmet] ? 0 : -outfit.headDrop;

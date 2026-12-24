@@ -845,11 +845,11 @@ await check('Garderobe: Wahl wirkt sofort, wird gespeichert, Anzug kommt zurück
   return same([...seen, player.suited], [true, false, 'frau', 'frau', 'dutt', 'umhang', false, true]);
 });
 
-await check('Anzüge: nur Marks in der Halle, Mark 50 als Nano-Kern, alle mit derselben Maske', () => {
+await check('Anzüge: nur Marks in der Halle, Mark 50 als Nano-Kern, jeder mit eigener Maske', () => {
   onFoot(0);
   const { player } = game;
   const bad = [];
-  let mask = null;
+  const masks = new Set();
   const suits = new Set([...game.stands, ...game.cores].map(s => s.suit));
   for (const suit of suits) {
     player.setSuit(suit);
@@ -857,8 +857,8 @@ await check('Anzüge: nur Marks in der Halle, Mark 50 als Nano-Kern, alle mit de
     run(0.1);
     // Maske = alles am Scharnier, was dieser Anzug zeigt
     const shown = player.pieces.filter(p => p.mesh.visible && p.mesh.parent === player.maskHinge).map(p => player.pieces.indexOf(p)).join();
-    mask ??= shown;
-    if (!shown || shown !== mask) bad.push(`${player.suit.id}: andere Maske`);
+    if (!shown || masks.has(shown)) bad.push(`${player.suit.id}: Maske fehlt oder doppelt`);
+    masks.add(shown);
     player.group.traverse(o => { if (o.isMesh && o.geometry.attributes.position.array.some(Number.isNaN)) bad.push(`${player.suit.id}: kaputte Form`); });
   }
   const names = list => list.map(stand => { player.setSuit(stand.suit); return player.suit.id; }).join();
