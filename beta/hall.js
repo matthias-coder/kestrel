@@ -13,11 +13,14 @@ const CELL = 3.1;      // Breite eines Regalfachs
 const LEVEL = 5.9;     // Abstand der Regalreihen
 const FOLD = 0.42;     // so weit knicken die Flügel der Regalwand nach hinten
 const RACK = 18;       // Abstand der Regalkante vom Podest
+const WING = 5;        // Fächer je Flügel, dazu das Mittelfach
+const COLUMNS = WING * 2 + 1;
+const ROWS = 4;
 
 // Fach je Anzug: von unten nach oben gefüllt, in jeder Reihe von links nach rechts; der Nano-Anzug schwebt als Kern im Reaktor, siehe lab.js
 const SHELF = SUITS.flatMap((suit, i) => (suit.nano ? [] : [i]));
 const onShelf = (row, k) => {
-  const shown = SHELF.slice(row * 7, row * 7 + 7);
+  const shown = SHELF.slice(row * COLUMNS, (row + 1) * COLUMNS);
   return shown[k + Math.floor(shown.length / 2)];
 };
 
@@ -252,9 +255,9 @@ export function buildHall(world) {
   const back = new THREE.PlaneGeometry(CELL - 0.25, 4.3).rotateY(Math.PI);
   const pane = new THREE.MeshBasicMaterial({ color: 0x9fc4ff, transparent: true, opacity: 0.07, depthWrite: false });
   const stands = [];
-  for (let row = 0; row < 4; row++) {
+  for (let row = 0; row < ROWS; row++) {
     const y = 0.35 + row * LEVEL;
-    for (let k = -3; k <= 3; k++) {
+    for (let k = -WING; k <= WING; k++) {
       const side = Math.sign(k);
       const out = side ? Math.abs(k) : 0;
       const yaw = -side * FOLD;
@@ -268,7 +271,7 @@ export function buildHall(world) {
         const p = new THREE.Vector3(x, py, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw).add(bay.position);
         box(material, w, h, d, p.x, p.y, p.z, yaw);
       };
-      const lit = row * 7 < SHELF.length;
+      const lit = row * COLUMNS < SHELF.length;
       add(back, lit ? bright : dim, 0, 2.15, 0.95, bay);
       put(black, CELL, 0.35, 2.8, 0, -0.175, -0.3);                 // Boden mit Laufsteg davor
       put(black, CELL, 1.1, 1.9, 0, 4.98, 0.15);                     // Blende über dem Fach
@@ -295,10 +298,10 @@ export function buildHall(world) {
   stands.sort((a, b) => a.suit - b.suit); // so stehen sie auch im Terminal
   // Rahmenpfosten der ganzen Wand
   for (const side of [-1, 1]) {
-    const x = side * (CELL / 2 + 3 * CELL * Math.cos(FOLD) + 0.4);
-    const z = RACK + 3 * CELL * Math.sin(FOLD);
-    beam(frame, [x, 0, z], [x, H, z], 0.4);
-    for (let i = 0; i < 9; i++) box(ice, 0.3, 0.05, 0.3, x, 1.5 + i * 3.2, z - 0.25);
+    const x = side * (CELL / 2 + WING * CELL * Math.cos(FOLD) + 0.4);
+    const z = RACK + WING * CELL * Math.sin(FOLD);
+    beam(frame, [x, 0, z], [x, ROWS * LEVEL + 0.4, z], 0.4);
+    for (let i = 0; i < 7; i++) box(ice, 0.3, 0.05, 0.3, x, 1.5 + i * 3.2, z - 0.25);
   }
 
   // ---------- Podest mit Aufzug, darum Glasboden im Rautenmuster ----------
