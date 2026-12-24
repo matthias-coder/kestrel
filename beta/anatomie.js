@@ -2,7 +2,7 @@
 // Panzerplatten werden als Ausschnitte daraufgelegt und folgen so Muskeln und Rundungen
 import * as THREE from 'three';
 
-const { PI, sin, cos, sign, abs, hypot } = Math;
+const { PI, sin, cos, sign, abs, hypot, sqrt } = Math;
 const bell = (v, middle, width) => Math.exp(-(((v - middle) / width) ** 2));
 
 // rings: [Höhe, halbe Breite, Tiefe nach vorn, Tiefe nach hinten, seitlicher Versatz], von oben oder unten sortiert.
@@ -213,6 +213,21 @@ export function helmetShape(geometry, full) {
     p.setXYZ(i, bend(x / flat) * w * k, height * k, bend(z / flat) * (z < 0 ? f : b) * k);
   }
   geometry.computeVertexNormals();
+  return geometry;
+}
+// Helmteil der Hulkbuster: der kantige Scheitel wird zur Halbkugel. Jede Höhe schrumpft für alle Lagen gleich, so bleibt ihre Reihenfolge
+export function halfGlobe(geometry) {
+  const { position: p, normal: n } = geometry.attributes;
+  const shrink = y => { const t = Math.min(0.995, Math.max(0, y / 0.1735)); return sqrt(1 - t * t) / (1 - t ** 2.9) ** (1 / 2.9); };
+  for (let i = 0; i < p.count; i++) {
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+    const q = shrink(y);
+    const slope = (shrink(y + 0.001) - shrink(y - 0.001)) / 0.002;
+    const [nx, ny, nz] = [n.getX(i) / q, n.getY(i) - slope / q * (x * n.getX(i) + z * n.getZ(i)), n.getZ(i) / q];
+    const l = hypot(nx, ny, nz) || 1;
+    p.setXYZ(i, x * q, y, z * q);
+    n.setXYZ(i, nx / l, ny / l, nz / l);
+  }
   return geometry;
 }
 // Fuß: vorn der Spann, der zu den Zehen abfällt

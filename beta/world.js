@@ -415,7 +415,7 @@ export class World {
       const dx = position.x - stand.position.x;
       const dz = position.z - stand.position.z;
       const d = Math.hypot(dx, dz) || 0.001;
-      const out = 0.6 + bodyRadius - d;
+      const out = (stand.wide ?? 0.6) + bodyRadius - d;
       if (out <= 0 || Math.abs(position.y - stand.position.y) > 2.2) continue;
       position.x += dx / d * out;
       position.z += dz / d * out;

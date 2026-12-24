@@ -18,7 +18,7 @@ const COLUMNS = WING * 2 + 1;
 const ROWS = 4;
 
 // Fach je Anzug: von unten nach oben gefüllt, in jeder Reihe von links nach rechts; der Nano-Anzug schwebt als Kern im Reaktor, siehe lab.js
-const SHELF = SUITS.flatMap((suit, i) => (suit.nano ? [] : [i]));
+const SHELF = SUITS.flatMap((suit, i) => (suit.nano || suit.huge ? [] : [i]));
 const onShelf = (row, k) => {
   const shown = SHELF.slice(row * COLUMNS, (row + 1) * COLUMNS);
   return shown[k + Math.floor(shown.length / 2)];
@@ -465,6 +465,8 @@ export function buildHall(world) {
   const rig = buildRig(kit);
   const lab = buildLab(kit);
   const track = buildTrack(kit);
+  stands.push(...track.stands);
+  stands.sort((a, b) => a.suit - b.suit);
   // Werkstatt: Leuchtring vor der rechten Werkbank
   const BENCH = [15.6, 3];
   can(black, 1.2, 0.05, BENCH[0], 0.055, BENCH[1]);

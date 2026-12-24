@@ -159,7 +159,7 @@ export class AbilityDeck {
   }
 
   // Mitte der Figur
-  get center() { return this.player.position.clone().setY(this.player.position.y + 1.05); }
+  get center() { return this.player.position.clone().setY(this.player.position.y + 1.05 * this.player.tall); }
 
   // Vom nächsten Gegner weiter zum jeweils nächsten, keiner zweimal
   chain() {
