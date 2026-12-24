@@ -1,11 +1,13 @@
-// track.js – was links und rechts der Startbahn steht: Ladespulen, Leitstände, Tanks und der Triebwerksprüfstand
+// track.js – was links und rechts der Startbahn steht: Ladespulen, Leitstände, Tanks und der Platz der Hulkbuster
 import * as THREE from 'three';
+import { SUITS } from './suits.js';
 import { VAULT } from './tower.js';
 
-const COILS = [-13, -18.4, -29.6, -34]; // in der Mitte bleibt der Blick auf Reaktor und Prüfstand frei
-const TEST = { x: 17.6, y: 2.35, z: -24 };
+const COILS = [-13, -18.4, -29.6, -34]; // in der Mitte bleibt der Blick auf Reaktor und Hulkbuster frei
+const BAY = { x: 17.4, z: -24, length: 13.5, step: 3.25, up: 0.55 };
+const GIANTS = SUITS.flatMap((suit, i) => (suit.huge ? [i] : []));
 
-export function buildTrack({ root, box, can, beam, add, block, sign, monitor, materials: { black, metal, frame, wall, orange, paper, ice, lamp, blue } }) {
+export function buildTrack({ root, box, can, beam, add, block, toWorld, sign, monitor, materials: { black, metal, frame, wall, orange, paper, ice, lamp, blue } }) {
   // Lichter, die nacheinander zum Tor laufen: links kühl, rechts warm wie der Torrahmen
   const chase = [];
   const runner = (side, z) => {
@@ -86,82 +88,79 @@ export function buildTrack({ root, box, can, beam, add, block, sign, monitor, ma
     }
   }
 
-  // ---------- Rechts: Triebwerksprüfstand gegenüber dem Nano-Reaktor ----------
-  const { x: X, y: Y, z: Z } = TEST;
-  const length = 13.5;
-  box(black, 8.4, 0.05, length, X - 2.6, 0.03, Z);
-  for (const e of [-1, 1]) box(lamp, 8.4, 0.05, 0.06, X - 2.6, 0.05, Z + e * length / 2);
-  box(lamp, 0.06, 0.05, length, X - 6.8, 0.05, Z);
-  box(wall, 0.4, 5.6, length, X + 4, 2.8, Z);
-  block(X + 4, Z, 0.3, length / 2, -0.5, 5.6);
-  for (let i = 0; i < 7; i++) box(metal, 0.3, 0.12, 4.4, X + 3.7, 0.9 + i * 0.45, Z, 0, -0.5); // Prallblech hinter dem Strahl
-  for (const e of [-1, 1]) {
-    beam(frame, [X + 3.7, 0, Z + e * length / 2], [X + 3.3, 5.8, Z + e * length / 2], 0.4, 0.4);
-    beam(frame, [X + 3.3, 5.7, Z + e * length / 2], [X - 1.4, 6.3, Z + e * length / 2], 0.25, 0.3);
-    monitor(e < 0 ? 'gauges' : 'wave', 2.9, X + 3.75, 3.9, Z + e * 4.6, -Math.PI / 2, false);
-    for (let k = 0; k < 4; k++) box(k % 2 ? blue : lamp, 0.05, 1.5, 0.07, X + 3.77, 1.1, Z + e * (3.2 + k * 0.95));
+  // ---------- Rechts: Platz der Hulkbuster gegenüber dem Nano-Reaktor, Blick zur Startbahn ----------
+  const { x: X, z: Z, length, step, up } = BAY;
+  const stands = [];
+  box(black, 8.4, 0.05, length, X - 2.4, 0.03, Z);
+  for (const e of [-1, 1]) box(lamp, 8.4, 0.05, 0.06, X - 2.4, 0.05, Z + e * length / 2);
+  box(lamp, 0.06, 0.05, length, X - 6.6, 0.05, Z);
+  for (let i = 0; i < 14; i++) box(orange, 0.5, 0.02, 0.22, X - 3.1, 0.06, Z - length / 2 + 0.6 + i * 0.95, 0.7);
+  // Rückwand mit Leuchtfeldern hinter jeder Figur
+  const high = 6.6;
+  box(wall, 0.4, high, length, X + 4.2, high / 2, Z);
+  block(X + 4.2, Z, 0.3, length / 2, -0.5, high);
+  box(frame, 0.5, 0.35, length + 0.4, X + 4.1, high, Z);
+  // Schild vorn auf der Kranschiene
+  box(black, 0.16, 1.1, 5.2, X - 1.62, high + 0.95, Z);
+  for (const e of [-1, 1]) box(lamp, 0.2, 1.1, 0.07, X - 1.62, high + 0.95, Z + e * 2.6);
+  add(new THREE.PlaneGeometry(4.9, 0.92).rotateY(-Math.PI / 2), sign('Hulkbuster', 78), X - 1.72, high + 0.95, Z);
+  // Mittelpfeiler und Außenpfeiler tragen die Kranschiene
+  for (const e of [-1, 0, 1]) {
+    const z = Z + e * (length / 2 - 0.15);
+    beam(frame, [X + 3.8, 0, z], [X + 3.6, high, z], 0.4, 0.4);
+    beam(frame, [X + 3.6, high - 0.1, z], [X - 1.6, high + 0.2, z], 0.26, 0.32);
+    box(lamp, 0.06, 4.6, 0.08, X + 3.57, 2.8, z);
   }
-  box(frame, 0.3, 0.3, length, X - 1.4, 6.3, Z);
-  box(lamp, 0.12, 0.05, length - 0.6, X - 1.4, 6.13, Z);
-  add(new THREE.PlaneGeometry(4.2, 0.79).rotateY(-Math.PI / 2), sign('Triebwerk-Test', 62), X + 3.75, 5, Z);
+  box(frame, 0.32, 0.32, length, X - 1.6, high + 0.2, Z);
+  box(orange, 0.34, 0.1, length, X - 1.6, high + 0.02, Z);
+  box(lamp, 0.12, 0.05, length - 0.6, X - 1.6, high - 0.05, Z);
+  const beamed = new THREE.MeshBasicMaterial({ color: 0xffd9a8, transparent: true, opacity: 0.07, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
 
-  // Gondel mit Einlauf zur Startbahn
-  const lie = geometry => geometry.rotateZ(Math.PI / 2); // Achse quer zur Bahn, oben wird zu -x
-  const hull = new THREE.MeshStandardMaterial({ color: 0x39455c, roughness: 0.35, metalness: 0.6, side: THREE.DoubleSide });
-  add(lie(new THREE.LatheGeometry([[1.05, -1.7], [1.35, -0.9], [1.6, 0], [1.68, 0.8], [1.6, 1.25], [1.45, 1.3], [1.42, 0.7]].map(p => new THREE.Vector2(...p)), 40)), hull, X, Y, Z);
-  add(new THREE.TorusGeometry(1.53, 0.09, 12, 48).rotateY(Math.PI / 2), metal, X - 1.28, Y, Z);
-  for (const [at, r] of [[0.1, 1.59], [0.9, 1.36]]) add(new THREE.TorusGeometry(r, 0.05, 8, 48).rotateY(Math.PI / 2), orange, X + at, Y, Z);
-  add(new THREE.CircleGeometry(1.43, 40).rotateY(-Math.PI / 2), black, X - 0.35, Y, Z);
-  add(lie(new THREE.CylinderGeometry(0.75, 0.98, 0.9, 32, 1, true)), new THREE.MeshStandardMaterial({ color: 0x8b6a52, roughness: 0.4, metalness: 0.8, side: THREE.DoubleSide }), X + 1.95, Y, Z);
-  // Schaufelrad
-  const fan = new THREE.Group();
-  fan.position.set(X - 0.75, Y, Z);
-  root.add(fan);
-  {
-    const blades = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 1.12, 0.3), metal, 18);
-    const rig = new THREE.Object3D();
-    for (let i = 0; i < 18; i++) {
-      const a = i / 18 * Math.PI * 2;
-      rig.position.set(0, Math.cos(a) * 0.84, Math.sin(a) * 0.84);
-      rig.rotation.set(a, 0.75, 0);
-      rig.updateMatrix();
-      blades.setMatrixAt(i, rig.matrix);
+  GIANTS.forEach((suit, i) => {
+    const z = Z + (i - (GIANTS.length - 1) / 2) * step * 2;
+    // Zwei Stufen, darauf der Leuchtring
+    can(black, 2.35, up * 0.5, X, up * 0.25, z);
+    can(metal, 2.0, up * 0.5, X, up * 0.75 - 0.01, z);
+    can(orange, 2.37, 0.06, X, up * 0.5, z);
+    can(black, 1.8, 0.03, X, up, z);
+    block(X, z, 1.75, 1.75, -0.5, up);
+    const light = add(new THREE.RingGeometry(1.62, 1.76, 56).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial(), X, up + 0.03, z);
+    // Leuchtfelder und Bildschirm an der Wand
+    for (const e of [-1, 1]) {
+      box(black, 0.12, 4.4, 0.7, X + 3.95, 2.9, z + e * 2.15);
+      for (let n = 0; n < 7; n++) box(n % 3 ? blue : lamp, 0.05, 0.34, 0.46, X + 3.88, 1.05 + n * 0.62, z + e * 2.15);
+      // Haltearme greifen seitlich an die Schultern, zusammengeklappt hinter dem Rücken
+      beam(metal, [X + 3.8, 3.9, z + e * 1.5], [X + 2.3, 4.15, z + e * 1.7], 0.22, 0.26);
+      beam(orange, [X + 2.35, 4.15, z + e * 1.7], [X + 1.05, 3.3, z + e * 1.35], 0.16, 0.2);
+      add(new THREE.SphereGeometry(0.2, 18, 12), black, X + 2.32, 4.15, z + e * 1.7);
+      add(new THREE.SphereGeometry(0.15, 18, 12), metal, X + 1.05, 3.3, z + e * 1.35);
+      // Strahler an der Schiene
+      can(black, 0.16, 0.34, X - 1.5, high - 0.3, z + e * 1.2);
+      add(new THREE.CylinderGeometry(0.13, 0.13, 0.03, 20), lamp, X - 1.5, high - 0.48, z + e * 1.2);
     }
-    fan.add(blades);
-    add(lie(new THREE.ConeGeometry(0.32, 0.55, 24)), orange, -0.2, 0, 0, fan);
-    add(new THREE.BoxGeometry(0.04, 0.06, 0.24), lamp, -0.24, 0.17, 0, fan); // Marke, an der man die Drehung sieht
-  }
-  // Heißer Strahl nach hinten
-  const plume = new THREE.MeshBasicMaterial({ color: 0xffa24d, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
-  const jets = [[0.62, 1.7], [0.36, 1.2]].map(([r, l]) => add(lie(new THREE.ConeGeometry(r, l, 28, 1, true).rotateX(Math.PI).translate(0, -l / 2, 0)), plume, X + 1.9, Y, Z));
-  add(new THREE.CircleGeometry(0.74, 32).rotateY(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd9a0 }), X + 1.7, Y, Z);
-  // Prüfbock mit Kraftmessern und Schläuchen
-  for (const e of [-1, 1]) {
-    for (const dx of [-0.75, 0.85]) {
-      beam(frame, [X + dx, 0, Z + e * 1.9], [X + dx, Y - 0.2, Z + e * 1.6], 0.3);
-      box(black, 0.8, 0.2, 0.8, X + dx, 0.1, Z + e * 1.9);
-    }
-    box(orange, 2.2, 0.22, 0.26, X, Y - 0.3, Z + e * 1.66);
-    for (let k = 0; k < 4; k++) beam(black, [X + 0.6 + k * 0.12, Y - 0.6, Z + e * 1.35], [X + 1.5 + k * 0.3, 0.1, Z + e * (2.6 + k * 0.2)], 0.07);
-    // Ersatztriebwerke auf Ständern
-    const z = Z + e * 4.9;
-    can(black, 0.8, 0.16, X + 0.6, 0.08, z);
-    can(metal, 0.5, 1.1, X + 0.6, 1.2, z);
-    can(orange, 0.53, 0.1, X + 0.6, 1.45, z);
-    can(black, 0.4, 0.5, X + 0.6, 1.95, z);
-    can(lamp, 0.3, 0.04, X + 0.6, 2.22, z);
-    add(new THREE.CylinderGeometry(0.36, 0.66, 0.55, 28, 1, true), hull, X + 0.6, 0.44, z);
-    block(X + 0.6, z, 0.65, 0.65, -0.5, 2.2);
-  }
-  block(X + 0.3, Z, 2, 2, -0.5, 4);
+    monitor(i ? 'wave' : 'gauges', 2.4, X + 3.9, 3.3, z, -Math.PI / 2, false);
+    add(new THREE.CylinderGeometry(0.35, 1.7, high - up - 0.3, 32, 1, true), beamed, X, up + (high - up - 0.3) / 2, z);
+    // Namensschild vorn am Sockel
+    box(black, 0.25, 0.62, 1.9, X - 2.5, 0.31, z);
+    add(new THREE.PlaneGeometry(1.75, 0.33).rotateY(-Math.PI / 2), sign(SUITS[suit].name, 80), X - 2.64, 0.36, z);
+    const parent = new THREE.Group();
+    parent.position.set(X, up, z);
+    parent.rotation.y = Math.PI / 2;
+    root.add(parent);
+    const [wx, wz] = toWorld(X, z);
+    stands.push({ suit, light, parent, local: new THREE.Vector3(), figure: null, wide: 1.7, position: new THREE.Vector3(wx, VAULT.floor + up, wz) });
+  });
+  // Werkzeugwagen zwischen den beiden
+  box(orange, 0.9, 0.95, 1.1, X + 2.9, 0.6, Z);
+  for (let i = 0; i < 4; i++) box(black, 0.03, 0.03, 0.9, X + 2.44, 0.32 + i * 0.2, Z);
+  box(metal, 1, 0.06, 1.2, X + 2.9, 1.1, Z);
+  block(X + 2.9, Z, 0.5, 0.6, -0.5, 1.15);
 
   const update = time => {
-    fan.rotation.x = time * 7;
-    jets.forEach((jet, i) => { jet.scale.x = 1 + Math.sin(time * (23 + i * 9)) * 0.07; });
     for (const { material, z, color } of chase) {
       const wave = ((-z / 9 - time * 0.55) % 1 + 1) % 1; // hell vorn, klingt nach hinten aus
       material.color.copy(color).multiplyScalar(0.22 + 0.95 * wave ** 3);
     }
   };
-  return { update };
+  return { update, stands };
 }

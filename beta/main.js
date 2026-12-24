@@ -591,7 +591,7 @@ function openTerminal() {
 const TAG_SPOTS = [[-0.42, 0.95, 0], [0, 1.66, -0.25], [0.14, 0.12, 0]];
 function placeTags() {
   terminal.aim(TAG_SPOTS.map(spot => {
-    probe.set(...spot);
+    probe.set(...spot).multiplyScalar(rig.table.children[0]?.scale.x ?? 1);
     rig.table.localToWorld(probe).project(camera);
     return { x: (probe.x * 0.5 + 0.5) * innerWidth, y: (0.5 - probe.y * 0.5) * innerHeight };
   }));
@@ -966,9 +966,9 @@ function freeDistance(wanted) {
 function placeSuitUpCamera() {
   const k = player.suitUp.time / player.suitUp.end;
   const angle = player.heading + Math.PI + 0.9 - k * 1.5;
-  const distance = 4.4 - k * 2.3;
+  const distance = (4.4 - k * 2.3) * player.tall;
   pivot.copy(player.position);
-  pivot.y += 1.05 + k * 0.5;
+  pivot.y += (1.05 + k * 0.5) * player.tall;
   camera.position.set(pivot.x + Math.sin(angle) * distance, pivot.y + 0.25 + (1 - k) * 0.4, pivot.z + Math.cos(angle) * distance);
   camera.lookAt(pivot);
   blendPosition.copy(camera.position);
@@ -980,10 +980,10 @@ function placeSuitUpCamera() {
 function placeHeroCamera() {
   const angle = player.heading + Math.PI - 0.55 + (player.heroTime - 1.6) * 0.18;
   pivot.copy(player.position);
-  pivot.y += 0.75;
+  pivot.y += 0.75 * player.tall;
   direction.set(-Math.sin(angle), -0.12, -Math.cos(angle)).normalize();
-  const distance = freeDistance(4.3);
-  if (distance < 3) return;
+  const distance = freeDistance(4.3 * player.tall);
+  if (distance < 3 * player.tall) return;
   camera.position.copy(pivot).addScaledVector(direction, -distance);
   camera.lookAt(pivot);
   blendPosition.copy(camera.position);
@@ -994,9 +994,10 @@ function placeHeroCamera() {
 // Feste Kamera vor der Figur, dahinter Werkbank oder Reaktor
 function placeStationCamera() {
   pivot.copy(player.position);
-  pivot.y += 1.05;
+  pivot.y += 1.05 * player.tall;
   const yaw = stationYaw - 0.25;
-  camera.position.set(pivot.x - Math.sin(yaw) * 3.3, pivot.y + 0.3, pivot.z - Math.cos(yaw) * 3.3);
+  const back = 3.3 * player.tall;
+  camera.position.set(pivot.x - Math.sin(yaw) * back, pivot.y + 0.3, pivot.z - Math.cos(yaw) * back);
   camera.lookAt(pivot);
   blendPosition.copy(camera.position);
   blendTurn.copy(camera.quaternion);
@@ -1021,8 +1022,8 @@ function placeLaunchCamera() {
 
 function placeHelmetCamera() {
   camera.position.copy(player.position);
-  camera.position.y += player.body.position.y + 0.95;
-  camera.position.addScaledVector(direction, 0.32);
+  camera.position.y += (player.body.position.y + 0.95) * player.tall;
+  camera.position.addScaledVector(direction, 0.32 * player.tall);
   camera.lookAt(pivot.copy(camera.position).add(direction));
 }
 
@@ -1032,12 +1033,12 @@ function updateCamera(dt) {
   direction.set(
     -Math.sin(look.yaw) * Math.cos(look.pitch), Math.sin(look.pitch), -Math.cos(look.yaw) * Math.cos(look.pitch)
   );
-  cameraDistance = damp(cameraDistance, player.hyper ? 11 : player.boosting ? 9.5 : player.flying ? 7.5 : 6, 4, dt);
+  cameraDistance = damp(cameraDistance, (player.hyper ? 11 : player.boosting ? 9.5 : player.flying ? 7.5 : 6) * player.tall, 4, dt); // Hulkbuster brauchen mehr Abstand
   // Kamera hängt etwas nach, so werden Beschleunigen und Bremsen spürbar
   offset.copy(player.velocity).multiplyScalar(-0.035).clampLength(0, 1.7);
   cameraLag.lerp(offset, 1 - Math.exp(-5 * dt));
   pivot.copy(player.position).add(cameraLag);
-  pivot.y += 2.5; // Figur sitzt unter dem Fadenkreuz
+  pivot.y += 2.5 * player.tall; // Figur sitzt unter dem Fadenkreuz
   // Beim Unibeam über die rechte Schulter, sonst verdeckt die Figur ihren eigenen Strahl
   beamView = damp(beamView, ults.active === 'unibeam' ? 1 : 0, 6, dt);
   probe.copy(pivot);

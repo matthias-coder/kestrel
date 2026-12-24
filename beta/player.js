@@ -13,8 +13,9 @@ import { EARLY } from './fruehe.js';
 import { LEGION } from './legion.js';
 import { SPECIAL } from './spezial.js';
 import { HAMMER } from './hammer.js';
+import { BUSTER } from './buster.js';
 import { MASKS } from './masken.js';
-import { BOOT, FOREARM, HELMET, NECK, PELVIS, SHIN_FORM, THIGH_FORM, TORSO, UPPER_ARM, globe, handParts, helmetShape, hull, panel, round } from './anatomie.js';
+import { halfGlobe, BOOT, FOREARM, HELMET, NECK, PELVIS, SHIN_FORM, THIGH_FORM, TORSO, UPPER_ARM, globe, handParts, helmetShape, hull, panel, round } from './anatomie.js';
 import { merge } from './dronemodels.js';
 
 // Stellschrauben für das Fluggefühl
@@ -219,8 +220,10 @@ const REDS = ['mark50', ...FINE]; // gemeinsamer glatter Grundkörper, Einsätze
 const MARKS = [...REDS, 'mark42'];
 // Bremsklappen: wie weit der Rücken dort weiter heraussteht als üblich. Mark 1, 38 und 39 tragen einen Kasten und haben keine
 const REAR = { mark5: -0.007, mark7: 0.032, mark22: 0.028, mark40: -0.002, mark41: -0.025, mark50: 0.007 };
-const PARTS = { ...EARLY, ...LEGION, ...SPECIAL, ...HAMMER }; // Anzüge, die ihre Teile selbst mitbringen
-const NO_FLAPS = ['mark1', 'mark38', 'mark39'];
+const PARTS = { ...EARLY, ...LEGION, ...SPECIAL, ...HAMMER, ...BUSTER }; // Anzüge, die ihre Teile selbst mitbringen
+const NO_FLAPS = ['mark1', 'mark38', 'mark39', ...Object.keys(BUSTER)];
+const GIANTS = Object.keys(BUSTER);
+const SLENDER = SUITS.map(suit => suit.id).filter(id => !BUSTER[id]); // die Hulkbuster haben eigene Hände
 
 // Zweite Lackfarbe: weicher Übergang an Oberarmen und Oberschenkeln, Flammen auf den Schienbeinen.
 // rest = Stelle am stehenden Körper und Zone + 10, nur Panzerplatten haben sie
@@ -424,6 +427,7 @@ export class Player {
   }
 
   get position() { return this.group.position; }
+  get tall() { return this.group.scale.x; } // Größe des Anzugs, für Kameras und Wirkungen
   get speed() { return this.velocity.length(); }
 
   // ---------- Modell (blickt nach -Z) ----------
@@ -586,17 +590,20 @@ export class Player {
     };
     const skin = (face, parent, options) => part(hull(face, options), dark, 0, 0, 0, parent);
 
-    // Mark 1 bis 21 und 23 bis 30 bringen ihre Teile je Zone selbst mit, siehe fruehe.js, legion.js, spezial.js und hammer.js
+    // Mark 1 bis 21 und 23 bis 30 bringen ihre Teile je Zone selbst mit, siehe fruehe.js, legion.js, spezial.js, hammer.js und buster.js
     const leather = new THREE.MeshStandardMaterial({ color: 0x1f1915, roughness: 0.9 });
     const brass = new THREE.MeshStandardMaterial({ color: 0xa07a3a, metalness: 0.8, roughness: 0.4 });
     const chrome = new THREE.MeshStandardMaterial({ color: 0xe2e6ec, metalness: 0.9, roughness: 0.25 });
     const umber = new THREE.MeshStandardMaterial({ color: 0x54444a, metalness: 0.75, roughness: 0.45 });
-    this.materials.push(leather, brass, chrome, umber);
+    const gun = new THREE.MeshStandardMaterial({ color: 0x5d6064, metalness: 0.55, roughness: 0.55 }); // Grau der Hulkbuster
+    const zinc = new THREE.MeshStandardMaterial({ color: 0x94979b, metalness: 0.55, roughness: 0.5 });
+    this.materials.push(leather, brass, chrome, umber, gun, zinc);
     const solid = (make, material, x, y, z, parent, rx = 0, ry = 0, rz = 0) =>
       seat(() => make().applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z)), material, parent);
     const kit = {
-      petrol, bone, steel, silver, seam, ink, tech, slate, leather, brass, chrome, umber, glow, seat, solid, merge, armorOn, pair, cover, strip, crease, creases, oval, guts, chips, mirror, tube, box, ball, shell, plate,
+      petrol, bone, steel, silver, seam, ink, tech, slate, leather, brass, chrome, umber, gun, zinc, glow, seat, solid, merge, armorOn, pair, cover, strip, crease, creases, oval, guts, chips, mirror, tube, box, ball, shell, plate,
       torus: (r, w, turn) => new THREE.TorusGeometry(r, w, 8, 20, turn), sphere: (x, y, z) => new THREE.SphereGeometry(1, 20, 8, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(x, y, z), side: Math.PI / 2,
+      place: (x, y, z, rx, ry, rz) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z),
     };
     const early = (place, joints) => {
       for (const [id, suit] of Object.entries(PARTS)) { only = id; suit[place]({ ...kit, ...joints }); }
@@ -1113,17 +1120,26 @@ export class Player {
     helmet = true;
     // Glatter Helm mit offenem Gesichtsfeld; phi läuft um den Kopf, vorne liegt 1.5 PI
     const dome = (r, phiA, phiB, thetaA, thetaB) =>
-      helmetShape(new THREE.SphereGeometry(r, Math.max(3, Math.ceil((phiB - phiA) * 8)), Math.max(1, Math.ceil((thetaB - thetaA) * 8)), phiA, phiB - phiA, thetaA, thetaB - thetaA), 0.155);
+      (orb ? halfGlobe : g => g)(helmetShape(new THREE.SphereGeometry(r, Math.max(3, Math.ceil((phiB - phiA) * 8)), Math.max(1, Math.ceil((thetaB - thetaA) * (orb ? 16 : 8))), phiA, phiB - phiA, thetaA, thetaB - thetaA), 0.155));
     const front = Math.PI * 1.5;
     const middle = 0.185;
     // Dunkle Schale, darauf liegen Maske und Helmplatten alle gleich hoch; dazwischen bleiben tiefe Fugen
     const flush = { lift: 0.001, thick: 0.007, bevel: 0.003 };
     const whole = half => [...half, ...mirror(half, -1).filter(([x]) => x)];
-    const tile = (material, parent, turn, points, options) => seat(() => panel(HELMET, points, { turn, ...flush, ...options }), material, parent);
-    part(dome(0.155, -0.5, Math.PI + 0.5, 0, Math.PI), dark, 0, middle, 0, this.head);
-    part(dome(0.155, Math.PI + 0.5, Math.PI * 2 - 0.5, 0, 0.95), dark, 0, middle, 0, this.head);
-    part(dome(0.155, Math.PI + 0.5, Math.PI * 2 - 0.5, 2.35, Math.PI), petrol, 0, middle, 0, this.head);
-    part(dome(0.1655, 0, Math.PI * 2, 0, 0.6), petrol, 0, middle, 0, this.head);
+    let orb = false; // Hulkbuster: Scheitel als Halbkugel
+    const tile = (material, parent, turn, points, options) => {
+      const bend = orb ? halfGlobe : g => g;
+      return seat(() => bend(panel(HELMET, points, { turn, ...flush, ...options })), material, parent);
+    };
+    for (orb of [false, true]) {
+      only = orb ? GIANTS : SLENDER;
+      part(dome(0.155, -0.5, Math.PI + 0.5, 0, Math.PI), dark, 0, middle, 0, this.head);
+      part(dome(0.155, Math.PI + 0.5, Math.PI * 2 - 0.5, 0, 0.95), dark, 0, middle, 0, this.head);
+      part(dome(0.155, Math.PI + 0.5, Math.PI * 2 - 0.5, 2.35, Math.PI), petrol, 0, middle, 0, this.head);
+      part(dome(0.1655, 0, Math.PI * 2, 0, 0.6), petrol, 0, middle, 0, this.head);
+    }
+    orb = false;
+    only = null;
     const shells = joint(0, middle, 0, this.head);
     // Fugen fein unterteilt, sonst tauchen lange Stücke in die Wölbung
     const fine = line => line.flatMap(([x, y], i) => {
@@ -1132,8 +1148,8 @@ export class Player {
       return Array.from({ length: n }, (_, k) => [x + (u - x) * k / n, y + (v - y) * k / n]);
     });
     const stuff = { armor: petrol, trim: bone, steel, silver, ink, slate, pale, chrome };
-    for (const coat of new Set(Object.values(MASKS).map(m => stuff[m.shell ?? 'armor']))) {
-    only = Object.keys(MASKS).filter(id => !MASKS[id].round && stuff[MASKS[id].shell ?? 'armor'] === coat);
+    for (orb of [false, true]) for (const coat of new Set(Object.keys(MASKS).filter(id => !!BUSTER[id] === orb).map(id => stuff[MASKS[id].shell ?? 'armor']))) {
+      only = Object.keys(MASKS).filter(id => !MASKS[id].round && !!BUSTER[id] === orb && stuff[MASKS[id].shell ?? 'armor'] === coat);
       // Hinterkopf: Mittelstück mit Schacht, darunter Lamellen, seitlich je zwei Platten
       tile(coat, shells, Math.PI, [[-0.026, 0.1405], [0.026, 0.1405], [0.032, 0.03], [0.02, -0.018], [-0.02, -0.018], [-0.032, 0.03]], { holes: [[[-0.01, 0.082], [0.01, 0.082], [0.013, 0.034], [0.006, 0.014], [-0.006, 0.014], [-0.013, 0.034]]] });
       tile(bone, shells, Math.PI, [[-0.0045, 0.074], [0.0045, 0.074], [0.006, 0.036], [0, 0.026], [-0.006, 0.036]], { thick: 0.002, bevel: 0.0015 });
@@ -1152,8 +1168,10 @@ export class Player {
     this.maskHinge = joint(0, middle, 0, this.head);
     this.maskSeat = middle;
     for (const s of [-1, 1]) {
-      only = Object.keys(MASKS).filter(id => !MASKS[id].round); // Mark 1 hat keine Ohrkapseln
-      for (const [size, reach, material] of [[0.033, 0.11, steel], [0.026, 0.113, bone], [0.019, 0.1145, dark], [0.01, 0.117, steel]]) part(tube(size, size, 0.02, 20), material, s * (reach - 0.01), middle - 0.012, 0, this.head, 0, 0, Math.PI / 2);
+      for (const flush of [0, 0.009]) { // Mark 1 hat keine Ohrkapseln, bei den Hulkbustern liegen sie bündig
+        only = flush ? GIANTS : SLENDER.filter(id => !MASKS[id].round);
+        for (const [size, reach, material] of [[0.033, 0.11, steel], [0.026, 0.113, flush ? petrol : bone], [0.019, 0.1145, dark], [0.01, 0.117, steel]]) part(tube(size, size, 0.02, 20), material, s * (reach - 0.01 - flush), middle - 0.012, 0, this.head, 0, 0, Math.PI / 2);
+      }
       only = null;
 
       // Flächenstück zwischen zwei Abständen zur Gesichtsmitte
@@ -1161,13 +1179,19 @@ export class Player {
         part(dome(r, Math.min(front - s * from, front - s * to), Math.max(front - s * from, front - s * to), thetaA, thetaB), material, 0, 0, 0, this.maskHinge);
       zone = ZONE.visor;
       const width = Math.PI / 2 - 0.48;
-      patch(0.158, 0, width, 0.92, 2.38, dark); // dunkler Grund, darin liegen Augen und Fugen
+      for (orb of [false, true]) {
+        only = orb ? GIANTS : SLENDER;
+        patch(0.158, 0, width, 0.92, 2.38, dark); // dunkler Grund, darin liegen Augen und Fugen
+      }
+      orb = false;
+      only = null;
       zone = ZONE.helmet;
     }
     // Jeder Anzug hat seine eigene Maske, die Umrisse stehen in masken.js
     zone = ZONE.visor;
     for (const [id, { eye, parts, lines, crown = [] }] of Object.entries(MASKS)) {
       only = id;
+      orb = !!BUSTER[id];
       const [xs, ys] = [0, 1].map(k => eye.map(p => p[k]));
       const [l, r, b, t] = [Math.min(...xs) - 0.002, Math.max(...xs) + 0.002, Math.min(...ys) - 0.002, Math.max(...ys) + 0.002];
       for (const s of [-1, 1]) {
@@ -1459,17 +1483,18 @@ export class Player {
       for (const flame of this.flames) if (flame.parent === elbow) flame.userData.hand = s < 0 ? 0 : 1;
       // Hand mit einzelnen Fingern, auf dem Rücken Platten in der Anzugfarbe
       const hand = handParts(s);
+      only = SLENDER;
       part(merge(hand.skin), dark, 0, 0, 0, elbow);
       only = 'mark22';
       seat(() => merge(handParts(s).back), petrol, elbow);
       only = 'mark47'; // silberne Finger, roter Handrücken
       seat(() => merge(handParts(s, 1.05).skin), silver, elbow);
-      only = ['mark47', 'mark46', 'mark43', 'mark40', 'mark39', ...Object.keys(PARTS)];
+      only = ['mark47', 'mark46', 'mark43', 'mark40', 'mark39', ...Object.keys(PARTS).filter(id => !BUSTER[id])];
       seat(() => merge(handParts(s, 1.05).back), petrol, elbow);
       only = 'mark38'; // Stahlhände
       seat(() => merge(handParts(s, 1.12).skin), steel, elbow);
       seat(() => merge(handParts(s, 1.12).back), bone, elbow);
-      only = ['mark50', 'mark46', 'mark45', 'mark43', 'mark42', 'mark41', 'mark40', 'mark39', ...Object.keys(PARTS)]; // Finger in der Anzugfarbe
+      only = ['mark50', 'mark46', 'mark45', 'mark43', 'mark42', 'mark41', 'mark40', 'mark39', ...Object.keys(PARTS).filter(id => !BUSTER[id])]; // Finger in der Anzugfarbe
       seat(() => merge(handParts(s, 1.05).skin), petrol, elbow);
       only = ['mark50', 'mark45', 'mark42', 'mark41']; // goldener Handrücken
       seat(() => merge(handParts(s, 1.05).back), bone, elbow);
@@ -1909,8 +1934,10 @@ export class Player {
       hinge.position.copy(seat).multiply(wider);
       hinge.position.z += (REAR[suit.id] ?? 0) * chest;
     }
-    this.breadth = 1 + (chest - 1) * 0.8;
-    this.stance = 1 + (girth(suit, ZONE.thigh) - 1) * 0.8;
+    this.breadth = suit.breadth ?? 1 + (chest - 1) * 0.8; // Abstand der Schultern und Hüften
+    this.stance = suit.stance ?? 1 + (girth(suit, ZONE.thigh) - 1) * 0.8;
+    // Raketenstufe und Flammen passen zum Umfang
+    this.rocket.scale.set(suit.huge ? 1.45 : 1, 1, suit.huge ? 1.3 : 1);
     this.showPieces(this.suited);
   }
 
@@ -2711,10 +2738,12 @@ export class Player {
   setJoints(j) {
     this.waist.rotation.set(j.waistX, j.waistY, j.waistZ);
     this.head.rotation.set(j.headX, j.headY, j.headZ);
+    const [arm, leg] = (this.suit.spread ?? [0, 0]).map(v => v * (1 - this.slim)); // dicke Arme und Beine brauchen Abstand
     for (const i of [0, 1]) {
-      this.arms[i].shoulder.rotation.set(j['armX' + i], 0, j['armZ' + i]);
+      const s = i ? 1 : -1;
+      this.arms[i].shoulder.rotation.set(j['armX' + i], 0, j['armZ' + i] + s * arm * Math.max(0, Math.cos(j['armX' + i])));
       this.arms[i].elbow.rotation.x = Math.max(0, j['elbow' + i]);
-      this.legs[i].hip.rotation.set(j['hipX' + i], 0, j['hipZ' + i]);
+      this.legs[i].hip.rotation.set(j['hipX' + i], 0, j['hipZ' + i] + s * leg * (1 - this.fuse));
       this.legs[i].knee.rotation.x = Math.min(0, j['knee' + i]);
       this.legs[i].ankle.rotation.x = clamp(j['ankle' + i], -1.3, 0.8);
     }

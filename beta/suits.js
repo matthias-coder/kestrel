@@ -1,6 +1,7 @@
 // suits.js – die Anzüge: Farben, Körperbau und Flugverhalten
 // Reihenfolge nach Mark-Nummer. Jeder hat eigene Stärken und Schwächen, nur Mark 50 ist überall vorn (geprüft in tests/anzuege.test.mjs)
 // bulk = Breite des Körpers, build = Breite einzelner Zonen [Schienbein, Oberschenkel, Hüfte, Brust, Arm, Unterarm], size = Größe, head = Helm versetzt [hoch, vor]
+// huge = Hulkbuster: steht nicht im Regal. breadth, stance = Abstand der Schultern und Hüften, spread = Arme und Beine weiter abgespreizt
 // tuning überschreibt einzelne Werte aus TUNING in player.js
 
 export const SUITS = [
@@ -439,6 +440,18 @@ export const SUITS = [
     },
   },
   {
+    id: 'mark44',
+    name: 'Mark 44',
+    note: 'Hulkbuster: ein Turm aus Panzer, langsam und schwerfällig, jeder Treffer und jeder Startsprung ein Hammerschlag',
+    armor: 0x6b0c13, trim: 0xb48a42, glow: 0xf6fbff,
+    bulk: 1, size: 1.8, head: [-0.105, -0.045], huge: true, breadth: 1.9, stance: 2.15, spread: [0.12, 0.03],
+    soles: true,
+    tuning: {
+      flySpeed: 27, boostSpeed: 60, climbSpeed: 15, accel: 1.5, launchSpeed: 33.6, boostDrain: 30, recharge: 22, sonicSpeed: 54, hyperSpeed: 178,
+      shotCost: 9, shotCooldown: 0.34, shotSize: 2.48, shotReach: 4.45, shotDamage: 1.99, rollTime: 1.05, rollKick: 11,
+    },
+  },
+  {
     id: 'mark45',
     name: 'Mark 45',
     note: 'runde Schalen und goldene Rippenrahmen, die breitesten Pulse',
@@ -472,6 +485,18 @@ export const SUITS = [
     tuning: {
       flySpeed: 41, boostSpeed: 94, climbSpeed: 25, accel: 3.2, launchSpeed: 31, boostDrain: 18, recharge: 21, sonicSpeed: 73, hyperSpeed: 222,
       shotCost: 4.2, shotCooldown: 0.15, shotSize: 2, shotReach: 2.5, shotDamage: 1.75, rollTime: 0.57, rollKick: 20.5,
+    },
+  },
+  {
+    id: 'mark48',
+    name: 'Mark 48',
+    note: 'der zweite Hulkbuster: leichter gebaut, erstaunlich flink für seine Größe, langer Atem und schwere Salven',
+    armor: 0x8c0a17, trim: 0xc99c44, glow: 0xd8f2ff,
+    bulk: 1, size: 1.75, head: [-0.04, -0.05], huge: true, breadth: 1.82, stance: 1.95, spread: [0.12, 0.03],
+    soles: true,
+    tuning: {
+      flySpeed: 34, boostSpeed: 78, climbSpeed: 20, accel: 2.2, launchSpeed: 33, boostDrain: 16.5, recharge: 24, sonicSpeed: 61, hyperSpeed: 206,
+      shotCost: 6, shotCooldown: 0.2, shotSize: 2.42, shotReach: 4.1, shotDamage: 1.85, rollTime: 0.82, rollKick: 14.5,
     },
   },
   {

@@ -162,6 +162,7 @@ export function buildRig({ root, box, can, beam, add, block, toWorld, materials:
       copy.visible = true;
       copy.position.set(0, 0, 0);
       copy.rotation.y = 0;
+      copy.scale.setScalar(Math.min(copy.scale.x, 1.2)); // auch ein Hulkbuster muss auf den Drehteller passen
       table.add(copy);
       glow.color.setHex(color);
       hoop.material.color.setHex(color);
@@ -323,9 +324,9 @@ export class Dresser {
     const { player } = this;
     const k = clamp(this.clock / (this.atRig ? 9 : 6), 0, 1);
     const angle = this.heading + Math.PI + 0.75 - k * 1.35;
-    const distance = (this.atRig ? 4.7 : 4.1) - k * 1.7;
+    const distance = ((this.atRig ? 4.7 : 4.1) - k * 1.7) * player.tall;
     pivot.copy(this.spot);
-    pivot.y += 1.15 + k * 0.35;
+    pivot.y += (1.15 + k * 0.35) * player.tall;
     camera.position.set(pivot.x + Math.sin(angle) * distance, pivot.y + 0.45 - k * 0.2, pivot.z + Math.cos(angle) * distance);
     camera.lookAt(pivot);
     const ease = 1 - smoothstep(this.clock, 0, 1);

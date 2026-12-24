@@ -1,5 +1,6 @@
 // tower.js – "Die Spindel": geschwungener Hochhausturm mit Bogen, Landebahn, Glaskanzel und Flosse, dazu Startluke und Aufzug zur Anzughalle
 import * as THREE from 'three';
+import { makeSolid } from './koerper.js';
 
 const { lerp, smoothstep } = THREE.MathUtils;
 
@@ -327,6 +328,7 @@ export function buildTower(world) {
     block(-W + 2.5, W - 2.5, REAR - 2, REAR, y, Math.min(join, y + 6.01));
   }
   block(-W, W, NECK, REAR - 2, join, deck);
+  block(-W + 2.5, W - 2.5, REAR - 2, REAR, join, deck);
   for (let pz = TIP; pz < NECK; pz += 1.5) { const half = wide(pz + 0.75); block(-half, half, pz, pz + 1.5, archY(pz + 0.75) - 0.9, deck); }
 
   // ---------- Eingang an der Straße ----------
@@ -362,7 +364,8 @@ export function buildTower(world) {
     bar([side * (W - ROUND * 0.3), LOW_EDGE, REAR - ROUND * 0.3], [side * (W - ROUND * 0.3), deck + ROOF, REAR - ROUND * 0.3], 0.5, 0.5, shell);
   }
   block(-W, W, CORE, REAR, deck, deck + ROOF);
-  for (let v = ROOF; v < PEAK; v += 3) block(-finW(v + 1.5), finW(v + 1.5), finZ(v + 1.5), REAR, deck + v, deck + v + 3);
+  for (let v = ROOF; v < PEAK; v++) block(-finW(v + 0.5), finW(v + 0.5), finZ(v + 0.5) - 0.3, REAR, deck + v, deck + v + 1.01);
+  block(-crown - 0.25, crown + 0.25, finZ(PEAK), REAR, deck + PEAK, deck + PEAK + 0.45);
 
   // ---------- Glaskanzel über der Landebahn ----------
   const LIFT = 10.4;    // lichte Höhe der Einflughalle
@@ -404,9 +407,21 @@ export function buildTower(world) {
     }
   }
   many([-20, -12, -4, 4, 11].flatMap(pz => [-6, 6].map(px => [px, ground(pz) - 0.08, pz, 5, 0.1, 0.5])), lamp);
-  for (let v = 0; v < 3; v++) {
-    const y0 = deck + LIFT + v * 4;
-    for (const [z0, z1] of [[lerp(POD.front, POD.lean, (v + 0.5) / 3), -14], [-14, 0], [0, CORE]]) { const half = podHalf((z0 + z1) / 2); block(-half, half, z0, z1, y0, y0 + 4.05); }
+  // Hitbox der Kanzel: genauer Umriss mit schräger Front bis zur Dachkante, darunter der ansteigende Boden und die Balkone
+  const SILL = LIFT + 1.2;
+  const shape = (v, grow) => {
+    const front = lerp(POD.front, POD.lean, (v - SILL) / (ROOF - SILL)) - grow;
+    const right = [CORE, 4, -8, -18, front].map(pz => [podHalf(pz) + grow, pz]);
+    return { y: deck + v, points: [...right, ...right.slice().reverse().map(([px, pz]) => [-px, pz])].map(([px, pz]) => [x + px * c + pz * s, z - px * s + pz * c]) };
+  };
+  world.solids.push(makeSolid([shape(SILL, 0.1), shape(ROOF - 0.4, 0.1), shape(ROOF - 0.4, 0.4), shape(ROOF + 0.1, 0.4)]));
+  for (let pz = CORE - 3; pz >= -25; pz -= 3) {
+    const half = podHalf(pz + 1.5);
+    block(-half, half, pz, pz + 3, ground(pz + 1.5) - 0.15, deck + SILL + 0.05);
+    for (const [i, drop] of [0.9, 1.8].entries()) if (pz >= POD.front + 3 + i * 4 - 1.5) for (const side of [-1, 1]) {
+      const middle = side * (half - 0.9 - i * 0.7);
+      block(middle - 0.8, middle + 0.8, pz, pz + 3, ground(pz + 1.5) - drop - 0.13, ground(pz + 1.5)); // bis zum Boden der Kanzel, damit niemand im Spalt klemmt
+    }
   }
   // Schräge Stützen tragen die Kanzel
   for (const side of [-1, 1]) beam([side * 14.6, deck, 2], [side * 12.6, deck + LIFT + 0.3, -9], 0.7, 0.9, shell);
