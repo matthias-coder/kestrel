@@ -859,6 +859,7 @@ await check('Anzüge: Zunder im Regal, alle mit derselben Maske', () => {
     const shown = player.pieces.filter(p => p.mesh.visible && p.mesh.parent === player.maskHinge).map(p => player.pieces.indexOf(p)).join();
     mask ??= shown;
     if (!shown || shown !== mask) bad.push(`${player.suit.id}: andere Maske`);
+    if (player.pieces.some(p => p.only === 'zenit' && p.mesh.visible && p.mesh.parent === player.head)) bad.push(`${player.suit.id}: Finnen am Helm`);
     player.group.traverse(o => { if (o.isMesh && o.geometry.attributes.position.array.some(Number.isNaN)) bad.push(`${player.suit.id}: kaputte Form`); });
   }
   const zunder = [...suits].find(suit => { player.setSuit(suit); return player.suit.id === 'zunder'; });

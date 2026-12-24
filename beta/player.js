@@ -603,7 +603,7 @@ export class Player {
       }
       mask(petrol, mirror([[0.105, 0.058], [0.128, 0.049], [0.128, -0.045], [0.12, -0.092], [0.096, -0.118], [0.076, -0.109], [0.091, -0.086], [0.102, -0.046], [0.105, 0.018]], s));
       zone = ZONE.helmet;
-      // Zenit: kantige, nach hinten gezogene Seitenfinnen
+      // Helmwahl „Mit Finnen“ im Nano-Anzug: kantige, nach hinten gezogene Seitenfinnen
       only = 'zenit';
       part(plate([[-0.05, -0.03], [0.05, -0.05], [0.24, 0.07], [0.06, 0.05]], 0.016, 0.007), bone, s * 0.115, middle + 0.02, 0.01, this.head, 0, -Math.PI / 2, 0);
       only = null;

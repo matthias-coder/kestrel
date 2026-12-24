@@ -84,7 +84,8 @@ export const FINISHES = {
 
 export function defaultMods(index) {
   const { id, armor, trim, glow, nano } = SUITS[index];
-  return { armor, trim, glow, visor: glow, finish: 'metal', helm: id, plates: id, abilities: [...DEFAULT_SLOTS], ult: null, ...(nano && NANO_DEFAULT) };
+  // Zenit trägt den glatten Helm; die Finnen gibt es nur noch als Wahl im Nano-Anzug
+  return { armor, trim, glow, visor: glow, finish: 'metal', helm: id === 'zenit' ? 'polar' : id, plates: id, abilities: [...DEFAULT_SLOTS], ult: null, ...(nano && NANO_DEFAULT) };
 }
 
 // Gespeichertes nur übernehmen, wenn es die Auswahl noch gibt
