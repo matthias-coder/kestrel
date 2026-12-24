@@ -167,12 +167,16 @@ const both = a => abs(Math.atan2(sin(a), cos(a))); // Abstand zur Mitte vorn
 // Brust mit Brustmuskeln, Rippenbogen, Schulterblättern und Rückenfurche; der Halsansatz steigt zum Nacken an
 export const TORSO = surface([
   [-0.08, 0.148, 0.1, 0.108], [0.03, 0.146, 0.098, 0.1], [0.12, 0.149, 0.101, 0.099], [0.22, 0.17, 0.114, 0.111], [0.33, 0.2, 0.134, 0.13],
-  [0.43, 0.217, 0.143, 0.143], [0.51, 0.212, 0.13, 0.14], [0.57, 0.175, 0.1, 0.118], [0.615, 0.115, 0.076, 0.092], [0.66, 0.07, 0.062, 0.07],
+  [0.43, 0.217, 0.143, 0.143], [0.51, 0.212, 0.13, 0.14], [0.57, 0.175, 0.1, 0.118], [0.615, 0.13, 0.078, 0.095], [0.66, 0.088, 0.064, 0.076],
 ], { square: 2.35, swell: (a, y) => 0.016 * bell(both(a), 0.62, 0.42) * bell(y, 0.44, 0.065) + 0.012 * bell(both(a), PI - 0.62, 0.4) * bell(y, 0.45, 0.09) - 0.009 * bell(both(a), PI, 0.16) * bell(y, 0.3, 0.2) });
 export const PELVIS = surface([
   [-0.17, 0.085, 0.066, 0.08], [-0.12, 0.15, 0.092, 0.118], [-0.04, 0.174, 0.104, 0.126], [0.04, 0.164, 0.102, 0.112], [0.12, 0.149, 0.1, 0.1],
 ], { swell: (a, y) => 0.016 * bell(both(a), PI - 0.55, 0.42) * bell(y, -0.07, 0.06) });
-export const NECK = surface([[-0.07, 0.074, 0.066, 0.072], [0, 0.06, 0.058, 0.062], [0.07, 0.056, 0.056, 0.06], [0.12, 0.058, 0.058, 0.066]]);
+// Hals: leicht nach vorn geneigt; unten schmaler, damit er sich im festen Kragen frei dreht. Die Kopfwender laufen schräg vom Ohr zum Brustbein
+const cord = y => 0.42 + (y + 0.06) / 0.14 * 1.35;
+export const NECK = surface([
+  [-0.05, 0.05, 0.045, 0.05], [-0.015, 0.062, 0.053, 0.058], [0.02, 0.067, 0.06, 0.062], [0.06, 0.066, 0.063, 0.061], [0.12, 0.066, 0.066, 0.06],
+], { square: 2.1, swell: (a, y) => 0.009 * bell(both(a), cord(y), 0.24) + 0.004 * bell(both(a), 0, 0.2) * bell(y, 0.025, 0.014) - 0.004 * bell(both(a), 0, 0.22) * bell(y, -0.04, 0.02) });
 export const UPPER_ARM = s => surface([
   [0.075, 0.03, 0.034, 0.034], [0.05, 0.058, 0.06, 0.06], [0, 0.072, 0.075, 0.075, s * 0.004], [-0.07, 0.069, 0.073, 0.071, s * 0.005], [-0.14, 0.057, 0.066, 0.063],
   [-0.21, 0.052, 0.064, 0.058], [-0.3, 0.046, 0.05, 0.05], [-0.38, 0.044, 0.045, 0.047],
@@ -193,7 +197,7 @@ const helmetRing = t => {
   const down = Math.max(0, -t);
   const n = t > 0 ? 2.5 : 3.4;
   const round = Math.max(0, 1 - abs(t) ** n) ** (1 / n);
-  return [t * (t > 0 ? 0.162 : 0.152), 0.107 * (1 - 0.26 * down ** 1.8) * round, 0.138 * (1 + 0.03 * down) * round, 0.148 * (1 - 0.4 * down ** 1.7) * round];
+  return [t * (t > 0 ? 0.162 : 0.152), 0.095 * (1 - 0.27 * down ** 1.8) * round, 0.134 * (1 + 0.03 * down) * round, 0.138 * (1 - 0.4 * down ** 1.7) * round];
 };
 export const HELMET = surface(Array.from({ length: 25 }, (_, i) => helmetRing(-0.98 + i * 0.98 / 12)), { square: HELMET_SQUARE });
 // Kugelteil mit Radius r um den Ursprung in die Helmform bringen; full = Radius, der genau auf der Fläche liegt
