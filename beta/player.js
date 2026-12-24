@@ -13,6 +13,7 @@ import { EARLY } from './fruehe.js';
 import { LEGION } from './legion.js';
 import { SPECIAL } from './spezial.js';
 import { HAMMER } from './hammer.js';
+import { SONDER } from './sonder.js';
 import { BUSTER } from './buster.js';
 import { MASKS } from './masken.js';
 import { halfGlobe, BOOT, FOREARM, HELMET, NECK, PELVIS, SHIN_FORM, THIGH_FORM, TORSO, UPPER_ARM, globe, handParts, helmetShape, hull, panel, round } from './anatomie.js';
@@ -220,7 +221,7 @@ const REDS = ['mark50', ...FINE]; // gemeinsamer glatter Grundkörper, Einsätze
 const MARKS = [...REDS, 'mark42'];
 // Bremsklappen: wie weit der Rücken dort weiter heraussteht als üblich. Mark 1, 38 und 39 tragen einen Kasten und haben keine
 const REAR = { mark5: -0.007, mark7: 0.032, mark22: 0.028, mark40: -0.002, mark41: -0.025, mark50: 0.007 };
-const PARTS = { ...EARLY, ...LEGION, ...SPECIAL, ...HAMMER, ...BUSTER }; // Anzüge, die ihre Teile selbst mitbringen
+const PARTS = { ...EARLY, ...LEGION, ...SPECIAL, ...HAMMER, ...SONDER, ...BUSTER }; // Anzüge, die ihre Teile selbst mitbringen
 const NO_FLAPS = ['mark1', 'mark38', 'mark39', ...Object.keys(BUSTER)];
 const GIANTS = Object.keys(BUSTER);
 const SLENDER = SUITS.map(suit => suit.id).filter(id => !BUSTER[id]); // die Hulkbuster haben eigene Hände
@@ -590,7 +591,7 @@ export class Player {
     };
     const skin = (face, parent, options) => part(hull(face, options), dark, 0, 0, 0, parent);
 
-    // Mark 1 bis 21 und 23 bis 30 bringen ihre Teile je Zone selbst mit, siehe fruehe.js, legion.js, spezial.js, hammer.js und buster.js
+    // Mark 1 bis 21 und 23 bis 37 bringen ihre Teile je Zone selbst mit, siehe fruehe.js, legion.js, spezial.js, hammer.js, sonder.js und buster.js
     const leather = new THREE.MeshStandardMaterial({ color: 0x1f1915, roughness: 0.9 });
     const brass = new THREE.MeshStandardMaterial({ color: 0xa07a3a, metalness: 0.8, roughness: 0.4 });
     const chrome = new THREE.MeshStandardMaterial({ color: 0xe2e6ec, metalness: 0.9, roughness: 0.25 });
@@ -1482,19 +1483,20 @@ export class Player {
       part(band(0.047, 0.006), glow, 0, -0.316, 0, elbow);
       for (const flame of this.flames) if (flame.parent === elbow) flame.userData.hand = s < 0 ? 0 : 1;
       // Hand mit einzelnen Fingern, auf dem Rücken Platten in der Anzugfarbe
+      const gloved = id => id !== 'mark35' && !(id === 'mark34' && s < 0); // sie haben dort Greifer
       const hand = handParts(s);
-      only = SLENDER;
+      only = SLENDER.filter(gloved);
       part(merge(hand.skin), dark, 0, 0, 0, elbow);
       only = 'mark22';
       seat(() => merge(handParts(s).back), petrol, elbow);
       only = 'mark47'; // silberne Finger, roter Handrücken
       seat(() => merge(handParts(s, 1.05).skin), silver, elbow);
-      only = ['mark47', 'mark46', 'mark43', 'mark40', 'mark39', ...Object.keys(PARTS).filter(id => !BUSTER[id])];
+      only = ['mark47', 'mark46', 'mark43', 'mark40', 'mark39', ...Object.keys(PARTS).filter(id => !BUSTER[id] && gloved(id))];
       seat(() => merge(handParts(s, 1.05).back), petrol, elbow);
       only = 'mark38'; // Stahlhände
       seat(() => merge(handParts(s, 1.12).skin), steel, elbow);
       seat(() => merge(handParts(s, 1.12).back), bone, elbow);
-      only = ['mark50', 'mark46', 'mark45', 'mark43', 'mark42', 'mark41', 'mark40', 'mark39', ...Object.keys(PARTS).filter(id => !BUSTER[id])]; // Finger in der Anzugfarbe
+      only = ['mark50', 'mark46', 'mark45', 'mark43', 'mark42', 'mark41', 'mark40', 'mark39', ...Object.keys(PARTS).filter(id => !BUSTER[id] && gloved(id))]; // Finger in der Anzugfarbe
       seat(() => merge(handParts(s, 1.05).skin), petrol, elbow);
       only = ['mark50', 'mark45', 'mark42', 'mark41']; // goldener Handrücken
       seat(() => merge(handParts(s, 1.05).back), bone, elbow);

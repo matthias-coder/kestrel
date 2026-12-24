@@ -4,9 +4,9 @@ import { BIG, FLAT, HIGH, LINE, back, bigCap, boots, disc, hipDiscs, rivets, tal
 import { TOP, at, bolts, calf, cap, clamps, gauntlet, girdle, instep, scales, shieldShin, spokes, wedgeArm, well } from './legion.js';
 import { EDGE, dye, outer, ring } from './spezial.js';
 
-const flip = (k, s, points) => k.mirror(points, s);
+export const flip = (k, s, points) => k.mirror(points, s);
 // Kasten aus einem Umriss von vorn, tief nach hinten; x zeigt immer nach außen
-const slab = (k, material, parent, points, deep, x = 0, y = 0, z = 0, turn = [0, 0, 0], bevel = 0.008) =>
+export const slab = (k, material, parent, points, deep, x = 0, y = 0, z = 0, turn = [0, 0, 0], bevel = 0.008) =>
   k.solid(() => k.plate(flip(k, k.s, points), deep, bevel), material, k.s * x, y, z, parent, turn[0], k.s * turn[1], k.s * turn[2]);
 
 // Presslufthammer am Unterarm: gerippte Außenschale, Kasten mit Bolzen, davor drei Meißel. Die Faust steckt darin
@@ -31,13 +31,13 @@ const hammer = (k, { shell, box, claw, light = false }) => {
 };
 
 // V-Schuppen den Bauch hinab, die Farben wechseln sich ab
-const chevrons = (k, colors, w, rows) => {
+export const chevrons = (k, colors, w, rows) => {
   const h = (rows[0] - rows[1]) / 2 - 0.0035;
   for (const [i, y] of rows.entries()) k.armorOn(TORSO, colors[i % 2], k.waist, 0, y, [[-w, h + 0.02], [-w * 0.5, h + 0.008], [0, h - 0.012], [w * 0.5, h + 0.008], [w, h + 0.02], [w - 0.003, -h + 0.02], [w * 0.5, -h + 0.008], [0, -h - 0.012], [-w * 0.5, -h + 0.008], [-w + 0.003, -h + 0.02]], { ...FLAT, thick: i % 2 ? 0.008 : 0.012, bevel: 0.004 });
 };
 
 // Kantiges Schulterdach in zwei Lagen, vorn mit Bolzen
-const roof = (k, material, edge = material) => {
+export const roof = (k, material, edge = material) => {
   const { s, crown } = k;
   bigCap(dye(k, edge), 0.012);
   k.armorOn(round(0.116), material, crown, s * k.side, -0.045, flip(k, s, [[-0.15, 0.02], [-0.07, 0.044], [0.07, 0.044], [0.15, 0.02], [0.14, -0.034], [0.05, -0.052], [-0.05, -0.052], [-0.14, -0.034]]), { lift: 0.011, thick: 0.012, bevel: 0.009, tier: 0 });

@@ -9,11 +9,11 @@ import { buildTrack } from './track.js';
 
 const { lerp } = THREE.MathUtils;
 const H = VAULT.ceiling - VAULT.floor;
-const CELL = 3.1;      // Breite eines Regalfachs
+const CELL = 2.62;     // Breite eines Regalfachs
 const LEVEL = 5.9;     // Abstand der Regalreihen
 const FOLD = 0.42;     // so weit knicken die Flügel der Regalwand nach hinten
 const RACK = 18;       // Abstand der Regalkante vom Podest
-const WING = 5;        // Fächer je Flügel, dazu das Mittelfach
+const WING = 6;        // Fächer je Flügel, dazu das Mittelfach
 const COLUMNS = WING * 2 + 1;
 const ROWS = 4;
 
