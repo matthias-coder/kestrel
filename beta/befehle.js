@@ -67,7 +67,7 @@ export class DevTools {
       normal: { info: 'alle Schummel ausschalten, der Skillstand bleibt', run: () => { this.stop(); return 'Alles wieder normal'; } },
       hilfe: { hint: 'Wort', options: () => Object.keys(this.commands), info: 'diese Liste, mit Wort nur Passendes' },
     };
-    this.quick = ['gott', 'energie', 'sofort', 'ult', 'alles', 'geist', 'halt', 'hitbox', 'foto', 'tp turm', 'tp träger', 'drohnen weg', 'normal', 'hilfe'];
+    this.quick = ['gott', 'energie', 'sofort', 'ult', 'finisher', 'alles', 'geist', 'halt', 'hitbox', 'foto', 'tp turm', 'tp träger', 'drohnen weg', 'normal', 'hilfe'];
   }
 
   // Einmal vor dem ersten Eingriff sichern, damit der ehrliche Skillstand nicht verloren geht

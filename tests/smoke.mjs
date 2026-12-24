@@ -1902,6 +1902,16 @@ await check('Konsole: neue Befehle wirken, „normal“ räumt auf', async () =>
   expect('skill', progress.has('unibeam') && progress.points >= 0 && progress.level < 34);
   await good('ult unibeam');
   expect('ult', ults.ready && ults.chosen === 'unibeam');
+  const { finisher } = game;
+  finisher.charge = 0;
+  await good('finisher');
+  expect('finisher', finisher.ready && finisher.next === null && dev.quick.includes('finisher'));
+  finisher.charge = 0;
+  await good('finisher rodeo');
+  expect('finisher rodeo', finisher.ready && finisher.next?.id === 'rodeo');
+  if ((await answer('finisher quatsch')).className !== 'bad') bad.push('finisher quatsch');
+  finisher.charge = 0;
+  finisher.next = null;
   await good('zurück');
   expect('zurück', progress.xp === 0);
   [progress.xp] = before;
