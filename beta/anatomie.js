@@ -129,12 +129,15 @@ function inset(outline, by) {
 }
 
 // Panzerplatte: Umriss in Metern um (turn, y) auf der Fläche, thick = Stärke, lift = Abstand zur Haut.
-// Die Schräge liegt innerhalb des Umrisses, so bleiben Fugen offen. tier = Höhe einer zweiten, eingerückten Ebene
-export function panel(face, outline, { turn = 0, y = 0, lift = 0.008, thick = 0.014, bevel = 0.006, tier = 0, rim = 0.013 } = {}) {
+// Die Schräge liegt innerhalb des Umrisses, so bleiben Fugen offen. tier = Höhe einer zweiten, eingerückten Ebene,
+// holes = Durchbrüche in der unteren Ebene, etwa für die Augen
+export function panel(face, outline, { turn = 0, y = 0, lift = 0.008, thick = 0.014, bevel = 0.006, tier = 0, rim = 0.013, holes = [] } = {}) {
   const [positions, normals, uvs, deep] = [[], [], [], []];
   const r = face.radius(y) + lift;
-  const layer = (points, base, height, edge, shade) => {
-    const flat = new THREE.ExtrudeGeometry(new THREE.Shape(points.map(([px, py]) => new THREE.Vector2(px, py))), { depth: height, bevelEnabled: true, bevelSize: edge, bevelOffset: -edge, bevelThickness: edge, bevelSegments: 1, steps: 1, curveSegments: 6 });
+  const layer = (points, base, height, edge, shade, cuts = []) => {
+    const shape = new THREE.Shape(points.map(([px, py]) => new THREE.Vector2(px, py)));
+    for (const cut of cuts) shape.holes.push(new THREE.Path(cut.map(([px, py]) => new THREE.Vector2(px, py))));
+    const flat = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: true, bevelSize: edge, bevelOffset: -edge, bevelThickness: edge, bevelSegments: 1, steps: 1, curveSegments: 6 });
     const vertices = refine(flat.index ? flat.toNonIndexed() : flat, 0.042);
     flat.dispose();
     for (let i = 0; i < vertices.length; i += 3) {
@@ -148,7 +151,7 @@ export function panel(face, outline, { turn = 0, y = 0, lift = 0.008, thick = 0.
       }
     }
   };
-  layer(outline, lift, thick, bevel, 0.9);
+  layer(outline, lift, thick, bevel, 0.9, holes);
   if (tier) layer(inset(outline, bevel + rim), lift + thick + bevel, tier, Math.min(0.004, tier / 2), 0.75);
   return build(positions, normals, uvs, null, deep);
 }

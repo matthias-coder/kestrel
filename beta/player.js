@@ -574,13 +574,18 @@ export class Player {
       zone = ZONE.visor;
       const width = Math.PI / 2 - 0.48;
       patch(0.158, 0, width, 0.92, 2.38, dark); // dunkler Grund, darin liegen Augen und Fugen
-      // Alle Anzüge tragen dieselbe Maske: glatte Stirn, versenkte Augen, Wangen, Gesichtsplatte und Kinn
-      const mask = (material, y, points, options) => armorOn(HELMET, material, this.maskHinge, 0, y, mirror(points, s), { tier: 0, ...options });
-      mask(this.visor, 0.011, [[0.018, -0.005], [0.018, 0.006], [0.066, 0.006], [0.07, 0.002], [0.064, -0.005]], { lift: 0.0045, thick: 0.002, bevel: 0.001 });
-      mask(petrol, 0.06, [[0, 0.05], [0.055, 0.045], [0.1, 0.022], [0.106, -0.03], [0.07, -0.035], [0.014, -0.035], [0.008, -0.042], [0, -0.042]], { lift: 0.004, thick: 0.009, bevel: 0.004 });
-      mask(bone, -0.035, [[0, 0.05], [0.009, 0.046], [0.014, 0.034], [0.058, 0.033], [0.074, 0.041], [0.079, 0.012], [0.07, -0.03], [0.036, -0.026], [0.03, -0.022], [0, -0.022]], { lift: 0.006, thick: 0.009, bevel: 0.004 });
-      mask(bone, -0.087, [[0, 0.024], [0.027, 0.024], [0.034, 0.019], [0.062, 0.015], [0.048, -0.014], [0.026, -0.034], [0, -0.036]], { lift: 0.005, thick: 0.011, bevel: 0.004 });
-      mask(petrol, -0.03, [[0.084, 0.05], [0.112, 0.052], [0.114, 0.0], [0.092, -0.05], [0.056, -0.085], [0.052, -0.04], [0.068, -0.026], [0.086, 0.008]], { lift: 0.004, thick: 0.01, bevel: 0.004 });
+      // Alle Anzüge tragen dieselbe Maske: die Gesichtsplatte läuft aus einem Stück vom Kinn über die Augen bis auf die Stirn, ohne Mundfuge
+      const mask = (material, points, options) => armorOn(HELMET, material, this.maskHinge, 0, 0, points, { tier: 0, ...options });
+      const whole = half => [...half, ...mirror(half, -1).filter(([x]) => x)];
+      const eye = [[0.016, 0.003], [0.017, 0.018], [0.07, 0.022], [0.079, 0.016], [0.068, 0.002]];
+      mask(this.visor, mirror([[0.011, -0.002], [0.011, 0.026], [0.084, 0.026], [0.084, -0.002]], s), { lift: 0.0045, thick: 0.002, bevel: 0.001 });
+      if (s > 0) {
+        // Schlitz unter dem Kinn: dunkle Fuge zwischen Maske und Hals
+        mask(dark, whole([[0, -0.11], [0.045, -0.09], [0.072, -0.105], [0.054, -0.124], [0.03, -0.137], [0, -0.139]]), { lift: 0.0045, thick: 0.002, bevel: 0.001 });
+        mask(bone, whole([[0, 0.06], [0.022, 0.06], [0.032, 0.082], [0.074, 0.086], [0.094, 0.062], [0.099, 0.018], [0.09, -0.004], [0.08, -0.026], [0.071, -0.066], [0.05, -0.1], [0.027, -0.121], [0, -0.123]]), { lift: 0.006, thick: 0.009, bevel: 0.003, holes: [eye, mirror(eye, -1)] });
+        mask(petrol, whole([[0, 0.122], [0.055, 0.12], [0.104, 0.1], [0.12, 0.058], [0.1, 0.064], [0.077, 0.091], [0.029, 0.087], [0.019, 0.065], [0, 0.065]]), { lift: 0.004, thick: 0.009, bevel: 0.003 });
+      }
+      mask(petrol, mirror([[0.105, 0.054], [0.121, 0.05], [0.119, -0.03], [0.098, -0.078], [0.068, -0.11], [0.057, -0.1], [0.077, -0.067], [0.086, -0.028], [0.096, -0.006], [0.105, 0.016]], s), { lift: 0.004, thick: 0.01, bevel: 0.004 });
       zone = ZONE.helmet;
       // Zenit: kantige, nach hinten gezogene Seitenfinnen
       only = 'zenit';
