@@ -138,7 +138,7 @@ export class Finisher {
     let cost = 0;
     for (const { at, kind } of spots) {
       this.toWorld(at, stage, a);
-      if (Math.abs(a.x) > BOUNDS.x || Math.abs(a.z) > BOUNDS.z || a.y > world.ceiling + 20) cost += 3;
+      if (Math.abs(a.x) > BOUNDS.x || a.z > BOUNDS.z || a.z < BOUNDS.west || a.y > world.ceiling + 20) cost += 3;
       if (kind === 'hero') {
         if (!air && at[1] < 0.3 && Math.abs(world.floorAt(a.x, a.z, stage.origin.y + 1.5) - stage.origin.y) > 0.6) cost += 3;
         a.y += 1.1;

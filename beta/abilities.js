@@ -245,7 +245,7 @@ export class AbilityDeck {
   // Passt die ganze Figur an diese Stelle?
   free({ x, y, z }) {
     const { world, steer } = this;
-    if (Math.abs(x) > BOUNDS.x - 1 || Math.abs(z) > BOUNDS.z - 1 || y > world.ceiling || world.inVault(x, y, z)) return false;
+    if (Math.abs(x) > BOUNDS.x - 1 || z > BOUNDS.z - 1 || z < BOUNDS.west + 1 || y > world.ceiling || world.inVault(x, y, z)) return false;
     if (world.isWater(x, z) && y < 1.6) return false;
     for (const [dx, dz] of [[0, 0], [0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8]]) for (const up of [0.05, 1, 2]) if (world.blocked(steer.set(x + dx, y + up, z + dz))) return false;
     return true;

@@ -12,6 +12,7 @@ import { ACTS, cycleLength, gait } from './bewegung.js';
 import { EARLY } from './fruehe.js';
 import { LEGION } from './legion.js';
 import { SPECIAL } from './spezial.js';
+import { HAMMER } from './hammer.js';
 import { MASKS } from './masken.js';
 import { BOOT, FOREARM, HELMET, NECK, PELVIS, SHIN_FORM, THIGH_FORM, TORSO, UPPER_ARM, globe, handParts, helmetShape, hull, panel, round } from './anatomie.js';
 import { merge } from './dronemodels.js';
@@ -218,7 +219,7 @@ const REDS = ['mark50', ...FINE]; // gemeinsamer glatter Grundkörper, Einsätze
 const MARKS = [...REDS, 'mark42'];
 // Bremsklappen: wie weit der Rücken dort weiter heraussteht als üblich. Mark 1, 38 und 39 tragen einen Kasten und haben keine
 const REAR = { mark5: -0.007, mark7: 0.032, mark22: 0.028, mark40: -0.002, mark41: -0.025, mark50: 0.007 };
-const PARTS = { ...EARLY, ...LEGION, ...SPECIAL }; // Anzüge, die ihre Teile selbst mitbringen
+const PARTS = { ...EARLY, ...LEGION, ...SPECIAL, ...HAMMER }; // Anzüge, die ihre Teile selbst mitbringen
 const NO_FLAPS = ['mark1', 'mark38', 'mark39'];
 
 // Zweite Lackfarbe: weicher Übergang an Oberarmen und Oberschenkeln, Flammen auf den Schienbeinen.
@@ -233,8 +234,24 @@ const LIVERY = `
     float tall = 0.62 + 0.38 * sin(floor(k) * 2.4 + 0.9);
     return mix(0.16, 0.16 + 0.2 * tall, pow(1.0 - sway, 1.25));
   }
+  float liveryHash(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.54); }
+  float liveryNoise(vec3 p) {
+    vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    vec2 o = vec2(0.0, 1.0);
+    return mix(mix(mix(liveryHash(i), liveryHash(i + o.yxx), f.x), mix(liveryHash(i + o.xyx), liveryHash(i + o.yyx), f.x), f.y),
+      mix(mix(liveryHash(i + o.xxy), liveryHash(i + o.yxy), f.x), mix(liveryHash(i + o.xyy), liveryHash(i + o.yyy), f.x), f.y), f.z);
+  }
+  // Tarnmuster aus Würfeln von knapp einem Zentimeter
+  vec3 liveryCamo(vec3 base) {
+    vec3 cell = floor(vRest.xyz * 125.0 + 0.37);
+    float grain = (liveryHash(cell) - 0.5) * 0.16;
+    vec3 color = mix(base, liveryMain, step(0.55, liveryNoise(cell / 9.0) + grain));
+    color = mix(color, vec3(0.022, 0.036, 0.024), step(0.63, liveryNoise(cell / 7.0 + 31.0) + grain));
+    return mix(color, liveryFire, step(0.68, liveryNoise(cell / 6.0 + 77.0) + grain));
+  }
   vec3 liveryPaint(vec3 base) {
     if (liveryOn < 0.5 || vRest.w < 9.5) return base;
+    if (liveryOn > 1.5) return liveryCamo(base);
     int zone = int(vRest.w - 9.5);
     float y = vRest.y;
     if (zone == 1) return mix(liveryMain, base, smoothstep(0.62, 0.86, y));
@@ -569,7 +586,7 @@ export class Player {
     };
     const skin = (face, parent, options) => part(hull(face, options), dark, 0, 0, 0, parent);
 
-    // Mark 1 bis 21 bringen ihre Teile je Zone selbst mit, siehe fruehe.js, legion.js und spezial.js
+    // Mark 1 bis 21 und 23 bis 30 bringen ihre Teile je Zone selbst mit, siehe fruehe.js, legion.js, spezial.js und hammer.js
     const leather = new THREE.MeshStandardMaterial({ color: 0x1f1915, roughness: 0.9 });
     const brass = new THREE.MeshStandardMaterial({ color: 0xa07a3a, metalness: 0.8, roughness: 0.4 });
     const chrome = new THREE.MeshStandardMaterial({ color: 0xe2e6ec, metalness: 0.9, roughness: 0.25 });
@@ -1155,7 +1172,7 @@ export class Player {
       const [l, r, b, t] = [Math.min(...xs) - 0.002, Math.max(...xs) + 0.002, Math.min(...ys) - 0.002, Math.max(...ys) + 0.002];
       for (const s of [-1, 1]) {
         tile(this.visor, this.maskHinge, 0, mirror([[l, b], [l, t], [r, t], [r, b]], s), { lift: 0.0035, thick: 0.001, bevel: 0.0005 });
-        for (const { on = 'armor', pair, ...options } of parts) if (pair) tile(stuff[on], this.maskHinge, 0, mirror(pair, s), options);
+        for (const { on = 'armor', pair, eyes, ...options } of parts) if (pair) tile(stuff[on], this.maskHinge, 0, mirror(pair, s), eyes ? { ...options, holes: [mirror(eye, s)] } : options);
         for (const line of lines) tile(ink, this.maskHinge, 0, strip(mirror(fine(line), s), 0.001), { lift: line[0][2] ?? 0.011, thick: 0.0006, bevel: 0.0004 });
         for (const [on, from, to] of crown) part(dome(0.1668, ...[front - s * from, front - s * to].sort((a, b) => a - b), 0, 0.605), stuff[on], 0, 0, 0, this.maskHinge);
       }
@@ -1857,7 +1874,7 @@ export class Player {
     this.suitIndex = index;
     const suit = this.suit = { ...SUITS[index], ...this.mods[index] };
     this.tuning = this.tune(suit.tuning);
-    this.livery.liveryOn.value = suit.livery ? 1 : 0;
+    this.livery.liveryOn.value = suit.livery ? suit.livery.camo ? 2 : 1 : 0;
     if (suit.livery) {
       this.livery.liveryMain.value.setHex(suit.livery.main);
       this.livery.liveryFire.value.setHex(suit.livery.fire);
@@ -2279,7 +2296,7 @@ export class Player {
     const v = this.velocity;
     const time = Math.min(
       ((v.x > 0 ? BOUNDS.x - x : BOUNDS.x + x)) / Math.max(1, Math.abs(v.x)),
-      ((v.z > 0 ? BOUNDS.z - z : BOUNDS.z + z)) / Math.max(1, Math.abs(v.z))
+      ((v.z > 0 ? BOUNDS.z - z : z - BOUNDS.west)) / Math.max(1, Math.abs(v.z))
     );
     const { boostSpeed, hyperSpeed } = this.tuning;
     return lerp(boostSpeed, clamp(time * this.speed * 0.9, boostSpeed, hyperSpeed), this.fuse);

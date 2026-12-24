@@ -2,13 +2,14 @@
 import { ABILITIES, MAX_LEVEL, SKILLS, ULTS, xpForLevel } from './skills.js';
 import { SUITS } from './suits.js';
 import { carrierSpot } from './carrier.js';
+import { villaSpot } from './villa.js';
 import { DISTRICTS, PLACES } from './city.js';
 import { TYPES } from './missions.js';
 import { FINISHERS } from './choreo.js';
 
 const BACKUP = 'kestrel-beta-dev-backup-v1';
 const SPOTS = 'kestrel-beta-dev-orte-v1';
-const FIXED = ['turm', 'halle', 'träger', 'einsatz', 'ring', 'hoch', 'zurück'];
+const FIXED = ['turm', 'halle', 'träger', 'villa', 'einsatz', 'ring', 'hoch', 'zurück'];
 // Alles, was „normal“ wieder ausschaltet
 const OFF = { god: false, fuel: false, instant: false, tempo: 1, stats: false, ghost: false, thrust: 1, crush: false, peace: false, halt: false, boxes: false, bare: false };
 const KINDS = { späher: 'scout', jäger: 'hunter', brecher: 'breaker' };
@@ -67,7 +68,7 @@ export class DevTools {
       normal: { info: 'alle Schummel ausschalten, der Skillstand bleibt', run: () => { this.stop(); return 'Alles wieder normal'; } },
       hilfe: { hint: 'Wort', options: () => Object.keys(this.commands), info: 'diese Liste, mit Wort nur Passendes' },
     };
-    this.quick = ['gott', 'energie', 'sofort', 'ult', 'finisher', 'alles', 'geist', 'halt', 'hitbox', 'foto', 'tp turm', 'tp träger', 'drohnen weg', 'normal', 'hilfe'];
+    this.quick = ['gott', 'energie', 'sofort', 'ult', 'finisher', 'alles', 'geist', 'halt', 'hitbox', 'foto', 'tp turm', 'tp träger', 'tp villa', 'drohnen weg', 'normal', 'hilfe'];
   }
 
   // Einmal vor dem ersten Eingriff sichern, damit der ehrliche Skillstand nicht verloren geht
@@ -182,6 +183,7 @@ export class DevTools {
     if (place === 'turm') goal = spawns.runway;
     else if (place === 'halle') goal = spawns.terminal;
     else if (place === 'träger') goal = carrierSpot();
+    else if (place === 'villa') goal = villaSpot();
     else if (place === 'hoch') goal = { x: player.position.x, y: Math.min(world.ceiling - 5, Math.max(0, player.position.y) + 300), z: player.position.z };
     else if (place === 'einsatz') {
       const target = missions.active?.target;
@@ -203,7 +205,7 @@ export class DevTools {
       if (!spot) throw new Error(`Wohin? ${[...FIXED, ...Object.keys(this.spots), ...all.map(p => p.name)].join(', ')} oder x y z`);
       goal = { x: spot.x, y: spot.y ?? world.floorAt(spot.x, spot.z) + 25, z: spot.z };
     }
-    const onGround = ['turm', 'halle', 'träger'].includes(place);
+    const onGround = ['turm', 'halle', 'träger', 'villa'].includes(place);
     this.last = { x: player.position.x, y: player.position.y, z: player.position.z };
     world.setUnderground(place === 'halle' || world.inVault(goal.x, goal.y, goal.z));
     this.dress();

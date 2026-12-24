@@ -6,7 +6,9 @@ import { TOWER, VAULT, buildTower } from './tower.js';
 import { buildHall } from './hall.js';
 import { buildTunnel } from './launch.js';
 import { terrainMaterial, waterMaterial } from './surfaces.js';
-import { BOUNDS, COURSE, buildCity, cityHeight, inland } from './city.js';
+import { BOUNDS, COURSE, buildCity, cityHeight, inland, landHeight } from './city.js';
+import { buildCoast } from './kueste.js';
+import { buildVilla } from './villa.js';
 import { buildCarrier } from './carrier.js';
 import { HORIZON, Sky } from './sky.js';
 
@@ -31,7 +33,7 @@ function seededRandom(seed) {
 }
 
 // Geländehöhe an einer Stelle; Wasserspiegel liegt bei 0
-export const heightAt = cityHeight;
+export const heightAt = landHeight;
 
 // Radius einer runden Hitbox auf dieser Höhe
 function radiusAt(t, y) {
@@ -79,6 +81,8 @@ export class World {
     this.city = buildCity(this, [-6, 10, 25].map(d => ({ x: TOWER.x + d * Math.sin(TOWER.yaw), z: TOWER.z + d * Math.cos(TOWER.yaw), radius: 19 })));
     this.landscape.push(this.city.group);
     this.carrier = buildCarrier(this);
+    this.coast = buildCoast(this);
+    this.villa = buildVilla(this);
     this.buildIndex();
     this.spawn = this.hall.spawns.runway; // main.js wählt je nach Lage den Platz am Terminal
     this.buildDrones();
@@ -118,7 +122,7 @@ export class World {
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const z = pos.getZ(i);
-      const h = heightAt(x, z);
+      const h = cityHeight(x, z); // Malibu hat sein eigenes, feineres Netz
       const d = inland(x, z);
       // Unter dem Straßenbild liegt das Gelände etwas tiefer
       pos.setY(i, d > 11 ? h - 1.5 : d > 3 ? h - 0.2 : h);
@@ -348,7 +352,7 @@ export class World {
     }
     if (vault) return;
     position.x = THREE.MathUtils.clamp(position.x, -BOUNDS.x, BOUNDS.x);
-    position.z = THREE.MathUtils.clamp(position.z, -BOUNDS.z, BOUNDS.z);
+    position.z = THREE.MathUtils.clamp(position.z, BOUNDS.west, BOUNDS.z);
     if (position.y > this.ceiling) {
       position.y = this.ceiling;
       velocity.y = Math.min(velocity.y, 0);
@@ -568,6 +572,8 @@ export class World {
     else {
       this.city.update(this.time, dt, focus, standing);
       this.carrier.update(this.time);
+      this.coast.update(this.time);
+      this.villa.update(this.time);
     }
     if (this.lapRunning) this.lapTime += dt;
     this.targetRing.scale.setScalar(1 + Math.sin(this.time * 4) * 0.04);
