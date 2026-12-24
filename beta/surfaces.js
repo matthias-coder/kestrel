@@ -118,7 +118,7 @@ export function terrainMaterial() {
       float fine = 1.0 - smoothstep(30.0, 130.0, far);
       float blot = layers(p * 0.35) - 0.5;
       float broad = layers(p * 0.04) - 0.5;
-      float shore = max(p.y - 350.0 - 18.0 * sin(p.x * 0.008), -545.0 + 15.0 * sin(p.x * 0.01) - p.y);
+      float shore = p.y - 350.0 - 18.0 * sin(p.x * 0.008);
       vec3 base = diffuseColor.rgb;
       if (shore > 2.0) {
         // Straßen zwischen den Häuserreihen, dazwischen Höfe und Gärten
@@ -149,6 +149,70 @@ export function terrainMaterial() {
       diffuseColor.rgb = base * (1.0 + blot * 0.45 + broad * 0.5);
     }`,
   });
+}
+
+// ---------- Küste von Malibu ----------
+
+// Rötlicher Fels mit senkrechten Rinnen, darauf Buschland; Sand am Wasser, Rasen rund um die Villa
+export function coastMaterial() {
+  return extend(new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: 1 }), 'coast', {
+    color: `{
+      vec2 p = vSpot.xz;
+      float up = abs(normalize(cross(dFdx(vSpot), dFdy(vSpot))).y);
+      float fine = 1.0 - smoothstep(30.0, 140.0, far);
+      float broad = layers(p * 0.03);
+      float blot = layers(p * 0.3);
+      float side = p.x * 0.8 + p.y * 0.6;
+      float crack = layers(vec2(side * 0.32, vSpot.y * 0.045 + broad * 2.0));
+      float band = noise(vec2(vSpot.y * 0.55 + crack * 3.0, broad * 4.0));
+      vec3 rock = mix(vec3(0.20, 0.095, 0.05), vec3(0.50, 0.29, 0.165), smoothstep(0.25, 0.72, crack)) * (0.8 + band * 0.45);
+      rock *= 1.0 - 0.6 * smoothstep(0.66, 0.8, noise(vec2(side * 0.7, vSpot.y * 0.06)));
+      rock = mix(rock * 0.4, rock, smoothstep(0.2, 3.5, vSpot.y + blot * 2.0));
+      vec3 scrub = mix(vec3(0.075, 0.085, 0.032), vec3(0.23, 0.18, 0.085), smoothstep(0.35, 0.7, blot * 0.6 + broad * 0.45));
+      scrub *= 1.0 + (noise(p * 6.0) - 0.5) * 0.7 * fine;
+      vec3 sand = vec3(0.56, 0.44, 0.30) * (0.9 + 0.2 * noise(p * 1.7));
+      sand = mix(sand * 0.5, sand, smoothstep(0.1, 1.1, vSpot.y));
+      vec2 home = p - vec2(-360.0, -545.0);
+      float lawn = (1.0 - smoothstep(60.0, 88.0, length(home * vec2(0.85, 1.0)) + blot * 14.0)) * smoothstep(43.0, 46.0, vSpot.y);
+      vec3 grass = vec3(0.085, 0.15, 0.045) * (0.85 + blot * 0.35 + (noise(p * 9.0) - 0.5) * 0.7 * fine);
+      vec3 soil = mix(scrub, grass, lawn);
+      vec3 base = mix(rock, soil, smoothstep(0.56, 0.8, up + (blot - 0.5) * 0.3));
+      base = mix(base, sand, smoothstep(0.8, 0.95, up) * (1.0 - smoothstep(2.6, 4.2, vSpot.y + blot)));
+      diffuseColor.rgb = base * (0.85 + broad * 0.3);
+    }`,
+  });
+}
+
+// Straßenband: uv.x quer von -1 bis 1, uv.y in Metern. wide = Küstenstraße mit Mittelstreifen, sonst helle Zufahrt
+export function roadMaterial(wide) {
+  return extend(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), `road${wide}`, {
+    vertexHead: 'varying vec2 vWay;', vertex: 'vWay = uv;', head: 'varying vec2 vWay;',
+    color: `{
+      float worn = 0.8 + layers(vSpot.xz * 0.4) * 0.4;
+      float soft = fwidth(vWay.x) + 0.002;
+      float edge = abs(vWay.x);
+      ${wide ? `vec3 base = vec3(0.075, 0.073, 0.078) * worn;
+      base = mix(base, vec3(0.62, 0.42, 0.06), 1.0 - smoothstep(0.012, 0.012 + soft, abs(edge - 0.03)));
+      base = mix(base, vec3(0.62), (1.0 - smoothstep(0.014, 0.014 + soft, abs(edge - 0.86))));` : `vec3 base = vec3(0.46, 0.44, 0.41) * worn * (1.0 - 0.35 * joints(vec2(0.25, vWay.y / 4.0), 0.008));
+      base = mix(base, vec3(0.66, 0.64, 0.6), smoothstep(0.88, 0.88 + soft, edge));`}
+      diffuseColor.rgb = base;
+    }`,
+  });
+}
+
+// Schaum, der auf den Strand läuft und zurückgeht
+export function surfMaterial() {
+  const time = { value: 0 };
+  const material = extend(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, transparent: true, depthWrite: false, side: THREE.DoubleSide }), 'surf', {
+    uniforms: { time }, vertexHead: 'varying vec2 vWay;', vertex: 'vWay = uv;', head: 'uniform float time; varying vec2 vWay;',
+    color: `{
+      float across = vWay.x + (layers(vSpot.xz * 0.12) - 0.5) * 1.1;
+      float roll = fract(across * 0.75 - time * 0.07 + noise(vec2(vWay.y * 0.03, 2.0)));
+      float foam = smoothstep(0.45, 0.95, roll) * (1.0 - smoothstep(0.95, 1.0, roll)) * smoothstep(0.3, 0.62, layers(vSpot.xz * 0.9 + time * 0.12));
+      diffuseColor.a = foam * (1.0 - smoothstep(0.55, 1.0, abs(vWay.x))) * 0.85;
+    }`,
+  });
+  return { material, time };
 }
 
 // ---------- Wasser ----------

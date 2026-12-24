@@ -1,6 +1,7 @@
 // city.js – New York im Kleinformat: Umriss, Straßenraster, Häuser, Wahrzeichen
 // +x = Uptown (Nordosten), -z = Hudson, +z = East River
 import * as THREE from 'three';
+import { VILLA, coastHeight } from './kueste.js';
 import { Traffic } from './traffic.js';
 import { drawStreets } from './streets.js';
 import { facadeMaterial, groundMaterial, leafMaterial, tileMaterial, weathered, windowed } from './surfaces.js';
@@ -8,7 +9,7 @@ import { facadeMaterial, groundMaterial, leafMaterial, tileMaterial, weathered, 
 const { lerp, smoothstep, clamp } = THREE.MathUtils;
 
 export const GROUND = 5;
-export const BOUNDS = { x: 930, z: 680 };
+export const BOUNDS = { x: 930, z: 680, west: -900 }; // west: Rand jenseits des Hudson, bei negativem z
 export const PARK = { x0: 182, x1: 518, z0: -95, z1: -9 };
 export const LIBERTY = { x: -700, z: -330, radius: 36 };
 // Mittlere Haushöhe von Süd nach Nord: Hochhäuser links, Einfamilienhäuser rechts
@@ -37,12 +38,14 @@ export function inland(x, z) {
   return Math.min(z - west, east - z, x + 765, 795 - x);
 }
 export const brooklynShore = x => 350 + 18 * Math.sin(x * 0.008);
-export const jerseyShore = x => -545 + 15 * Math.sin(x * 0.01);
+const oldShore = x => -545 + 15 * Math.sin(x * 0.01);
 
 export function cityHeight(x, z) {
-  const d = Math.max(inland(x, z), z - brooklynShore(x), jerseyShore(x) - z, LIBERTY.radius - Math.hypot(x - LIBERTY.x, z - LIBERTY.z));
+  const d = Math.max(inland(x, z), z - brooklynShore(x), LIBERTY.radius - Math.hypot(x - LIBERTY.x, z - LIBERTY.z));
   return lerp(-14, GROUND, smoothstep(d, -6, 6));
 }
+// Mit der Küste von Malibu am anderen Ufer
+export const landHeight = (x, z) => (z < -420 ? coastHeight(x, z) : cityHeight(x, z));
 
 export const COURSE = [[-200, 40, -290], [20, 50, -235], [200, 62, -165], [310, 38, -52], [450, 38, -52], [540, 62, 60], [170, 88, 104],
   [110, 62, 225], [-230, 45, 262], [-560, 62, 252], [-840, 50, 90], [-780, 50, -230]];
@@ -52,12 +55,13 @@ export const PLACES = [
   { name: 'Rockefeller Center', x: 83, z: -26 }, { name: 'Vereinte Nationen', x: 41, z: 138 }, { name: 'Flatiron', x: -84, z: -16 },
   { name: 'One World Trade Center', x: -655, z: -50 }, { name: 'Brooklyn Bridge', x: -560, z: 250 }, { name: 'Manhattan Bridge', x: -400, z: 275 },
   { name: 'Freiheitsstatue', x: LIBERTY.x, z: LIBERTY.z },
+  { name: VILLA.name, x: VILLA.x, z: VILLA.z },
 ];
 export const DISTRICTS = [
   ['Harlem', 640, 20], ['Upper West Side', 350, -140], ['Upper East Side', 350, 78], ['Central Park', 350, -52], ['Midtown', 120, 26], ['Chelsea', -230, -78],
   ['Greenwich Village', -340, -60], ['East Village', -290, 120], ['SoHo', -450, -40], ['Chinatown', -455, 105], ['Financial District', -640, 40],
 ];
-export const WATERS = [['Hudson River', 330, -350], ['East River', 220, 262], ['Upper Bay', -850, 220], ['New Jersey', 60, -620], ['Brooklyn', -480, 460], ['Queens', 420, 460]];
+export const WATERS = [['Hudson River', 330, -350], ['East River', 220, 262], ['Upper Bay', -850, 220], ['Malibu', 60, -760], ['Brooklyn', -480, 460], ['Queens', 420, 460]];
 
 function broadwayDistance(x, z) {
   let best = Infinity;
@@ -163,17 +167,18 @@ export function planCity(random, reserved) {
       fill(cx, cz, 29, 29, angle, random() < 0.75);
     }
   }
-  // Niedrige Bebauung an den Ufern gegenüber
+  // Niedrige Bebauung am Ufer gegenüber
   const shores = [];
   for (let x = -900; x <= 900; x += 34) {
     for (let r = 0; r < 5; r++) {
       for (const side of [1, -1]) {
-        const z = side > 0 ? brooklynShore(x) + 26 + r * 36 : jerseyShore(x) - 26 - r * 36;
+        const z = side > 0 ? brooklynShore(x) + 26 + r * 36 : oldShore(x) - 26 - r * 36;
         if (Math.abs(z) > 740 || (side > 0 && (Math.abs(x + 560) < 24 || Math.abs(x + 400) < 24) && r < 2)) continue;
         const h = 9 + random() * 6;
         const w = 17 + random() * 9;
         const d = 17 + random() * 10;
-        shores.push({ x: x + random() * 5, z: z + random() * 4, w, d, angle: 0, y0: GROUND, y1: GROUND + h, color: stones[Math.floor(random() * stones.length)] });
+        const house = { x: x + random() * 5, z: z + random() * 4, w, d, angle: 0, y0: GROUND, y1: GROUND + h, color: stones[Math.floor(random() * stones.length)] };
+        if (side > 0) shores.push(house); // am Westufer liegt Malibu; gewürfelt wird trotzdem, damit die Stadt gleich bleibt
       }
     }
   }

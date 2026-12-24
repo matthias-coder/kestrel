@@ -1,10 +1,12 @@
 // map.js – Minimap am Bildrand und große, zoombare Karte
 import { DRONES } from './combat.js';
 import { CARRIER, carrierOutline, carrierTurbines } from './carrier.js';
-import { BOUNDS, BROADWAY, DISTRICTS, LIBERTY, PLACES, WATERS, brooklynShore, drawPark, jerseyShore, traceIsland } from './city.js';
+import { BOUNDS, BROADWAY, DISTRICTS, LIBERTY, PLACES, WATERS, brooklynShore, drawPark, traceIsland } from './city.js';
+import { coastRoads, coastShore } from './kueste.js';
 import { TOWER } from './tower.js';
 
 const FONT = '"Segoe UI", system-ui, sans-serif';
+const [NORTH, SOUTH] = [BOUNDS.west - 160, BOUNDS.z + 160]; // Rand der Karte oben und unten
 const HOMES = [{ name: 'Die Spindel', x: TOWER.x, z: TOWER.z }];
 const MINI_RANGE = 190; // Meter von der Mitte bis zum seitlichen Rand
 
@@ -18,9 +20,9 @@ export class CityMap {
     this.sheet = document.createElement('canvas');
     this.sheetScale = 1.6;
     this.sheet.width = (BOUNDS.x + 220) * 2 * this.sheetScale;
-    this.sheet.height = (BOUNDS.z + 160) * 2 * this.sheetScale;
+    this.sheet.height = (SOUTH - NORTH) * this.sheetScale;
     const ctx = this.sheet.getContext('2d');
-    ctx.translate(this.sheet.width / 2, this.sheet.height / 2);
+    ctx.translate(this.sheet.width / 2, -NORTH * this.sheetScale);
     ctx.scale(this.sheetScale, this.sheetScale);
     this.drawGround(ctx);
 
@@ -46,17 +48,24 @@ export class CityMap {
 
   drawGround(ctx) {
     const w = BOUNDS.x + 220;
-    const d = BOUNDS.z + 160;
     ctx.fillStyle = '#1d3b57';
-    ctx.fillRect(-w, -d, w * 2, d * 2);
-    ctx.fillStyle = '#343b5c';
-    for (const [shore, edge] of [[brooklynShore, d], [jerseyShore, -d]]) {
+    ctx.fillRect(-w, NORTH, w * 2, SOUTH - NORTH);
+    for (const [shore, edge, color] of [[brooklynShore, SOUTH, '#343b5c'], [coastShore, NORTH, '#75684d']]) {
+      ctx.fillStyle = color;
       ctx.beginPath();
       ctx.moveTo(-w, edge);
-      for (let x = -w; x <= w; x += 20) ctx.lineTo(x, shore(x));
+      for (let x = -w; x <= w; x += 10) ctx.lineTo(x, shore(x));
       ctx.lineTo(w, edge);
       ctx.fill();
     }
+    // Küstenstraße und Zufahrt zur Villa
+    ctx.strokeStyle = '#c9bd9c';
+    coastRoads().forEach((road, i) => {
+      ctx.lineWidth = i ? 5 : 9;
+      ctx.beginPath();
+      road.forEach(([x, z], k) => (k ? ctx.lineTo(x, z) : ctx.moveTo(x, z)));
+      ctx.stroke();
+    });
     ctx.beginPath();
     ctx.arc(LIBERTY.x, LIBERTY.z, LIBERTY.radius, 0, Math.PI * 2);
     ctx.fillStyle = '#4c7a5c';
@@ -226,7 +235,7 @@ export class CityMap {
     ctx.save();
     ctx.translate(w / 2, h / 2);
     ctx.scale(scale / k, scale / k);
-    ctx.drawImage(this.sheet, -this.sheet.width / 2 - mid.x * k, -this.sheet.height / 2 - mid.z * k);
+    ctx.drawImage(this.sheet, -this.sheet.width / 2 - mid.x * k, (NORTH - mid.z) * k);
     ctx.restore();
     const at = p => ({ x: w / 2 + (p.x - mid.x) * scale, y: h / 2 + (p.z - mid.z) * scale });
     const a = at(from);
@@ -282,7 +291,7 @@ export class CityMap {
     ctx.save();
     ctx.translate(w / 2, h / 2);
     ctx.scale(scale / k, scale / k);
-    ctx.drawImage(this.sheet, -this.sheet.width / 2 - x * k, -this.sheet.height / 2 - z * k);
+    ctx.drawImage(this.sheet, -this.sheet.width / 2 - x * k, (NORTH - z) * k);
     ctx.restore();
     this.drawLive(ctx, (px, pz, hold) => {
       let dx = (px - x) * scale;
@@ -300,7 +309,7 @@ export class CityMap {
     const { ctx, w, h } = this.prepare(this.big);
     const { view } = this;
     view.x = Math.max(-BOUNDS.x, Math.min(BOUNDS.x, view.x));
-    view.z = Math.max(-BOUNDS.z, Math.min(BOUNDS.z, view.z));
+    view.z = Math.max(BOUNDS.west, Math.min(BOUNDS.z, view.z));
     const at = (x, z) => ({ x: w / 2 + (x - view.x) * view.scale, y: h / 2 + (z - view.z) * view.scale });
     ctx.save();
     ctx.translate(w / 2 - view.x * view.scale, h / 2 - view.z * view.scale);
@@ -371,8 +380,8 @@ export class CityMap {
 
   fit() {
     const { clientWidth: w, clientHeight: h } = this.big;
-    this.minimum = Math.min(w / (BOUNDS.x * 2), h / (BOUNDS.z * 1.75));
-    this.view = { x: 0, z: 0, scale: this.minimum };
+    this.minimum = Math.min(w / (BOUNDS.x * 2), h / ((BOUNDS.z - BOUNDS.west) * 0.9));
+    this.view = { x: 0, z: (BOUNDS.z + BOUNDS.west) / 2, scale: this.minimum };
     this.drawBig();
   }
 

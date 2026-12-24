@@ -770,6 +770,59 @@ await check('Drohnen umfliegen auch runde Türme', () => {
   return same(inside, []);
 });
 
+// ---------- Küste von Malibu ----------
+
+await check('Villa Malibu: alle Ebenen tragen, Wege und Treppen sind begehbar, kein Anflug klemmt', async () => {
+  const { VILLA } = await import('./kueste.js');
+  fresh();
+  const { player, world } = game;
+  const at = (x, y, z) => player.position.clone().set(x + VILLA.x, y, z + VILLA.z);
+  const floor = (x, z, y) => Math.round(world.floorAt(x + VILLA.x, z + VILLA.z, y) * 10) / 10;
+  // Werkstatt, Wohnraum, Obergeschoss, langes Dach, runde Scheibe, Landeplatz
+  const levels = [floor(-5, 0, 44), floor(-2, 8, 51), floor(0, -5, 57), floor(-20, 0, 80), floor(28, 15, 80), floor(-72, -66, 60)];
+  const walk = (y, ...way) => {
+    const p = at(way[0][0], y, way[0][1]);
+    const v = p.clone();
+    for (const [x, z] of way.slice(1)) {
+      const goal = at(x, 0, z);
+      let n = 0;
+      while (Math.hypot(goal.x - p.x, goal.z - p.z) > 0.5 && n++ < 900) {
+        v.set(goal.x - p.x, 0, goal.z - p.z).setLength(6);
+        p.addScaledVector(v, 1 / 60);
+        world.collide(p, v, 0.45);
+        const ground = world.floorAt(p.x, p.z, p.y + 0.6);
+        p.y = p.y - ground > 0.7 ? p.y - 0.3 : ground;
+      }
+      if (n >= 900) return `hängt vor ${x}, ${z}`;
+    }
+    return Math.round(p.y);
+  };
+  const ways = [
+    walk(48, [3, -32], [-1.5, -20], [-1.5, -12], [-3, -4], [-2, 8]),       // vom Hof in den Wohnraum
+    walk(49, [-14, 0], [-18.3, 4.6], [-18.3, -7.5], [-10, -7]),            // hinunter in die Werkstatt
+    walk(49, [-22, -13], [-26.3, -12.6], [-26.3, -1.3], [-15, 0]),         // hinauf ins Obergeschoss
+    walk(48, [4, -30], [22, -42], [42, -42], [55, -28], [58, -8], [50, 3], [32, 6], [25, 7], [14, 7]), // Rampe
+  ];
+  let seed = 5;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  let bad = 0;
+  for (let i = 0; i < 400; i++) {
+    const p = at(-10 + (random() * 2 - 1) * 50, 42 + random() * 24, -5 + (random() * 2 - 1) * 25);
+    const v = p.clone().set(random() * 2 - 1, random() * 0.9 - 0.1, random() * 2 - 1).normalize();
+    p.addScaledVector(v, 90);
+    if (p.y < world.floorAt(p.x, p.z) || world.blocked(p)) continue;
+    v.multiplyScalar(-84);
+    for (let t = 0; t < 300; t++) {
+      p.addScaledVector(v, 0.0095);
+      world.collide(p, v, 0.7);
+      p.y = Math.max(p.y, world.floorAt(p.x, p.z, p.y));
+    }
+    p.y += 1;
+    if (world.blocked(p)) bad++;
+  }
+  return same([levels, ways, bad], [[43, 49, 55.9, 61.4, 55.3, 52], [49, 43, 56, 43], 0]);
+});
+
 // ---------- Flugzeugträger, Garderobe, Koffer ----------
 
 await check('Flugzeugträger: landen, Turbinen fest, Drohnen fliegen darunter durch', async () => {
@@ -1971,7 +2024,7 @@ await check('Konsole: neue Befehle wirken, „normal“ räumt auf', async () =>
   await good('zurück');
   expect('zurück', progress.xp === 0);
   [progress.xp] = before;
-  for (const line of ['tp freiheitsstatue', 'tp times square', 'tp harlem', 'tp ring', 'tp träger', 'tp zurück', 'tp turm']) await good(line);
+  for (const line of ['tp freiheitsstatue', 'tp times square', 'tp harlem', 'tp ring', 'tp träger', 'tp villa', 'tp zurück', 'tp turm']) await good(line);
   await good('tp 10 200 30');
   await good('merken test eins');
   await good('tp harlem');

@@ -2296,7 +2296,7 @@ export class Player {
     const v = this.velocity;
     const time = Math.min(
       ((v.x > 0 ? BOUNDS.x - x : BOUNDS.x + x)) / Math.max(1, Math.abs(v.x)),
-      ((v.z > 0 ? BOUNDS.z - z : BOUNDS.z + z)) / Math.max(1, Math.abs(v.z))
+      ((v.z > 0 ? BOUNDS.z - z : z - BOUNDS.west)) / Math.max(1, Math.abs(v.z))
     );
     const { boostSpeed, hyperSpeed } = this.tuning;
     return lerp(boostSpeed, clamp(time * this.speed * 0.9, boostSpeed, hyperSpeed), this.fuse);
