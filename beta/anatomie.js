@@ -186,13 +186,31 @@ export const THIGH_FORM = s => surface([
 export const SHIN_FORM = s => surface([
   [0.05, 0.057, 0.06, 0.055], [-0.02, 0.058, 0.062, 0.055], [-0.08, 0.058, 0.055, 0.066], [-0.15, 0.064, 0.051, 0.082, s * 0.002], [-0.22, 0.061, 0.048, 0.08], [-0.31, 0.047, 0.043, 0.057], [-0.4, 0.037, 0.039, 0.041], [-0.5, 0.035, 0.04, 0.038],
 ]);
-// Helm um seine Mitte, gleiche Form wie headShape in player.js
-export const HELMET = surface(Array.from({ length: 13 }, (_, i) => {
-  const t = -0.96 + i * 0.16;
+// Helm um seine Mitte: hoch und schmal, Schläfen fast senkrecht, kantiger Kiefer, stumpfes Kinn.
+// t läuft von -1 (Kinn) bis 1 (Scheitel); liefert Höhe, Breite, Tiefe vorn und hinten
+const HELMET_SQUARE = 2.6;
+const helmetRing = t => {
   const down = Math.max(0, -t);
-  const round = Math.sqrt(1 - t * t);
-  return [t * (t > 0 ? 0.152 : 0.15), 0.123 * (1 - 0.3 * down * down) * round, 0.15 * (0.99 + 0.1 * down) * round, 0.15 * (1.03 - 0.42 * down) * round];
-}), { square: 2 });
+  const n = t > 0 ? 2.5 : 3.4;
+  const round = Math.max(0, 1 - abs(t) ** n) ** (1 / n);
+  return [t * (t > 0 ? 0.162 : 0.152), 0.107 * (1 - 0.26 * down ** 1.8) * round, 0.138 * (1 + 0.03 * down) * round, 0.148 * (1 - 0.4 * down ** 1.7) * round];
+};
+export const HELMET = surface(Array.from({ length: 25 }, (_, i) => helmetRing(-0.98 + i * 0.98 / 12)), { square: HELMET_SQUARE });
+// Kugelteil mit Radius r um den Ursprung in die Helmform bringen; full = Radius, der genau auf der Fläche liegt
+export function helmetShape(geometry, full) {
+  const { position: p } = geometry.attributes;
+  for (let i = 0; i < p.count; i++) {
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+    const r = hypot(x, y, z);
+    const flat = hypot(x, z) || 1;
+    const [height, w, f, b] = helmetRing(Math.max(-1, Math.min(1, y / r)));
+    const bend = v => sign(v) * abs(v) ** (2 / HELMET_SQUARE);
+    const k = r / full;
+    p.setXYZ(i, bend(x / flat) * w * k, height * k, bend(z / flat) * (z < 0 ? f : b) * k);
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
 // Fuß: vorn der Spann, der zu den Zehen abfällt
 export const BOOT = surface([
   [-0.098, 0.047, 0.196, 0.076], [-0.075, 0.049, 0.198, 0.08], [-0.055, 0.047, 0.176, 0.078], [-0.03, 0.044, 0.122, 0.072], [0, 0.042, 0.074, 0.062], [0.04, 0.043, 0.054, 0.052], [0.08, 0.045, 0.05, 0.05],
