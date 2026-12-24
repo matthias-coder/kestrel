@@ -231,7 +231,27 @@
   #death b { font-size: 54px; line-height: 1; font-weight: 800; letter-spacing: -.02em; }
   #boss[hidden], #death[hidden] { display: none; }
   #konsole { position: fixed; left: 24px; bottom: 24px; z-index: 5; width: min(720px, calc(100vw - 48px)); display: grid; gap: 10px; padding: 14px 16px 16px; border-radius: 8px; background: rgb(11 14 30 / .93); }
-  .bare #hud, .bare #volume { visibility: hidden; }
+  .bare #hud, .bare #volume, .cine #hud, .cine #volume { visibility: hidden; }
+
+  /* Finisher: Leiste im Spiel, Kinobalken während der Cutscene */
+  #finish { --full: 0; position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); width: min(330px, 30vw); display: grid; gap: 5px; font-size: 15px; font-weight: 700; text-shadow: 0 1px 4px rgb(20 16 40 / .9); }
+  #finish p { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0; min-height: 26px; white-space: nowrap; }
+  #finish i { display: block; height: 12px; background: linear-gradient(90deg, #ff7a3c, #ffd24a) 0 / calc(var(--full) * 100%) 100% no-repeat rgb(20 24 48 / .75); clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%); }
+  #finish kbd { display: none; margin: 0; }
+  #finish.ready kbd { display: inline-block; }
+  #finish.ready i { animation: finish-ready .9s ease-in-out infinite alternate; }
+  @keyframes finish-ready { to { filter: brightness(1.35); } }
+  #hud.dressing #finish, #hud.bare #finish { display: none; }
+  #cine { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  #cine::before, #cine::after { content: ""; position: absolute; left: 0; right: 0; height: 11vh; background: #05060c; animation: cine-bar .28s ease-out both; }
+  #cine::before { top: 0; --off: -100%; }
+  #cine::after { bottom: 0; --off: 100%; }
+  @keyframes cine-bar { from { transform: translateY(var(--off)); } }
+  #cine b { position: absolute; left: 6vw; bottom: 14vh; font-size: clamp(30px, 5vw, 64px); line-height: 1; font-weight: 800; letter-spacing: -.02em; text-shadow: 0 2px 18px rgb(5 6 12 / .8); animation: cine-title 2.4s ease-out both; }
+  @keyframes cine-title { 0% { opacity: 0; transform: translateX(-30px); } 14%, 72% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  #cine i { position: absolute; inset: 0; background: #fff; opacity: 0; }
+  #cine small { position: absolute; z-index: 1; right: 6vw; bottom: 3.6vh; font-size: 15px; }
+  @media (prefers-reduced-motion: reduce) { #finish.ready i, #cine::before, #cine::after { animation: none; } }
   #konsole header { display: flex; justify-content: space-between; align-items: center; font-size: 17px; }
   #konsole button { padding: 7px 12px; border-radius: 4px; background: rgb(255 255 255 / .12); color: var(--bone); font-size: 14px; font-weight: 600; }
   #konsole button:hover { background: rgb(255 255 255 / .24); }
@@ -402,17 +422,20 @@
   "./audio.js": "./audio.js?v=91a1e6cb39",
   "./auras.js": "./auras.js?v=f1ee02f8a5",
   "./ausweis.js": "./ausweis.js?v=2ddf65f364",
-  "./befehle.js": "./befehle.js?v=dc18fd9118",
+  "./befehle.js": "./befehle.js?v=fb0690570d",
+  "./bewegung.js": "./bewegung.js?v=d3ba569fec",
   "./board.js": "./board.js?v=d1c9323c5a",
   "./carrier.js": "./carrier.js?v=7c5b9ea36d",
   "./cars.js": "./cars.js?v=356a0b44f4",
   "./charakter.js": "./charakter.js?v=67ca2c4e47",
+  "./choreo.js": "./choreo.js?v=af3d7a21b3",
   "./city.js": "./city.js?v=42ac05bb20",
   "./colorwheel.js": "./colorwheel.js?v=52a0a5af91",
-  "./combat.js": "./combat.js?v=d788273970",
+  "./combat.js": "./combat.js?v=7162a22d84",
   "./dronemodels.js": "./dronemodels.js?v=beb0b1be80",
   "./effects.js": "./effects.js?v=3bcf9432ae",
   "./figures.js": "./figures.js?v=5c1951d022",
+  "./finisher.js": "./finisher.js?v=a9f9b43ee5",
   "./fx.js": "./fx.js?v=636b1ec807",
   "./gadgets.js": "./gadgets.js?v=e8fd6d1868",
   "./garderobe.js": "./garderobe.js?v=e879757704",
@@ -425,18 +448,18 @@
   "./konsole.js": "./konsole.js?v=76f6a41645",
   "./lab.js": "./lab.js?v=4a33543338",
   "./launch.js": "./launch.js?v=1486c52e22",
-  "./main.js": "./main.js?v=12336ff632",
+  "./main.js": "./main.js?v=d2d372346e",
   "./map.js": "./map.js?v=f3ebda2e90",
   "./mates.js": "./mates.js?v=258f78930e",
-  "./missions.js": "./missions.js?v=70d43a510b",
+  "./missions.js": "./missions.js?v=8a588341b9",
   "./mods.js": "./mods.js?v=3f7a3104f3",
   "./net.js": "./net.js?v=8517a3a32a",
-  "./player.js": "./player.js?v=8bcd25687c",
+  "./player.js": "./player.js?v=b2dc3f5d8a",
   "./pruefbild.js": "./pruefbild.js?v=499a0b04e5",
   "./rig.js": "./rig.js?v=c8194df518",
   "./rush.js": "./rush.js?v=604492731c",
   "./sentry.js": "./sentry.js?v=67c55392d5",
-  "./skills.js": "./skills.js?v=67166a2d41",
+  "./skills.js": "./skills.js?v=f9ef5ea7d5",
   "./skilltree.js": "./skilltree.js?v=80201774ed",
   "./sky.js": "./sky.js?v=046f80d161",
   "./squad.js": "./squad.js?v=f8bd3a7063",
@@ -451,7 +474,7 @@
   "./traffic.js": "./traffic.js?v=9284d758e2",
   "./ultlooks.js": "./ultlooks.js?v=854e4e89f4",
   "./ults.js": "./ults.js?v=067867b796",
-  "./world.js": "./world.js?v=0766c8cd30"
+  "./world.js": "./world.js?v=a576569297"
  }
 }
 </script>
@@ -496,6 +519,7 @@
     <div id="boss" hidden><p><b>Riesendrohne</b><span id="bossState"></span></p><i></i></div>
     <div id="death" role="alert" hidden><b id="deathCause">Abgeschossen</b><span>Zurück am Start in <span id="deathTime"></span></span></div>
     <div id="ult" hidden><b></b><span></span></div>
+    <div id="finish"><p><span>Finisher</span><span id="finishState"></span><kbd>B</kbd></p><i></i></div>
     <div id="abilities">
       <div id="ability0"><kbd>1</kbd><span></span><i></i></div>
       <div id="ability1"><kbd>2</kbd><span></span><i></i></div>
@@ -525,9 +549,10 @@
 
   <label id="volume" class="volume">Lautstärke<input id="volumeGame" type="range" min="0" max="100" step="5" tabindex="-1"><output></output></label>
 
+  <div id="cine" hidden><i id="cineFlash"></i><b id="cineName"></b><small><kbd>Enter</kbd>Überspringen</small></div>
   <main id="start">
     <h1>Kestrel BETA</h1>
-    <small id="stand">Stand 24.12.26, 01:00</small>
+    <small id="stand">Stand 24.12.26, 12:38</small>
     <p>Wähl in der Halle unter dem Turm deinen Anzug, flieg durch New York und hilf, wo du gebraucht wirst.</p>
     <dl>
       <dt>Maus</dt><dd>Blick- und Flugrichtung</dd>
@@ -542,6 +567,7 @@
       <dt>N</dt><dd>Aussteigen, Anzug rufen, einsteigen</dd>
       <dt>1 / 2 / 3</dt><dd>Fähigkeiten</dd>
       <dt>X</dt><dd>Ult zünden (Auswahl im Skilltree)</dd>
+      <dt>B</dt><dd>Finisher, wenn die Leiste voll ist (Schaden lädt sie)</dd>
       <dt>T</dt><dd>Skilltree</dd>
       <dt>G</dt><dd>Garderobe: dein Charakter</dd>
       <dt>E</dt><dd>Terminal, Nano-Reaktor, Werkstatt, Garderobe, Aufzug</dd>

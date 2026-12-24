@@ -48,7 +48,7 @@ export class Armor {
 // ---------- Drohnen ----------
 
 // Schaden der Fähigkeiten, beim Strahl pro Sekunde; Pulse machen 1, mit Schweren Pulsen 2
-export const DAMAGE = { missile: 2, nova: 4, chain: 3, meteor: 5, buddy: 1, counter: 2, beam: 25 };
+export const DAMAGE = { missile: 2, nova: 4, chain: 3, meteor: 5, buddy: 1, counter: 2, beam: 25, finisher: 60 }; // Stadtdrohnen zerstört ein Finisher immer
 
 // sight = ab hier greift sie an, gap = Abstand, den sie hält, reload = Sekunden zwischen Schüssen, fan = Schüsse je Salve
 export const DRONES = {

@@ -9,6 +9,7 @@ import { PulseLook } from './fx.js';
 import { loadCharacter } from './charakter.js';
 import { dressCharacter } from './kleidung.js';
 import { CASE_HEIGHT, buildCase } from './koffer.js';
+import { ACTS, cycleLength, gait } from './bewegung.js';
 
 // Stellschrauben für das Fluggefühl
 export const TUNING = {
@@ -88,7 +89,23 @@ const POSES = {
   core: pose({ waistX: -0.12, headX: -0.3, armX: 0.75, armZ: -0.42, elbow: 1.75, hipZ: 0.12, knee: -0.05 }), // Hände gekreuzt auf dem Kern
   suitUp: pose({ headX: 0.06, armX: 0.08, armZ: 0.75, elbow: 0.18, hipZ: 0.2, knee: -0.05 }),
   roll: pose({ waistX: -0.05, armX: 0.2, armZ: 0.06, elbow: 1.3, hipX: 0.15, knee: -0.35, ankle: -1.1 }),
+  // Aus der Rolle heraus gehen Arme und Beine auf und fangen den Schwung ab
+  rollOut: pose({ waistX: 0.18, armX: -0.1, armZ: 1.15, elbow: 0.25, hipX: [0.3, -0.15], hipZ: 0.24, knee: [-0.55, -0.2], ankle: -0.9 }),
+  climb: pose({ waistX: 0.1, headX: 0.3, armX: -0.2, armZ: 0.26, elbow: 0.08, hipX: [0.12, -0.08], hipZ: 0.03, knee: [-0.3, -0.06], ankle: -1.15 }),
+  sink: pose({ waistX: -0.14, headX: -0.3, armX: 0.3, armZ: 0.95, elbow: 0.5, hipX: [0.75, 0.25], hipZ: 0.16, knee: [-1.1, -0.55], ankle: -0.25 }),
+  reverse: pose({ waistX: -0.28, headX: 0.05, armX: 0.85, armZ: 0.5, elbow: 0.4, hipX: [0.8, 0.55], hipZ: 0.1, knee: [-0.6, -0.3], ankle: -0.7 }),
+  dive: pose({ waistX: 0.1, headX: 0.15, armX: -0.55, armZ: 0.2, elbow: 0.04, hipX: [0.02, -0.06], hipZ: 0.02, knee: [-0.1, -0.03], ankle: -1.25 }),
+  // Schub zündet: kurz zusammenziehen, dann strecken
+  coil: pose({ waistX: -0.35, headX: 0.35, armX: 0.25, armZ: 0.3, elbow: 1.5, hipX: [0.95, 0.6], hipZ: 0.06, knee: [-1.45, -1.1], ankle: -0.7 }),
+  // Lange geradeaus im Schub: eine Faust voran
+  reach: pose({ waistX: 0.1, waistY: 0.22, armX: [-0.2, 3.0], armZ: [0.14, 0.05], elbow: [0.05, 0.03], hipX: [0.04, -0.06], hipZ: 0.01, knee: [-0.25, -0.02], ankle: -1.25 }),
+  skid: pose({ waistX: 0.16, headX: -0.12, armX: [0.75, 0.2], armZ: 0.6, elbow: [0.8, 0.6], hipX: [0.75, 0.1], hipZ: 0.12, knee: [-0.45, -0.75], ankle: [0.25, 0.1] }),
+  leap: pose({ waistX: -0.12, headX: 0.1, armX: [1.3, -0.7], armZ: 0.25, elbow: [1.0, 0.7], hipX: [1.15, -0.35], hipZ: 0.06, knee: [-1.3, -0.7], ankle: -0.5 }),
+  // Pausen im Stand: Handschuh prüfen, Schultern lockern
+  gauntlet: pose({ waistX: -0.05, waistY: 0.12, headX: -0.42, headY: 0.2, armX: [0.95, 0.1], armZ: [-0.12, 0.14], elbow: [1.45, 0.25], hipX: [0.06, -0.03], hipZ: [0.1, 0.06], knee: [-0.1, -0.02] }),
+  loosen: pose({ waistX: 0.1, headX: 0.12, headZ: 0.22, armX: -0.35, armZ: 0.42, elbow: 0.5, hipZ: 0.12, knee: -0.05 }),
 };
+for (const [name, values] of Object.entries(ACTS)) POSES[name] = pose(values); // Posen der Finisher
 
 // Weiter außen liegende Gelenke folgen träger, dadurch schwingt der Körper nach
 const JOINT_LAG = { waist: 1.15, head: 1.2, arm: 1, elbow: 0.85, hip: 0.85, knee: 0.75, ankle: 0.8 };
@@ -242,7 +259,11 @@ export class Player {
     this.shotSide = 1;
     this.heading = this.world.spawn.yaw;
     this.turnRate = 0;
-    this.stride = 0;
+    this.stride = 0;      // Schritt als Anteil eines ganzen Laufzyklus
+    this.act = null;      // Finisher führt Regie: { pose, lean, bank, thrust, gait }
+    this.idle = 0;        // Sekunden im ruhigen Stand
+    this.surge = 0;       // Sekunden seit dem Zünden des Schubs
+    this.coil = 0;        // Rest des Zusammenziehens davor
     this.time = 0;
     this.charge = 0;      // läuft während der Hocke
     this.launchTime = 0;  // Rest der Startpose
@@ -485,6 +506,7 @@ export class Player {
     this.haloMaterial = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(haloCanvas), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
     this.halos = [];
     this.flames = [];
+    this.quiet = [0, 0]; // 1 = Handdüse aus, weil die Hand gerade nicht nach unten oder hinten zeigt
     this.panels = [];
     const nozzle = (x, y, z, radius, parent) => {
       part(tube(radius * 0.8, radius, 0.08), steel, x, y, z, parent);
@@ -567,6 +589,7 @@ export class Player {
       part(tube(0.092, 0.07, 0.2, 8), petrol, 0, -0.16, 0, elbow);
       part(box(0.014, 0.18, 0.02), glow, 0, -0.16, -0.086, elbow);
       nozzle(s * 0.095, -0.24, 0.01, 0.045, elbow);
+      for (const flame of this.flames) if (flame.parent === elbow) flame.userData.hand = s < 0 ? 0 : 1;
       flap(plate([[-0.05, 0], [0.05, 0], [0.035, -0.2], [-0.035, -0.2]], 0.018, 0.008).rotateY(Math.PI / 2), bone, s * 0.125, -0.06, 0.01, elbow, 'z', s);
       flap(plate([[-0.035, 0], [0.035, 0], [0.025, -0.14], [-0.025, -0.14]], 0.016, 0.007), bone, 0, -0.07, -0.105, elbow, 'x', 1, 'shot' + (s < 0 ? 0 : 1));
       not = null;
@@ -1324,7 +1347,7 @@ export class Player {
     }
     if (this.charge > 0) target.multiplyScalar(0.3);
 
-    const rate = this.flying ? this.tuning.accel : airborne ? 2 : 12;
+    const rate = this.flying ? this.tuning.accel : airborne ? 2 : moving ? 12 : 9; // ein kurzes Stück ausrutschen
     if (this.hyper) {
       // Tempo baut sich langsam auf, die Richtung folgt dem Blick trotzdem zügig
       const pace = damp(this.speed, target.length(), 1.5, dt);
@@ -1398,6 +1421,7 @@ export class Player {
   }
 
   animate(dt, input, look) {
+    if (this.act) { this.perform(dt); return; }
     const v = this.velocity;
     const horizontal = Math.hypot(v.x, v.z);
     const moving = input.forward !== 0 || input.right !== 0;
@@ -1436,6 +1460,14 @@ export class Player {
     const fast = this.flying ? smoothstep(along, 7, 28) * (1 - braking * 0.9) : 0;
     const boost = this.boosting ? smoothstep(along, 30, 60) : 0;
     const heavy = this.flying ? 1 - fast : 0;
+    const climb = Math.atan2(v.y, Math.max(Math.abs(ahead), 0.5));
+    // Schub: beim Zünden zieht er sich zusammen, nach einer Weile geradeaus geht eine Faust nach vorn
+    if (this.boosting && !this.surge) this.coil = 0.2;
+    this.surge = this.boosting ? this.surge + dt : 0;
+    this.coil = Math.max(0, this.coil - dt);
+    this.steady = this.boosting && Math.abs(this.turnRate) < 0.5 && !input.right ? (this.steady ?? 0) + dt : 0;
+    let run = 0;
+    let quiet = 0;
 
     // ---- Zielpose mischen ----
     const goal = { ...(this.flying ? POSES[this.suit.hover ?? 'hover'] : POSES.stand) };
@@ -1444,35 +1476,58 @@ export class Player {
     };
     if (this.flying) {
       mix('cruise', fast);
+      mix('climb', heavy * smoothstep(v.y, 4, 15));
+      mix('sink', heavy * smoothstep(-v.y, 3, 14));
+      mix('reverse', smoothstep(-ahead, 5, 22));
+      mix('dive', fast * smoothstep(-climb, 0.45, 1.05));
       mix('boost', boost);
+      const reach = boost * smoothstep(this.steady, 1.4, 2.1);
+      mix('reach', reach);
+      quiet = smoothstep(reach, 0, 0.6);
+      mix('coil', smoothstep(this.coil, 0, 0.14) * 0.85);
       mix('rocket', this.fuse);
       mix('touchdown', heavy * smoothstep(-v.y, 3, 10) * (1 - smoothstep(this.altitude, 3, 8)));
       mix('brake', braking);
       mix('launch', smoothstep(this.launchTime, 0, 0.3) * (1 - fast));
       if (this.suit.tuck) mix('tuck', smoothstep(this.launchTime, 0.3, 0.42)); // Beine anziehen, dann strecken
-      mix('roll', this.roll > 0 ? 0.9 : 0);
+      if (this.roll > 0) {
+        const done = 1 - this.roll / this.tuning.rollTime;
+        mix('roll', 0.95 * (1 - smoothstep(done, 0.62, 0.85)));
+        mix('rollOut', smoothstep(done, 0.6, 0.82) * (1 - smoothstep(done, 0.9, 1) * 0.5));
+      }
       // Sohlendüsen sollen in Verlängerung der Beine zeigen
       if (this.suit.soles) goal.ankle0 = goal.ankle1 = goal.ankle0 * 0.15;
     } else {
-      const run = clamp(horizontal / this.tuning.walkSpeed, 0, 1) * (this.peak === null ? 1 : 0.3);
-      this.stride += horizontal * dt * 1.12;
-      goal.waistX -= run * 0.26;
-      goal.headX += run * 0.2;
-      goal.waistY += Math.sin(this.stride) * run * 0.22;
-      for (const i of [0, 1]) {
-        const phase = this.stride + i * Math.PI;
-        goal['hipX' + i] += (Math.sin(phase) * 0.8 + 0.18) * run;
-        goal['knee' + i] -= (0.25 + Math.max(0, Math.cos(phase)) * 1.25) * run;
-        goal['ankle' + i] += (Math.sin(phase) * 0.35 - 0.1) * run;
-        goal['armX' + i] -= Math.sin(phase) * 0.75 * run;
-        goal['elbow' + i] += 0.85 * run;
+      const pace = clamp(horizontal / this.tuning.walkSpeed, 0, 1.2);
+      run = smoothstep(horizontal, 0.4, 2.5) * (this.peak === null ? 1 : 0.2);
+      // Rückwärts (Helmsicht) läuft der Zyklus rückwärts
+      this.stride += horizontal * (ahead < -0.5 ? -1 : 1) * dt / cycleLength(pace);
+      this.step(goal, this.stride, pace, run);
+      const still = horizontal < 0.4 && !moving && !this.suitUp && !this.carried && this.peak === null && this.aimTime <= 0;
+      this.idle = still ? this.idle + dt : 0;
+      const calm = 1 - run;
+      // Gewicht wandert von Bein zu Bein, der Brustkorb atmet, der Kopf schaut sich um
+      const shift = Math.sin(t * 0.55) * calm;
+      const breath = Math.sin(t * 1.7) * calm;
+      goal.waistX += breath * 0.022;
+      goal.waistZ += shift * 0.045;
+      goal.hipZ0 += shift * 0.035;
+      goal.hipZ1 -= shift * 0.035;
+      goal.knee0 -= Math.max(0, shift) * 0.12;
+      goal.hipX0 += Math.max(0, shift) * 0.06;
+      goal.knee1 -= Math.max(0, -shift) * 0.12;
+      goal.hipX1 += Math.max(0, -shift) * 0.06;
+      for (const i of [0, 1]) goal['armZ' + i] += breath * 0.03;
+      if (this.idle > 2) {
+        goal.headY += wobble(t * 0.35, 13) * 0.45 * smoothstep(this.idle, 2, 4);
+        const round = this.idle % 17;
+        mix('gauntlet', smoothstep(round, 7, 7.7) * (1 - smoothstep(round, 9.6, 10.4)));
+        mix('loosen', smoothstep(round, 13, 13.5) * (1 - smoothstep(round, 14.4, 15.2)));
       }
-      // Ruhiges Atmen im Stand
-      goal.waistX += Math.sin(t * 1.7) * 0.018 * (1 - run);
-      goal.armZ0 += Math.sin(t * 1.7) * 0.02;
-      goal.armZ1 += Math.sin(t * 1.7) * 0.02;
+      mix('skid', !moving && this.suited ? smoothstep(horizontal, 1.5, 6) : 0);
       if (this.peak !== null) { // im Sprung Beine an, im langen Sturz rudern die Arme
-        mix('touchdown', 0.8);
+        mix('leap', smoothstep(v.y, -3, 2) * 0.85);
+        mix('touchdown', smoothstep(-v.y, -1, 4) * 0.8);
         const panic = smoothstep(this.peak - this.position.y, 2, 6);
         for (const i of [0, 1]) goal['armX' + i] += Math.sin(t * 13 + i * 2.4) * 1.1 * panic;
       }
@@ -1485,7 +1540,6 @@ export class Player {
     }
 
     // ---- Neigung, Kurvenlage, Einsacken ----
-    const climb = Math.atan2(v.y, Math.max(Math.abs(ahead), 0.5));
     let lean = 0;
     let bank = 0;
     if (this.flying) {
@@ -1494,6 +1548,9 @@ export class Player {
       lean += (wobble(t * 0.9, 4) * 0.05 + (this.suit.stoop ?? 0)) * heavy;
       bank = clamp(side / this.tuning.flySpeed, -1, 1) * 0.55 - this.turnRate * lerp(0.1, 0.42, fast);
       bank = clamp(bank, -1.25, 1.25) + wobble(t * 0.8, 9) * 0.06 * heavy;
+    } else if (this.peak === null) { // zu Fuß in die Kurve und in den Antritt legen
+      lean = run * 0.1 + clamp(accel.z * 0.006, -0.16, 0.2);
+      bank = clamp(-this.turnRate * 0.05, -0.28, 0.28) * run;
     }
     const heft = this.flying ? lerp(5.5, 10, fast) : 14;
     pull(this.lean, lean, heft, 0.72, dt);
@@ -1501,7 +1558,7 @@ export class Player {
 
     // ---- Trägheit: Brust führt, Beine kommen nach ----
     if (this.flying) {
-      goal.waistX -= clamp(this.lean.v * 0.1, -0.35, 0.35);
+      goal.waistX -= clamp(this.lean.v * 0.1, -0.35, 0.35) - Math.sin(t * 2.3 + 0.8) * 0.025 * fast;
       goal.waistZ -= clamp(this.bank.v * 0.09 + accel.x * 0.004, -0.35, 0.35);
       goal.waistY += clamp(this.turnRate * 0.12, -0.4, 0.4);
       goal.headX += clamp(this.lean.x * 0.62, -0.5, 1.15);
@@ -1521,6 +1578,12 @@ export class Player {
         goal['hipX' + i] += wobble(t * 1.0, i + 21) * 0.13 * heavy;
         goal['knee' + i] += (wobble(t * 1.4, i + 31) * 0.16 + Math.sin(t * 29 + i) * 0.015) * heavy;
         goal['ankle' + i] += wobble(t * 2.1, i + 41) * 0.14 * heavy;
+        // Im schnellen Flug läuft eine Welle von der Hüfte in die Füße, in Kurven winkelt das innere Bein an
+        const wave = fast * (1 - boost * 0.6);
+        goal['hipX' + i] += Math.sin(t * 2.3 + i * 0.9) * 0.07 * wave;
+        goal['knee' + i] -= (0.5 + 0.5 * Math.sin(t * 2.3 + i * 0.9 - 0.9)) * 0.14 * wave + clamp(s * this.bank.x * 0.6, 0, 0.6) * fast;
+        // Seitwärts im Schweben hängen die Beine nach
+        goal['hipZ' + i] -= clamp(side * 0.013, -0.32, 0.32) * heavy;
         // Flattern im Fahrtwind
         goal['ankle' + i] += Math.sin(t * 21 + i * 1.7) * 0.03 * fast;
         goal['hipX' + i] += Math.sin(t * 5.3 + i * 2.4) * 0.035 * fast;
@@ -1547,8 +1610,41 @@ export class Player {
     const j = {};
     for (const k of KEYS) {
       const limb = aiming >= 0 && (k === 'armX' + aiming || k === 'armZ' + aiming || k === 'elbow' + aiming);
-      j[k] = pull(this.joints[k], goal[k], limb ? 24 : stiffness * lagOf(k), limb ? 0.9 : damping, dt);
+      // Laufende Beine und Arme müssen dem schnellen Takt folgen können
+      j[k] = pull(this.joints[k], goal[k], limb ? 24 : lerp(stiffness * lagOf(k), 46, run), limb ? 0.9 : lerp(damping, 0.9, run), dt);
     }
+    this.setJoints(j);
+    if (this.suitUp?.nano && !this.suitUp.reverse && !this.suitUp.rush) {
+      this.reachForCore(smoothstep(this.suitUp.time, 0.05, 0.45) * (1 - smoothstep(this.suitUp.time, 0.95, 1.35)));
+    }
+    if (this.suit.kase && !this.suited && !this.suitUp) { // mit Koffer in der Hand schwingt der Arm kaum
+      this.arms[1].shoulder.rotation.x *= 0.3;
+      this.arms[1].elbow.rotation.x *= 0.2;
+    }
+    this.finishPose(dt);
+
+    // Rolle: eine volle, weich beschleunigte Drehung um die Flugachse
+    const progress = 1 - this.roll / this.tuning.rollTime;
+    const spin = this.roll > 0 ? smoothstep(progress, 0, 1) * Math.PI * 2 * this.rollDirection : 0;
+    this.body.rotation.set(-this.lean.x, this.heading, -this.bank.x - spin);
+
+    const reach = this.standHeight() + this.hop(run);
+    pull(this.sag, this.flying ? clamp(-accel.y * 0.012, -0.5, 0.4) : 0, 6, 0.45, dt);
+    this.airborne = damp(this.airborne ?? 0, this.flying ? 1 : 0, this.flying ? 10 : 30, dt);
+    const floating = 1.15 + this.sag.x + (wobble(t * 1.2, 2) * 0.16 + Math.sin(t * 31) * 0.006) * heavy;
+    this.body.position.set(
+      wobble(t * 0.7, 6) * 0.12 * heavy, lerp(reach, floating, this.airborne), wobble(t * 0.6, 8) * 0.1 * heavy
+    );
+
+    this.body.position.y += this.placeCase();
+
+    if (this.heroTime > 0) this.punchGround(smoothstep(this.heroTime, 0.25, 0.75));
+    this.quiet[0] = damp(this.quiet[0], 0, 16, dt);
+    this.quiet[1] = quiet;
+    this.animateThrust(dt, fast, boost, braking);
+  }
+
+  setJoints(j) {
     this.waist.rotation.set(j.waistX, j.waistY, j.waistZ);
     this.head.rotation.set(j.headX, j.headY, j.headZ);
     for (const i of [0, 1]) {
@@ -1558,14 +1654,10 @@ export class Player {
       this.legs[i].knee.rotation.x = Math.min(0, j['knee' + i]);
       this.legs[i].ankle.rotation.x = clamp(j['ankle' + i], -1.3, 0.8);
     }
+  }
 
-    if (this.suitUp?.nano && !this.suitUp.reverse && !this.suitUp.rush) {
-      this.reachForCore(smoothstep(this.suitUp.time, 0.05, 0.45) * (1 - smoothstep(this.suitUp.time, 0.95, 1.35)));
-    }
-    if (this.suit.kase && !this.suited && !this.suitUp) { // mit Koffer in der Hand schwingt der Arm kaum
-      this.arms[1].shoulder.rotation.x *= 0.3;
-      this.arms[1].elbow.rotation.x *= 0.2;
-    }
+  // Alles, was von der fertigen Haltung abhängt: Kleidung, Kolben, Maske
+  finishPose(dt) {
     this.showOutfit(dt);
     this.legs.forEach(({ hip }, i) => {
       hip.position.x = (i ? 1 : -1) * lerp(lerp(0.13, this.outfit.hip, this.slim), 0.075, this.fuse);
@@ -1583,29 +1675,52 @@ export class Player {
     this.maskHinge.rotation.x = Math.max(0, open) * 1.5;
     this.maskHinge.scale.setScalar(1 + clamp(open * 3, 0, 1) * 0.07); // hebt ab, um über die Helmschale zu gleiten
     this.face.visible = !this.suited || open > 0.03;
+  }
 
-    // Rolle: eine volle, weich beschleunigte Drehung um die Flugachse
-    const progress = 1 - this.roll / this.tuning.rollTime;
-    const spin = this.roll > 0 ? smoothstep(progress, 0, 1) * Math.PI * 2 * this.rollDirection : 0;
-    this.body.rotation.set(-this.lean.x, this.heading, -this.bank.x - spin);
-
-    // Hüfthöhe: am Boden aus der Beinstellung, damit immer ein Fuß oder Knie aufsitzt
-    const reach = Math.max(...[0, 1].map(i => {
+  // Hüfthöhe am Boden aus der Beinstellung, damit immer ein Fuß oder Knie aufsitzt
+  standHeight() {
+    return Math.max(...[0, 1].map(i => {
       const thigh = THIGH * Math.cos(this.legs[i].hip.rotation.x);
       const shin = SHIN * Math.cos(this.legs[i].hip.rotation.x + this.legs[i].knee.rotation.x);
       return HIP_DROP + thigh + Math.max(shin + FOOT, 0.1);
     }));
-    pull(this.sag, this.flying ? clamp(-accel.y * 0.012, -0.5, 0.4) : 0, 6, 0.45, dt);
-    this.airborne = damp(this.airborne ?? 0, this.flying ? 1 : 0, this.flying ? 10 : 30, dt);
-    const floating = 1.15 + this.sag.x + (wobble(t * 1.2, 2) * 0.16 + Math.sin(t * 31) * 0.006) * heavy;
-    this.body.position.set(
-      wobble(t * 0.7, 6) * 0.12 * heavy, lerp(reach, floating, this.airborne), wobble(t * 0.6, 8) * 0.1 * heavy
-    );
+  }
 
-    this.body.position.y += this.placeCase();
+  // Flugphase zwischen zwei Schritten
+  hop(run) { return Math.max(0, Math.sin((this.stride * 2 - 0.7) * Math.PI * 2)) * 0.07 * run * smoothstep(Math.hypot(this.velocity.x, this.velocity.z), 4, 9); }
 
-    if (this.heroTime > 0) this.punchGround(smoothstep(this.heroTime, 0.25, 0.75));
-    this.animateThrust(dt, fast, boost, braking);
+  // Schritt des Laufzyklus in die Zielhaltung mischen; pace 0 = Gehen, 1 = Rennen
+  step(goal, stride, pace, weight) {
+    const g = gait(stride, pace);
+    for (const [key, value] of Object.entries(g)) goal[key] = lerp(goal[key], value, weight);
+  }
+
+  // Finisher: Haltung, Neigung und Schub kommen fertig aus der Choreografie, Position und heading ebenso
+  perform(dt) {
+    const { act } = this;
+    this.time += dt;
+    const goal = { ...POSES[act.pose] };
+    if (act.gait) {
+      this.stride += act.gait * dt / cycleLength(act.gait / this.tuning.walkSpeed);
+      this.step(goal, this.stride, act.gait / this.tuning.walkSpeed, 1);
+    }
+    goal.armZ0 *= -1;
+    goal.hipZ0 *= -1;
+    const j = {};
+    for (const k of KEYS) j[k] = pull(this.joints[k], goal[k], act.gait ? 40 : (act.snap ?? 24) * lagOf(k), 0.78, dt);
+    this.setJoints(j);
+    this.finishPose(dt);
+    Object.assign(this.lean, { x: act.lean, v: 0 });
+    Object.assign(this.bank, { x: act.bank, v: 0 });
+    this.body.rotation.set(-act.lean, this.heading, -act.bank);
+    this.airborne = damp(this.airborne ?? 0, this.flying ? 1 : 0, 18, dt);
+    this.body.position.set(0, lerp(this.standHeight(), 1.15, this.airborne), 0);
+    this.lastVelocity.copy(this.velocity);
+    this.acceleration.set(0, 0, 0);
+    if (act.fist) this.punchGround(1);
+    // Handdüsen nur, solange der Arm hängt oder nach hinten zeigt
+    for (const i of [0, 1]) this.quiet[i] = damp(this.quiet[i], goal[`armX${i}`] > 0.7 || goal[`elbow${i}`] > 1.1 ? 1 : 0, 16, dt);
+    this.animateThrust(dt, act.thrust, act.thrust, 0);
   }
 
   // Rechte Faust auf den Boden setzen, etwas vor und neben dem Knie
@@ -1688,7 +1803,9 @@ export class Player {
     for (const flame of this.flames) {
       flame.visible = lit && this.fits(flame.userData);
       const width = 0.75 + Math.min(this.power, 2) * 0.35;
-      flame.scale.set(width, this.power * (0.8 + Math.random() * 0.35), width);
+      const open = 1 - (this.quiet[flame.userData.hand] ?? 0);
+      if (open < 0.05) flame.visible = false;
+      flame.scale.set(width * open, this.power * open * (0.8 + Math.random() * 0.35), width * open);
     }
     for (const halo of this.halos) {
       halo.visible = this.flying && this.suited && this.suit.plates === 'zenit';

@@ -1,7 +1,7 @@
 // world.js – Gelände, Himmel, Kollision, Ringkurs und Drohnen; die Stadt selbst steht in city.js
 import * as THREE from 'three';
 import { insideSolid, outline } from './koerper.js';
-import { ULT_CHARGE } from './skills.js';
+import { ULT_CHARGE, finishGain } from './skills.js';
 import { TOWER, VAULT, buildTower } from './tower.js';
 import { buildHall } from './hall.js';
 import { buildTunnel } from './launch.js';
@@ -65,6 +65,7 @@ export class World {
     this.rings = [];
     this.drones = []; // Aussehen und Verhalten siehe squad.js
     this.scored = 0;  // Ladung für die Ult aus Treffern, main.js holt sie ab
+    this.dealt = 0;   // Ladung für die Finisher aus angerichtetem Schaden, main.js holt sie ab
     this.fallen = []; // Arten der gerade zerstörten Drohnen, main.js zählt sie
     this.foes = []; // treffbare Ziele des laufenden Einsatzes, siehe missions.js
     this.booms = []; // Stellen, an denen gerade eine Drohne platzt; main.js zeichnet die Explosion
@@ -541,9 +542,11 @@ export class World {
     if (drone.strike) {
       const before = drone.hp;
       drone.strike(damage);
+      this.dealt += finishGain(before - drone.hp, drone.hp <= 0);
       if (drone.hp < before) this.scored += drone.hp > 0 ? ULT_CHARGE.hit : ULT_CHARGE.kill;
       return false;
     }
+    this.dealt += finishGain(Math.min(damage, drone.hp), damage >= drone.hp);
     drone.hp -= damage;
     this.scored += drone.hp > 0 ? ULT_CHARGE.hit : ULT_CHARGE.kill;
     if (drone.hp > 0) return false;

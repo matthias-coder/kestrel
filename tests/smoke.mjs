@@ -1638,6 +1638,166 @@ await check('Neustart und Zurücksetzen beenden die Ult, die Ladung überlebt R'
   return same([kept, used, ults.active, ults.chosen, ults.dome.group.visible], [100, true, null, null, false]);
 });
 
+// ---------- Finisher ----------
+
+await page.evaluate(() => {
+  // Freie Straße für die Bodenfinisher; Gegner knapp davor, alle übrigen weit weg
+  window.arena = (air, kind = 'scout') => {
+    fresh();
+    const { player, world, missions, squad, finisher, look } = game;
+    finisher.stop();
+    finisher.charge = 0;
+    finisher.next = null;
+    look.yaw = look.pitch = 0;
+    if (!air) {
+      const { from } = missions.offers.find(o => o.type === 'crooks').plan;
+      player.position.set(from.x, world.floorAt(from.x, from.z, from.y + 1), from.z);
+      player.flying = false;
+    }
+    const [drone, ...rest] = world.drones;
+    squad.dress(drone, kind);
+    drone.respawn = 0;
+    drone.group.visible = true;
+    drone.group.position.copy(player.position).add({ x: 2, y: 6, z: -22 });
+    for (const d of rest) d.group.position.set(0, 6000, 0);
+    return drone;
+  };
+  window.playOut = () => { for (let i = 0; i < 700 && game.finisher.active; i++) game.step(1 / 30); return !game.finisher.active; };
+});
+
+await check('Finisher: Schaden lädt die Leiste, B zündet erst bei 100 %', () => {
+  const drone = arena(true, 'breaker');
+  const { finisher, world, step } = game;
+  world.dealt = 0;
+  world.hurt(drone, 2);
+  step(0.01);
+  const some = finisher.charge;
+  press('KeyB');
+  const early = finisher.active;
+  finisher.gain(500);
+  const full = [finisher.charge, finisher.ready];
+  step(0.01);
+  const shown = document.querySelector('#finish').classList.contains('ready');
+  press('KeyB');
+  const got = [some, early, ...full, shown, finisher.active, finisher.charge, document.body.classList.contains('cine')];
+  finisher.stop();
+  return same(got, [5, false, 100, true, true, true, 0, true]);
+});
+
+await check('Finisher: am Boden kommen genau die sechs Bodenfinisher, in der Luft die sechs anderen', async () => {
+  const { FINISHERS } = await import('./choreo.js');
+  const bad = [];
+  for (const air of [false, true]) {
+    const drone = arena(air);
+    game.finisher.bags[air] = [];
+    const seen = new Set();
+    for (let i = 0; i < 6; i++) {
+      drone.respawn = 0;
+      game.finisher.fill();
+      if (!game.finisher.use(drone)) return 'zündet nicht';
+      seen.add(game.finisher.play.finisher.id);
+      game.finisher.stop();
+      game.player.flying = air;
+    }
+    const wanted = FINISHERS.filter(f => f.air === air).map(f => f.id);
+    if (!same([...seen].sort(), wanted.sort()) || seen.size !== 6) bad.push([air, ...seen]);
+  }
+  return bad.length === 0 || bad;
+});
+
+for (const air of [false, true]) await check(`Finisher: alle sechs ${air ? 'in der Luft' : 'am Boden'} laufen durch und zerstören die Drohne`, async air => {
+  const { FINISHERS } = await import('./choreo.js');
+  const { finisher, player, camera, world } = game;
+  const bad = [];
+  for (const [i, f] of FINISHERS.filter(f => f.air === air).entries()) {
+    const drone = arena(air, ['scout', 'hunter', 'breaker'][i % 3]);
+    finisher.fill(f);
+    if (!finisher.use(drone)) { bad.push(`${f.id} zündet nicht`); continue; }
+    if (finisher.play.finisher !== f) bad.push(`${f.id} vertauscht`);
+    const done = playOut();
+    const { position } = player;
+    const stuck = world.solid(position.clone().setY(position.y + 1));
+    if (!done || drone.respawn <= 0 || player.act || player.flying !== air || stuck || document.body.classList.contains('cine') || !document.querySelector('#cine').hidden || finisher.charge !== 0) bad.push([f.id, done, drone.respawn, player.flying, stuck, finisher.charge]);
+    if (![...position.toArray(), ...camera.position.toArray(), player.lean.x, player.bank.x].every(Number.isFinite)) bad.push(`${f.id} keine Zahl`);
+    if (player.vigor.value !== 100) bad.push(`${f.id} verletzt`);
+  }
+  return bad.length === 0 || bad;
+}, air);
+
+await check('Finisher: Welt steht, Tasten sind gesperrt, danach steuert man wieder', () => {
+  const drone = arena(true);
+  const { finisher, player, world, missions, keys, step } = game;
+  finisher.fill();
+  finisher.use(drone);
+  const others = () => JSON.stringify(world.drones.slice(1).map(d => d.group.position.toArray()));
+  const before = others();
+  missions.bolt(player.position.clone().setY(player.position.y + 1), { speed: 0, reach: 3 });
+  press('KeyT');
+  for (let i = 0; i < 20; i++) step(0.05);
+  const got = [others() === before, player.vigor.value, game.skilltree.open, finisher.active];
+  press('Enter');
+  got.push(finisher.active, drone.respawn > 0);
+  missions.bolts.forEach(b => { b.life = 0; });
+  const from = player.position.clone();
+  keys.add('KeyW');
+  for (let i = 0; i < 20; i++) step(0.05);
+  keys.delete('KeyW');
+  got.push(player.position.distanceTo(from) > 5);
+  return same(got, [true, 100, false, true, false, true, true]);
+});
+
+await check('Finisher: Neustart bricht ab und lässt den Gegner heil an seinem Platz', () => {
+  const drone = arena(true);
+  const { finisher, step, player } = game;
+  const home = drone.group.position.clone();
+  finisher.fill();
+  finisher.use(drone);
+  for (let i = 0; i < 10; i++) step(0.05);
+  const moved = finisher.active;
+  finisher.stop();
+  return same([moved, finisher.active, drone.respawn > 0, drone.group.position.distanceTo(home) < 0.01, player.act], [true, false, false, true, null]);
+});
+
+await check('Finisher: kein Gegner in der Nähe oder Schild davor, die Ladung bleibt', () => {
+  const drone = arena(true);
+  const { finisher } = game;
+  finisher.fill();
+  drone.group.position.y += 3000;
+  const far = finisher.use();
+  drone.group.position.y -= 3000;
+  drone.shield = {};
+  const shielded = finisher.use(drone);
+  drone.shield = null;
+  return same([far, shielded, finisher.charge], [false, false, 100]);
+});
+
+for (const type of ['boss', 'crooks']) await check(`Finisher gegen Einsatzgegner: ${type}`, type => {
+  arena(true);
+  const { finisher, missions, squad, world, player, step } = game;
+  squad.setLevel(15);
+  missions.refill();
+  missions.accept(missions.offers.find(o => o.type === type));
+  world.drones.forEach(d => d.group.position.set(0, 6000, 0));
+  for (const o of missions.foes) o.shield = null;
+  let foe;
+  for (let i = 0; i < 60 && !foe; i++) {
+    const near = missions.foes.find(f => f.actor);
+    if (near) player.position.copy(near.group.position).add({ x: 0, y: 25, z: 15 });
+    player.flying = true;
+    step(0.05);
+    foe = missions.foes.find(f => finisher.fits(f));
+  }
+  if (!foe) return `keiner passt: ${missions.foes.length}`;
+  const before = foe.hp;
+  const home = foe.group.position.clone();
+  finisher.fill();
+  if (!finisher.use(foe)) return 'zündet nicht';
+  const done = playOut();
+  const got = [done, foe.respawn > 0 || !missions.foes.includes(foe) || foe.hp < before, foe.group.position.distanceTo(home) < 40];
+  missions.cancel();
+  return same(got, [true, true, true]);
+}, type);
+
 // ---------- Effekte ----------
 
 await check('Effekte räumen sich auf und ihr Vorrat wächst bei Wiederholung nicht', () => {

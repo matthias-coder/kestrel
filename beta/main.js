@@ -7,13 +7,14 @@ import { Sound } from './audio.js';
 import { DRONES, droneKinds } from './combat.js';
 import { Squad } from './squad.js';
 import { Ults } from './ults.js';
+import { Finisher } from './finisher.js';
 import { HelmetHud } from './hud.js';
 import { SuitHud } from './suithud.js';
 import { SpeedLines } from './rush.js';
 import { SUITS } from './suits.js';
 import { ABILITIES, AbilityDeck } from './abilities.js';
 import { defaultMods, saveMods } from './mods.js';
-import { Progress, SLOTS, XP, cleanSlots, placeSlot, ULTS, ULT_CHARGE, cleanUlt } from './skills.js';
+import { FINISH_FULL, Progress, SLOTS, XP, cleanSlots, placeSlot, ULTS, ULT_CHARGE, cleanUlt } from './skills.js';
 import { Station } from './station.js';
 import { Wardrobe } from './garderobe.js';
 import { saveCharacter } from './charakter.js';
@@ -154,6 +155,29 @@ const map = new CityMap($('minimap'), $('map'), { world, player, onClose: () => 
 
 const missions = new Missions(scene, { world, player, effects, sound, say: text => toast(text), shake: amount => { shake = Math.max(shake, amount); }, onWin: offer => { gainXp(XP.mission[offer.level]); ults.gain(ULT_CHARGE.mission); }, safe: () => sheltered() || menuOpen() || dev.peace, onHit: () => { hurt = 1; }, domes: () => [...(ults.shielded ? [player.position.clone().setY(player.position.y + 1)] : []), ...crew.domes], counter: () => progress.has('counter') });
 ults = new Ults(scene, { player, world, effects, sound, say: text => toast(text), progress, sheltered, changed: () => saveMods(player.mods), share: (type, way, strength) => crew.sendEvent(type, player.position, way, strength) });
+const finisher = new Finisher(scene, {
+  player, world, effects, sound, beam: ults.beam,
+  say: text => toast(text),
+  shake: amount => { shake = Math.max(shake, amount); },
+  refuse: () => (sheltered() ? 'Finisher gehen nur draußen im Anzug' : ults.active === 'unibeam' || deck.active.meteor > 0 || player.heroTime > 0.9 ? 'Gleich, erst die laufende Aktion beenden' : null),
+  began({ name }) {
+    finisher.inside = player.helmetView;
+    if (finisher.inside) toggleHelmet();
+    firing = false;
+    lock.drone = null;
+    $('cineName').textContent = name;
+    $('cine').hidden = false;
+    document.body.classList.add('cine');
+  },
+  ended() {
+    if (finisher.inside) toggleHelmet();
+    look.yaw = player.heading;
+    look.pitch = -0.05;
+    cameraLag.set(0, 0, 0);
+    $('cine').hidden = true;
+    document.body.classList.remove('cine');
+  },
+});
 const squad = new Squad(world, { player, bolt: (...shot) => missions.bolt(...shot) });
 squad.setLevel(progress.level);
 
@@ -392,6 +416,7 @@ function die(cause = 'shot') {
   $('deathCause').textContent = DEATHS[cause];
   dead = DEATH_TIME;
   missions.finish(false, `${DEATHS[cause]}, Einsatz gescheitert`);
+  finisher.stop();
   ults.stop();
   deck.reset();
   firing = false;
@@ -414,6 +439,7 @@ function revive() {
 }
 
 function restart() {
+  finisher.stop();
   dead = 0;
   player.dead = false; // sehen auch die Mitspieler
   player.group.visible = true;
@@ -771,6 +797,11 @@ addEventListener('keydown', e => {
     if (GAME_KEYS.has(e.code)) { e.preventDefault(); keys.add(e.code); } // Gehaltenes gilt nach der Rückkehr weiter
     return;
   }
+  if (finisher.active && !['KeyR', 'KeyM'].includes(e.code)) {
+    if (GAME_KEYS.has(e.code)) { e.preventDefault(); keys.add(e.code); } // Gehaltenes gilt nach der Cutscene weiter
+    if (e.code === 'Enter' && !e.repeat) finisher.skip();
+    return;
+  }
   if (dresser.active && !['KeyR', 'KeyM'].includes(e.code)) {
     if (GAME_KEYS.has(e.code)) e.preventDefault();
     if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) dresser.skip();
@@ -840,6 +871,7 @@ addEventListener('keydown', e => {
   const slot = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
   if (slot >= 0 && !e.repeat && deck.use(slot, direction)) punch = Math.max(punch, 5);
   if (e.code === 'KeyX' && !e.repeat && !e.ctrlKey && !e.metaKey && ults.use()) { punch = Math.max(punch, 12); shake = Math.max(shake, 0.6); }
+  if (e.code === 'KeyB' && !e.repeat && !e.ctrlKey && !e.metaKey && finisher.use(lock.drone)) return;
   if (e.code === 'KeyR' && !e.repeat && !e.ctrlKey && !e.metaKey) restart();
   if (e.code === 'KeyM' && !e.repeat) { toast(sound.toggle() ? 'Ton aus' : 'Ton an'); drawVolume(); }
   if (!e.repeat) checkDoubleTap(e.code);
@@ -910,6 +942,7 @@ addEventListener('mousemove', e => {
     if (e.target === canvas) player.heading += e.movementX * 0.01;
     return;
   }
+  if (finisher.active) return;
   const turn = ults.active === 'unibeam' ? 0.001 : 0.0024; // der Strahl ist träge
   look.yaw -= e.movementX * turn;
   look.pitch = clamp(look.pitch - e.movementY * turn, -1.3, 1.3);
@@ -1030,7 +1063,12 @@ function updateCamera(dt) {
   camera.position.copy(pivot).addScaledVector(direction, -freeDistance(cameraDistance));
   camera.position.y = Math.max(camera.position.y, world.floorAt(camera.position.x, camera.position.z, camera.position.y) + 0.5);
   camera.lookAt(pivot.addScaledVector(direction, 60));
-  if (terminal.open) placeTerminalCamera();
+  if (finisher.active) {
+    finisher.placeCamera(camera);
+    blendPosition.copy(camera.position);
+    blendTurn.copy(camera.quaternion);
+    blend = 1;
+  } else if (terminal.open) placeTerminalCamera();
   else if (dresser.active) {
     dresser.placeCamera(camera, pivot);
     blendPosition.copy(camera.position);
@@ -1046,7 +1084,7 @@ function updateCamera(dt) {
   else if (lift.active) placeLiftCamera();
   else if (launch.active) placeLaunchCamera();
   else if (player.heroTime > 0.9 && !calm.matches) placeHeroCamera();
-  if (blend > 0 && !player.suitUp && !editing() && !terminal.open && !dresser.active && (!(lift.active || launch.active) || player.helmetView)) {
+  if (blend > 0 && !finisher.active && !player.suitUp && !editing() && !terminal.open && !dresser.active && (!(lift.active || launch.active) || player.helmetView)) {
     blend = Math.max(0, blend - dt / 0.8);
     const k = blend * blend * (3 - 2 * blend);
     camera.position.lerp(blendPosition, k);
@@ -1060,9 +1098,10 @@ function updateCamera(dt) {
   const t = performance.now() / 1000;
   camera.position.x += Math.sin(t * 71) * jolt * 0.45;
   camera.position.y += Math.sin(t * 83 + 1) * jolt * 0.45;
-  camera.rotateZ(Math.sin(t * 59 + 2) * jolt * 0.05 - (calm.matches ? 0 : player.bank.x * (player.helmetView ? 0.35 : 0.1)));
+  camera.rotateZ(Math.sin(t * 59 + 2) * jolt * 0.05 - (calm.matches || finisher.active ? 0 : player.bank.x * (player.helmetView ? 0.35 : 0.1)));
 
   baseFov = damp(baseFov, player.hyper && !calm.matches ? 84 + 16 * player.fuse : launch.active ? 68 : player.boosting ? 84 : 65, 4, dt);
+  if (finisher.active) baseFov = finisher.fov;
   const fov = baseFov + (calm.matches ? 0 : punch);
   if (Math.abs(fov - camera.fov) > 0.001) {
     camera.fov = fov;
@@ -1190,6 +1229,15 @@ function drawUlt() {
   box.querySelector('span').textContent = ULTS[chosen].name;
 }
 
+function drawFinish() {
+  const { charge, ready } = finisher;
+  const box = $('finish');
+  box.style.setProperty('--full', charge / FINISH_FULL);
+  box.classList.toggle('ready', ready);
+  const text = ready ? (player.flying ? 'Bereit, in der Luft' : 'Bereit, am Boden') : `${Math.floor(charge)} %`;
+  if ($('finishState').textContent !== text) $('finishState').textContent = text;
+}
+
 const marker = new THREE.Vector3();
 function updateHud() {
   const pos = player.position;
@@ -1223,6 +1271,7 @@ function updateHud() {
     box.classList.toggle('active', active);
   }
   drawUlt();
+  drawFinish();
   drawBoss();
   $('death').hidden = dead <= 0;
   if (dead > 0) $('deathTime').textContent = Math.ceil(dead);
@@ -1393,11 +1442,12 @@ function handleEvents() {
 }
 
 function step(real) {
-  const frozen = ults.frozen || dev.halt; // Timestop oder aus der Konsole angehalten
+  const cine = finisher.active;
+  const frozen = ults.frozen || dev.halt || cine; // Timestop, Cutscene oder aus der Konsole angehalten
   const pace = frozen ? 0 : deck.timeScale;
   const dt = real * pace; // Zeit der Welt
   const own = frozen || deck.ownPace ? real : dt; // Zeit für Figur und Kamera
-  const others = frozen ? real : dt; // Freunde und Abläufe am Anzug bleiben im Timestop nicht hängen
+  const others = cine ? real * finisher.rate : frozen ? real : dt; // Freunde und Abläufe am Anzug bleiben im Timestop nicht hängen
   if (editing()) look.yaw = player.heading;
   if (terminal.open && !calm.matches) rig.spin.angle += real * 0.35;
   if (world.underground) rig.update(real, performance.now() / 1000, dresser.atRig && player.suitUp?.groups ? player.suitUp : null, dresser.active && dresser.atRig);
@@ -1420,28 +1470,31 @@ function step(real) {
       lift.reset(); // Fahrkorb wartet wieder oben auf dem Deck
     }
     if (dead > 0 && (dead -= real) <= 0) revive();
-    if (dead <= 0) player.update(own, readInput(), look);
-    deck.update(real, others);
+    if (cine) finisher.update(real);
+    else if (dead <= 0) player.update(own, readInput(), look);
+    if (!cine) deck.update(real, others);
     // Der Strahl zieht zum erfassten Ziel, sonst zum Fadenkreuz
     if (lock.drone && lock.amount === 1) aimPoint.copy(lock.last);
     else aimPoint.copy(camera.position).addScaledVector(direction, 150);
-    ults.update(real, aimPoint);
+    if (!cine) ults.update(real, aimPoint);
     deck.auras.update(others, { ...deck.active, aid: deck.aid }, ults.frozen);
     const fallen = world.fallen.splice(0);
-    missions.update(dt);
+    if (!cine) missions.update(dt);
     dev.hold();
     if (!player.vigor.value) die();
     else if (player.fatal) die(player.fatal);
-    sentry.collide();
+    if (!cine) sentry.collide();
     if (fallen.length) {
       sound.play('hit');
       kills += fallen.length;
       gainXp(fallen.reduce((sum, kind) => sum + DRONES[kind].xp, 0));
     }
-    const event = world.checkRing(player.position);
+    const event = cine ? null : world.checkRing(player.position);
     if (event) { sound.play('ring'); gainXp(XP[event.type]); ults.gain(ULT_CHARGE.ring); }
     ults.gain(world.scored);
     world.scored = 0;
+    finisher.gain(world.dealt);
+    world.dealt = 0;
     if (event && progress.has('magnetfuel')) player.energy = Math.min(100, player.energy + RING_ENERGY);
     if (event?.type === 'ring') toast(`Ring ${world.nextRing} von ${world.rings.length}`);
     if (event?.type === 'lap') {
@@ -1464,7 +1517,7 @@ function step(real) {
   world.tunnel.group.visible = showTunnel;
   world.tower.shaft.visible = !showTunnel;
   renderer.shadowMap.autoUpdate = !world.underground;
-  if (world.lapRunning) world.lapTime += real - dt; // Rundenzeit bleibt echt
+  if (world.lapRunning && !cine) world.lapTime += real - dt; // Rundenzeit bleibt echt
   if (player.heroTime > 0.9) look.pitch = damp(look.pitch, -0.08, 6, dt); // nach dem Sturzflug wieder geradeaus blicken
   hurt = damp(hurt, 0, 4, real);
   updateCamera(own);
@@ -1472,11 +1525,11 @@ function step(real) {
   camera.updateMatrixWorld();
   if (terminal.open) placeTags();
   if (started) {
-    if (player.suited && !player.suitUp && !dresser.active && !lift.active && !launch.active && !editing() && !world.underground && player.heroTime <= 0.9) updateLock(own, frozen);
+    if (!finisher.active && player.suited && !player.suitUp && !dresser.active && !lift.active && !launch.active && !editing() && !world.underground && player.heroTime <= 0.9) updateLock(own, frozen);
     else lock.drone = null;
     const speed = player.flying && !calm.matches ? player.speed : 0;
     rush.update(own, THREE.MathUtils.smoothstep(speed, 42, 105) * 0.55 + THREE.MathUtils.smoothstep(speed, 105, 200) * 0.45);
-    if (!lift.active && !launch.active && !dresser.active && !sentry.busy && dead <= 0 && (firing || keys.has('KeyF'))) {
+    if (!finisher.active && !lift.active && !launch.active && !dresser.active && !sentry.busy && dead <= 0 && (firing || keys.has('KeyF'))) {
       aimPoint.copy(camera.position).addScaledVector(direction, 130);
       if (lock.drone && lock.amount === 1) {
         // Erfasstes Ziel: auf den Punkt zielen, an dem die Drohne beim Einschlag ist
@@ -1490,6 +1543,7 @@ function step(real) {
       }
     }
     updateHud();
+    $('cineFlash').style.opacity = calm.matches ? 0 : finisher.white * 0.45;
     map.drawMini();
     if (player.helmetView && !player.suitUp) drawHelmet(dt);
     else helmet.clear();
@@ -1522,7 +1576,7 @@ renderer.compileAsync(scene, camera);
 
 const hitboxes = new HitboxView(scene, world);
 const dev = new DevTools({
-  player, deck, ults, progress, missions, world, squad, room, crew, spawns, gainXp,
+  player, deck, ults, finisher, progress, missions, world, squad, room, crew, spawns, gainXp,
   show({ boxes, bare }) {
     hitboxes.update(boxes, player.position);
     document.body.classList.toggle('bare', bare);
@@ -1538,7 +1592,7 @@ const dev = new DevTools({
     return 'Bild liegt in deinen Downloads';
   },
   calls: () => renderer.info.render.calls,
-  busy: () => (dead > 0 || lift.active || launch.active || dresser.active || sentry.busy || player.suitUp ? 'Warte kurz, bis der laufende Ablauf vorbei ist' : null),
+  busy: () => (dead > 0 || finisher.active || lift.active || launch.active || dresser.active || sentry.busy || player.suitUp ? 'Warte kurz, bis der laufende Ablauf vorbei ist' : null),
   changed() {
     saveProgress();
     applyProgress();
@@ -1556,7 +1610,7 @@ const dev = new DevTools({
 });
 // Zugriff für die Browser-Konsole, z. B. game.player.energy = 100; nur mit Freigabe oder beim Testen auf dem eigenen Rechner
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
-const access = { dev, renderer, ults, squad, skilltree, progress, applyProgress, gainXp, missions, board, sentry, terminal, dresser, rig, stands, cores, room, crew, map, lift, launch, player, deck, station, wardrobe, effects, sound, world, look, camera, keys, step, render: draw };
+const access = { dev, renderer, ults, finisher, squad, skilltree, progress, applyProgress, gainXp, missions, board, sentry, terminal, dresser, rig, stands, cores, room, crew, map, lift, launch, player, deck, station, wardrobe, effects, sound, world, look, camera, keys, step, render: draw };
 const pass = new Pass({
   send: message => room.send(message),
   changed() {
