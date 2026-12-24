@@ -770,6 +770,20 @@ await check('Drohnen umfliegen auch runde Türme', () => {
   return same(inside, []);
 });
 
+// ---------- Turm ----------
+
+await check('Turm: Glaskanzel trägt bis zur Dachkante, Einflughalle bleibt frei, Rückwand ist dicht', async () => {
+  const { TOWER } = await import('./tower.js');
+  fresh();
+  const { player, world } = game;
+  const [c, s] = [Math.cos(TOWER.yaw), Math.sin(TOWER.yaw)];
+  const at = (x, y, z) => player.position.clone().set(TOWER.x + x * c + z * s, TOWER.deck + y, TOWER.z - x * s + z * c);
+  const roof = [[0, -20], [11, -31], [-11, -31], [12, -4]].map(([x, z]) => { const p = at(x, 40, z); return Math.round(world.floorAt(p.x, p.z, p.y) - TOWER.deck); });
+  const solid = [[0, 23.5, -20], [0, 23, -32], [11, 23.5, -30], [0, -6, 35], [0, 65, 30]].map(p => world.blocked(at(...p)));
+  const free = [[0, 5, -20], [0, 9, -10], [0, 11.8, -31]].map(p => world.blocked(at(...p)));
+  return same([roof, solid, free], [[24, 24, 24, 24], [true, true, true, true, true], [false, false, false]]);
+});
+
 // ---------- Küste von Malibu ----------
 
 await check('Villa Malibu: alle Ebenen tragen, Wege und Treppen sind begehbar, kein Anflug klemmt', async () => {
