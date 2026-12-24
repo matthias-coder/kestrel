@@ -1,8 +1,9 @@
 // lab.js – Nano-Reaktor links neben der Startbahn: hier schwebt der eine Elektromagnet, aus dem der Nano-Anzug wächst
 import * as THREE from 'three';
+import { SUITS } from './suits.js';
 import { TOWER, VAULT } from './tower.js';
 
-const NANO = 3;    // Nummer des Nano-Anzugs in suits.js
+const NANO = SUITS.findIndex(suit => suit.nano);
 const X = -17.6;   // Mitte des Reaktors
 const Z = -24;
 const HOVER = 2;   // Höhe des Kerns
@@ -97,7 +98,7 @@ export function buildLab({ root, box, can, beam, add, block, toWorld, sign, moni
   const [wx, wz] = toWorld(X, Z);
   const [sx, sz] = toWorld(X + 3.4, Z);
   const core = {
-    core: true, suit: NANO, name: null, paint: null, light: { material: light }, parent: root, figure: null,
+    core: true, suit: NANO, light: { material: light }, parent: root, figure: null,
     local: new THREE.Vector3(X, HOVER, Z), position: new THREE.Vector3(wx, VAULT.floor, wz),
     spot: new THREE.Vector3(sx, VAULT.floor + 0.055, sz), heading: TOWER.yaw - Math.PI / 2,
   };

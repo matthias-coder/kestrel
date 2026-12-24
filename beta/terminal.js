@@ -1,5 +1,6 @@
 // terminal.js – Oberfläche des Anzug-Terminals: Auswahl links, Datenblatt rechts, dazwischen dreht sich die Figur
-import { toHex } from './colorwheel.js';
+
+const toHex = value => `#${value.toString(16).padStart(6, '0')}`;
 
 const element = (tag, props = {}, ...children) => {
   const node = Object.assign(document.createElement(tag), props);
@@ -25,7 +26,7 @@ export class Terminal {
     });
   }
 
-  // items: [{ title, name, note, colors: { armor, trim, glow }, stats: [{ label, value, text }], abilities: [name], tags: [..3] }]
+  // items: [{ title, note, colors: { armor, trim, glow }, stats: [{ label, value, text }], abilities: [name], tags: [..3] }]
   // worn: Nummer des getragenen Anzugs oder -1; dressed: trägt gerade irgendeinen
   show(items, worn, dressed) {
     Object.assign(this, { items, worn, dressed, open: true });
@@ -35,7 +36,7 @@ export class Terminal {
       const chips = element('i', { className: 'chips' });
       chips.style.background = `linear-gradient(115deg, ${toHex(armor)} 0 52%, ${toHex(trim)} 52% 80%, ${toHex(glow)} 80%)`;
       const row = element('button', { type: 'button', role: 'option', onclick: () => this.select(i), ondblclick: () => this.wear() },
-        chips, element('b', { textContent: item.title }), element('span', { textContent: item.name ?? 'Werksfarben' }));
+        chips, element('b', { textContent: item.title }));
       if (i === worn) row.append(element('em', { textContent: 'angelegt' }));
       return row;
     }));
@@ -50,7 +51,7 @@ export class Terminal {
     if (dressed) foot.append(element('button', { type: 'button', className: 'quiet', textContent: 'Anzug ablegen', onclick: () => this.leave(this.onStrip) }));
     foot.append(this.go, element('button', { type: 'button', className: 'quiet', textContent: 'Schließen', onclick: () => this.leave(this.onClose) }));
     this.root.replaceChildren(this.lines, ...this.tags,
-      element('header', {}, element('h2', { textContent: 'Anzug-Terminal' }), element('p', { textContent: 'Der Nano-Anzug wächst aus seinem Elektromagneten. Er schwebt im Reaktor links neben der Startbahn.' })),
+      element('header', {}, element('h2', { textContent: 'Anzug-Terminal' }), element('p', { textContent: 'Mark 50 wächst aus seinem Elektromagneten. Der schwebt im Reaktor links neben der Startbahn.' })),
       this.list, this.sheet, foot);
     this.select(Math.max(0, worn));
   }
@@ -68,7 +69,7 @@ export class Terminal {
     const current = this.worn >= 0 && this.worn !== i ? this.items[this.worn] : null;
     this.sheet.replaceChildren(
       element('h3', { textContent: item.title }),
-      element('p', { textContent: item.name ? `${item.name}, ${item.note}` : item.note }),
+      element('p', { textContent: item.note }),
       element('dl', {}, ...item.stats.flatMap(({ label, value, text }, k) => {
         const bar = element('div', {}, element('i'));
         bar.firstChild.style.width = `${Math.round(Math.min(1, value) * 100)}%`;

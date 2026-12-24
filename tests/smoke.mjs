@@ -94,7 +94,7 @@ await context.addInitScript(() => {
   const waiting = [];
   window.requestAnimationFrame = callback => waiting.push(callback);
   window.drawFrames = count => { for (let i = 0; i < count; i++) for (const callback of waiting.splice(0)) callback(performance.now()); };
-  if (localStorage.getItem('kestrel-beta-mods-v1') === null) localStorage.setItem('kestrel-beta-mods-v1', JSON.stringify([{}, { abilities: ['nova', 'core'] }]));
+  if (localStorage.getItem('kestrel-beta-anzuege-v1') === null) localStorage.setItem('kestrel-beta-anzuege-v1', JSON.stringify({ mark43: { abilities: ['nova', 'core'] } }));
 });
 await open();
 
@@ -191,7 +191,7 @@ if (SHOTS) {
 
 await check('alter Stand: Gesperrtes ist weg', () => same(game.player.mods[1].abilities, ['dash', 'swarm', null]));
 
-await check('alter Stand ist auch im Speicher bereinigt', () => same(JSON.parse(localStorage.getItem('kestrel-beta-mods-v1'))[1].abilities, ['dash', 'swarm', null]));
+await check('alter Stand ist auch im Speicher bereinigt', () => same(JSON.parse(localStorage.getItem('kestrel-beta-anzuege-v1')).mark43.abilities, ['dash', 'swarm', null]));
 
 await check('Suchpulse: fünf, mit Großem Schwarm acht', () => {
   const count = (...skills) => {
@@ -844,10 +844,9 @@ await check('Garderobe: Wahl wirkt sofort, wird gespeichert, Anzug kommt zurück
   return same([...seen, player.suited], [true, false, 'frau', 'frau', 'dutt', 'umhang', false, true]);
 });
 
-await check('Anzüge: Zunder und Mark 50 im Regal, alle mit derselben Maske', () => {
+await check('Anzüge: nur Marks in der Halle, Mark 50 als Nano-Kern, alle mit derselben Maske', () => {
   onFoot(0);
   const { player } = game;
-  const worn = player.suitIndex;
   const bad = [];
   let mask = null;
   const suits = new Set([...game.stands, ...game.cores].map(s => s.suit));
@@ -859,59 +858,18 @@ await check('Anzüge: Zunder und Mark 50 im Regal, alle mit derselben Maske', ()
     const shown = player.pieces.filter(p => p.mesh.visible && p.mesh.parent === player.maskHinge).map(p => player.pieces.indexOf(p)).join();
     mask ??= shown;
     if (!shown || shown !== mask) bad.push(`${player.suit.id}: andere Maske`);
-    if (player.pieces.some(p => p.only === 'zenit' && p.mesh.visible && p.mesh.parent === player.head)) bad.push(`${player.suit.id}: Finnen am Helm`);
     player.group.traverse(o => { if (o.isMesh && o.geometry.attributes.position.array.some(Number.isNaN)) bad.push(`${player.suit.id}: kaputte Form`); });
   }
-  const zunder = [...suits].find(suit => { player.setSuit(suit); return player.suit.id === 'zunder'; });
-  if (zunder === undefined) bad.push('Zunder fehlt in der Halle');
-  else {
-    if (player.livery.liveryOn.value !== 1) bad.push('Flammenlack fehlt');
-    player.setSuit(0);
-    if (player.livery.liveryOn.value !== 0) bad.push('Flammenlack bleibt am nächsten Anzug hängen');
-  }
-  // Mark 50 steht in der Halle und ist in allem mindestens so gut wie jeder andere Anzug
-  const best = [...suits].find(suit => { player.setSuit(suit); return player.suit.id === 'mark50'; });
-  if (best === undefined) bad.push('Mark 50 fehlt in der Halle');
-  else {
-    const top = { ...player.tuning };
-    for (const suit of suits) {
-      if (suit === best) continue;
-      player.setSuit(suit);
-      for (const key of ['flySpeed', 'boostSpeed', 'climbSpeed', 'accel', 'launchSpeed', 'recharge', 'hyperSpeed', 'shotSize', 'shotReach', 'shotDamage']) if (!(top[key] > player.tuning[key] || (key !== 'flySpeed' && top[key] === player.tuning[key]))) bad.push(`${player.suit.id}: ${key} besser als Mark 50`);
-      for (const key of ['boostDrain', 'shotCost', 'shotCooldown', 'rollTime']) if (top[key] > player.tuning[key]) bad.push(`${player.suit.id}: ${key} sparsamer als Mark 50`);
-    }
-  }
-  player.setSuit(worn);
-  return bad.length === 0 || bad.join(' | ');
-});
-
-await check('Koffer: aufsteigen, zusammenfalten, im freien Fall', () => {
-  const kurier = [...game.cores, ...game.stands].find(s => game.player.setSuit(s.suit) || game.player.suit.kase).suit;
-  const drop = height => {
-    onFoot(height);
-    const { player } = game;
-    player.setSuit(kurier);
-    player.finishSuitUp();
-    player.undress();
-    return player;
-  };
-  const player = drop(0);
-  run(0.2);
-  const held = [player.suited, player.kase.root.visible];
-  press('KeyN');
-  run(6);
-  const worn = [player.suited, player.kase.root.visible];
-  press('KeyN');
-  run(4);
-  const folded = [player.suited, player.suitUp, player.kase.root.visible, player.pieces.some(p => p.mesh.visible)];
-  drop(60);
-  run(0.4);
-  press('KeyN');
-  run(4);
-  const saved = [player.suited, player.group.visible];
+  const names = list => list.map(stand => { player.setSuit(stand.suit); return player.suit.id; }).join();
+  if (names(game.stands) !== 'mark22,mark43,mark45,mark46,mark47') bad.push(`Regal: ${names(game.stands)}`);
+  if (names(game.cores) !== 'mark50' || !player.portable) bad.push(`Reaktor: ${names(game.cores)}`);
   player.setSuit(0);
+  if (player.livery.liveryOn.value !== 1) bad.push('Flammenlack fehlt');
+  player.setSuit(1);
+  if (player.livery.liveryOn.value !== 0) bad.push('Flammenlack bleibt am nächsten Anzug hängen');
+  player.setSuit(usual);
   player.finishSuitUp();
-  return same([held, worn, folded, saved], [[false, true], [true, false], [false, null, true, false], [true, true]]);
+  return bad.length === 0 || bad.join(' | ');
 });
 
 await check('Offenes Menü schützt vor Schüssen, die schon fliegen', () => {
@@ -1061,17 +1019,16 @@ await check('Taste 3: leer mit Hinweis, belegt löst sie aus', () => {
 await check('Werkstatt: nur Freigeschaltetes, drei Tasten, Tauschen', () => {
   fresh('core');
   const { station, player } = game;
-  station.tab = 'Fähigkeiten';
-  station.show('Test', player.mods[0], []);
+  station.show('Test', player.mods[0], [], 0xffffff);
   const root = document.querySelector('#station');
   const click = id => root.querySelector(`[data-id="${id}"]`).click();
-  const seen = [root.querySelectorAll('.card').length, root.querySelectorAll('.slots button').length];
+  const seen = [root.querySelectorAll('.card').length, root.querySelectorAll('.slots button').length, root.querySelectorAll('.swatch, .chip, [role=tab]').length];
   click('slot-2'); click('ability-core');
   const placed = [...player.suit.abilities];
   click('ability-dash');
   const swapped = [...player.suit.abilities];
   station.close();
-  return same([seen, placed, swapped], [[3, 3], ['dash', 'swarm', 'core'], ['core', 'swarm', 'dash']]);
+  return same([seen, placed, swapped], [[3, 3, 0], ['dash', 'swarm', 'core'], ['core', 'swarm', 'dash']]);
 });
 
 await check('Anzug-Terminal öffnet mit leerer Taste', () => {
@@ -1129,7 +1086,7 @@ await check('T öffnet nichts über einem anderen Menü', () => {
   const attempt = name => { press('KeyT'); seen[name] = skilltree.open; skilltree.close(); };
   press('KeyJ'); attempt('Einsätze'); board.close();
   press('KeyK'); attempt('Karte'); map.close();
-  station.show('Test', player.mods[0], []); attempt('Werkstatt'); station.close();
+  station.show('Test', player.mods[0], [], 0xffffff); attempt('Werkstatt'); station.close();
   press('KeyT', { ctrlKey: true }); seen.Strg = skilltree.open; skilltree.close();
   for (const [name, object] of Object.entries({ lift, launch, dresser })) {
     Object.defineProperty(object, 'active', { value: true, configurable: true, writable: true });
@@ -1266,7 +1223,7 @@ await step('Eingabetaste gedrückt halten belegt keine Taste um', async () => {
 await check('Balken in der Werkstatt bleiben im Rahmen', () => {
   const { station, player } = game;
   game.skilltree.close();
-  station.show('Test', player.mods[0], [{ label: 'Ausdauer', value: 1.36, text: '9.5 s' }]);
+  station.show('Test', player.mods[0], [{ label: 'Ausdauer', value: 1.36, text: '9.5 s' }], 0xffffff);
   const { width } = document.querySelector('#station .stats i').style;
   station.close();
   return same(width, '100%');
@@ -1433,7 +1390,7 @@ await check('Alle Ults lassen sich zusammen freischalten und im Baum wechseln', 
   skilltree.close();
   press('KeyZ');
   press('KeyY');
-  got.push(ults.chosen, ults.charge, JSON.parse(localStorage.getItem('kestrel-beta-mods-v1'))[game.player.suitIndex].ult);
+  got.push(ults.chosen, ults.charge, JSON.parse(localStorage.getItem('kestrel-beta-anzuege-v1'))[game.player.suit.id].ult);
   return same(got, [3, 'unibeam', 'timestop', 'shield', 'unibeam', 'timestop', 'timestop', 70, 'timestop']);
 });
 
@@ -1877,14 +1834,16 @@ await check('Browser-Cache: jede Spieldatei wird mit ihrer Kennung geladen', () 
   return same([files.length > 40, bare, /Stand \d/.test(text('#stand'))], [true, [], true]);
 });
 
-await check('Früheres gelbgrünes Werkslicht wird beim Laden ersetzt', async () => {
+await check('Alte Spielstände: Belegung von Zunder und Nano-Anzug zieht zu Mark 22 und Mark 50 um', async () => {
   const { loadMods } = await import('./mods.js');
-  const key = 'kestrel-beta-mods-v1';
-  const before = localStorage.getItem(key);
-  localStorage.setItem(key, JSON.stringify([{ glow: 0xd2ff4a, visor: 0xd2ff4a }, { glow: 0xffa24d }]));
-  const [first, second] = loadMods();
-  if (before === null) localStorage.removeItem(key); else localStorage.setItem(key, before);
-  return same([first.glow, first.visor, second.glow], [0x4fb4ff, 0x4fb4ff, 0xffa24d]);
+  const [now, old] = ['kestrel-beta-anzuege-v1', 'kestrel-beta-mods-v1'];
+  const before = localStorage.getItem(now);
+  localStorage.removeItem(now);
+  localStorage.setItem(old, JSON.stringify([{ abilities: ['nova'] }, {}, {}, { abilities: ['core', 'dash'], ult: 'shield' }, {}, {}, { abilities: ['magnet'] }]));
+  const mods = loadMods();
+  localStorage.removeItem(old);
+  localStorage.setItem(now, before);
+  return same([mods.length, mods[0], mods[1].abilities[0], mods[5]], [6, { abilities: ['magnet', null, null], ult: null }, 'dash', { abilities: ['core', 'dash', null], ult: 'shield' }]);
 });
 
 // ---------- Entwicklerkonsole ----------
@@ -1912,8 +1871,8 @@ await check('Konsole mit Freigabe: Befehle wirken', async () => {
   await good('zurück');
   if (!same([progress.xp, progress.owned.size], before)) bad.push('zurück');
   await good('gott');
-  await good('anzug zenit');
-  if (!player.suited || player.suit.id !== 'zenit') bad.push('anzug');
+  await good('anzug mark43');
+  if (!player.suited || player.suit.id !== 'mark43') bad.push('anzug');
   await good('tp 100 200 100');
   player.vigor.hit(1000);
   game.step(0.02);

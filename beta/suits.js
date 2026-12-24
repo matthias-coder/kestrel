@@ -1,88 +1,74 @@
-// suits.js – die Anzüge: Werksfarben, Körperbau und Flugverhalten
-// (eigene Farben und Teile aus der Werkstatt liegen darüber, siehe mods.js)
+// suits.js – die Anzüge: Farben, Körperbau und Flugverhalten
+// Reihenfolge nach Mark-Nummer, und jeder ist in jedem Wert besser als der davor (geprüft in tests/anzuege.test.mjs)
 // tuning überschreibt einzelne Werte aus TUNING in player.js
 
 export const SUITS = [
   {
-    id: 'kestrel',
-    name: 'Kestrel',
-    note: 'ausgewogen',
-    armor: 0x0f5964, trim: 0xe6dfd0, glow: 0x4fb4ff,
-    bulk: 1,
-    tuning: {},
-  },
-  {
-    id: 'basalt',
-    name: 'Basalt',
-    note: 'schwer, harter Start, dicke Pulse',
-    armor: 0x3b404e, trim: 0x93a6b8, glow: 0x6fe6ff,
-    bulk: 1.22,
-    tuning: {
-      flySpeed: 28, boostSpeed: 64, climbSpeed: 17, accel: 2.1, launchSpeed: 32, boostDrain: 15, sonicSpeed: 52,
-      shotCost: 9, shotCooldown: 0.34, shotSize: 2.4, shotReach: 4, rollTime: 0.85,
-    },
-  },
-  {
-    id: 'mistral',
-    name: 'Mistral',
-    note: 'leicht, schnell, durstig',
-    armor: 0xd5d8ea, trim: 0x54468f, glow: 0xff9be6,
-    bulk: 0.88,
-    tuning: {
-      flySpeed: 41, boostSpeed: 94, climbSpeed: 25, accel: 3.4, boostDrain: 29, sonicSpeed: 76, hyperSpeed: 220,
-      shotCost: 3, shotCooldown: 0.11, shotSize: 0.7, rollTime: 0.55, rollKick: 21,
-    },
-  },
-  {
-    id: 'polar',
-    name: 'Polar',
-    note: 'wächst aus dem Elektromagneten, mit N überall an- und ablegbar',
-    nano: true, // wächst aus dem Magnetkern statt aus Einzelteilen
-    armor: 0x1d2b5c, trim: 0xc3cbd6, glow: 0x6fe6ff,
-    bulk: 0.94,
-    tuning: {
-      flySpeed: 37, boostSpeed: 85, climbSpeed: 22, accel: 3, boostDrain: 24, recharge: 24, sonicSpeed: 68, hyperSpeed: 205,
-    },
-  },
-  {
-    id: 'zenit',
-    name: 'Zenit',
-    note: 'glatte Schalen, kräftiger Schub aus Handgelenken und Sohlen',
-    armor: 0x12774c, trim: 0xd9dfe0, glow: 0xb8f2ff,
-    bulk: 1,
-    hover: 'glide', tuck: true, soles: true, stoop: 0.14,
-    tuning: {
-      flySpeed: 36, boostSpeed: 90, climbSpeed: 24, accel: 2.8, launchSpeed: 28, boostDrain: 25, recharge: 18, sonicSpeed: 70, hyperSpeed: 210,
-    },
-  },
-  {
-    id: 'kurier',
-    name: 'Kurier',
-    note: 'Aktenkoffer, mit N überall draufsteigen und anziehen',
-    kase: true, // faltet sich zum Koffer zusammen, siehe koffer.js
-    armor: 0x7c4530, trim: 0x2a2d36, glow: 0xffdcb0,
-    bulk: 0.94,
-    tuning: {
-      flySpeed: 38, boostSpeed: 84, climbSpeed: 24, accel: 3.3, boostDrain: 26, sonicSpeed: 67, shotCost: 3, shotCooldown: 0.13, shotSize: 0.85, rollTime: 0.6, rollKick: 19,
-    },
-  },
-  {
-    id: 'zunder',
-    name: 'Zunder',
-    note: 'schwarzer Stahl, Flammenlack, brachialer Schub mit kurzem Atem',
+    id: 'mark22',
+    name: 'Mark 22',
+    note: 'schwarzer Stahl mit Flammenlack, der Einstieg',
     armor: 0x33363d, trim: 0xa4abb4, glow: 0xf2f6ff,
     livery: { main: 0x9c0d16, fire: 0xf2b04a }, // zweite Lackfarbe und Flammen, siehe player.js
     bulk: 1.06,
     soles: true,
     tuning: {
-      flySpeed: 38, boostSpeed: 97, climbSpeed: 24, accel: 3.2, launchSpeed: 31, boostDrain: 30, sonicSpeed: 74, hyperSpeed: 222,
-      shotCost: 6, shotCooldown: 0.2, shotSize: 1.4, rollTime: 0.6, rollKick: 20,
+      flySpeed: 36, boostSpeed: 82, climbSpeed: 21, accel: 2.7, launchSpeed: 26, boostDrain: 21.5, recharge: 17, sonicSpeed: 64, hyperSpeed: 200,
+      shotCost: 4, shotCooldown: 0.16, shotSize: 1.2, shotReach: 0.5, shotDamage: 1, rollTime: 0.66, rollKick: 17,
+    },
+  },
+  {
+    id: 'mark43',
+    name: 'Mark 43',
+    note: 'goldene Arme und Schenkel, runder Reaktor, solide in allem',
+    armor: 0x9c1018, trim: 0xc79d47, glow: 0xeaf6ff,
+    bulk: 1,
+    hover: 'glide', tuck: true, soles: true, stoop: 0.14,
+    tuning: {
+      flySpeed: 37.5, boostSpeed: 86, climbSpeed: 22.5, accel: 2.9, launchSpeed: 28, boostDrain: 20, recharge: 19, sonicSpeed: 67, hyperSpeed: 208,
+      shotCost: 3.8, shotCooldown: 0.15, shotSize: 1.4, shotReach: 1, shotDamage: 1.15, rollTime: 0.62, rollKick: 18.5,
+    },
+  },
+  {
+    id: 'mark45',
+    name: 'Mark 45',
+    note: 'runde Schalen und goldene Rippenrahmen, breitere Pulse',
+    armor: 0x7a1519, trim: 0xb99c5c, glow: 0xffffff,
+    bulk: 1.04,
+    hover: 'glide', tuck: true, soles: true, stoop: 0.14,
+    tuning: {
+      flySpeed: 38.5, boostSpeed: 89, climbSpeed: 23.5, accel: 3, launchSpeed: 29, boostDrain: 19, recharge: 20, sonicSpeed: 69, hyperSpeed: 213,
+      shotCost: 3.6, shotCooldown: 0.145, shotSize: 1.6, shotReach: 1.5, shotDamage: 1.25, rollTime: 0.6, rollKick: 19.5,
+    },
+  },
+  {
+    id: 'mark46',
+    name: 'Mark 46',
+    note: 'Lichter am ganzen Körper, wendig und ausdauernd',
+    armor: 0x7f0e18, trim: 0xc9b083, glow: 0xe9f4ff,
+    bulk: 1,
+    hover: 'glide', tuck: true, soles: true, stoop: 0.14,
+    tuning: {
+      flySpeed: 40, boostSpeed: 92, climbSpeed: 24.5, accel: 3.2, launchSpeed: 30, boostDrain: 18, recharge: 21.5, sonicSpeed: 71, hyperSpeed: 218,
+      shotCost: 3.4, shotCooldown: 0.135, shotSize: 1.8, shotReach: 2.2, shotDamage: 1.4, rollTime: 0.57, rollKick: 20.5,
+    },
+  },
+  {
+    id: 'mark47',
+    name: 'Mark 47',
+    note: 'silberner Körper, rote Brust, der zweitstärkste',
+    armor: 0xa3101d, trim: 0xcbb079, glow: 0xeefaff,
+    bulk: 1,
+    hover: 'glide', tuck: true, soles: true, stoop: 0.14,
+    tuning: {
+      flySpeed: 42, boostSpeed: 95, climbSpeed: 25.5, accel: 3.4, launchSpeed: 32, boostDrain: 16.5, recharge: 23, sonicSpeed: 73, hyperSpeed: 224,
+      shotCost: 3.2, shotCooldown: 0.125, shotSize: 2.1, shotReach: 3, shotDamage: 1.6, rollTime: 0.54, rollKick: 21.5,
     },
   },
   {
     id: 'mark50',
     name: 'Mark 50',
-    note: 'der stärkste: schneller als alle anderen, mit der größten Schusskraft',
+    note: 'Nano-Anzug und der stärkste von allen: wächst aus dem Elektromagneten, mit N überall an- und ablegbar',
+    nano: true, // wächst aus dem Magnetkern statt aus Einzelteilen
     armor: 0x960b19, trim: 0xcda650, glow: 0xe6fcff,
     bulk: 1,
     hover: 'glide', tuck: true, soles: true, stoop: 0.14,

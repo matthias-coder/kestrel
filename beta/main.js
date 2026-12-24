@@ -120,21 +120,15 @@ function gainXp(amount) {
 let levelNote = null; // wartet, bis der laufende Hinweis gelesen ist
 
 const { stands, cores, rig, bench, mirror, spawns } = world.hall;
-stands.sort((a, b) => !!a.paint - !!b.paint || a.suit - b.suit); // Werksanzüge zuerst, so steht es auch im Terminal
 const allStands = [...stands, ...cores];
-function buildFigure(stand) {
-  if (stand.figure) {
-    stand.parent.remove(stand.figure);
-    if (!stand.core) stand.figure.traverse(o => o.material?.dispose());
-  }
-  stand.figure = stand.core ? player.makeCore(stand.suit, stand.paint) : player.makeMannequin(stand.suit, stand.paint);
+for (const stand of allStands) {
+  stand.figure = stand.core ? player.makeCore(stand.suit) : player.makeMannequin(stand.suit);
   stand.figure.position.copy(stand.local);
-  stand.light.material.color.setHex(stand.paint?.glow ?? player.mods[stand.suit].glow);
+  stand.light.material.color.setHex(SUITS[stand.suit].glow);
   stand.parent.add(stand.figure);
 }
-allStands.forEach(buildFigure);
-const isWorn = stand => (player.suited || !!player.suitUp || player.portable) && stand.suit === player.suitIndex && stand.paint === (player.paint ?? null);
-const isPosted = stand => !!player.sentrySpot && stand.suit === player.suitIndex && stand.paint === (player.paint ?? null); // steht als Wächter draußen
+const isWorn = stand => (player.suited || !!player.suitUp || player.portable) && stand.suit === player.suitIndex;
+const isPosted = stand => !!player.sentrySpot && stand.suit === player.suitIndex; // steht als Wächter draußen
 function updateStands() {
   for (const stand of allStands) stand.figure.visible = !isWorn(stand) && !isPosted(stand);
 }
@@ -480,18 +474,15 @@ function toggleHelmet() {
   lock.drone = null;
 }
 
-const standName = stand => SUITS[stand.suit].name + (stand.name ? ` „${stand.name}“` : '');
-
 // ---------- Anlegen: am Terminal mit Roboterarmen, am Nano-Reaktor direkt aus dem Kern ----------
 
 const dresser = new Dresser(rig, player, scene, sound, {
   apply(stand) {
-    player.paint = stand.paint;
     player.setSuit(stand.suit);
     player.showPieces(false);
     for (const other of allStands) other.figure.visible = other !== stand;
     room.sendLook(lookOf(player));
-    toast(standName(stand));
+    toast(SUITS[stand.suit].name);
   },
   done() {
     updateStands();
@@ -532,7 +523,7 @@ const onFoot = () => started && !player.flying && player.peak === null && !playe
 const isNear = (spot, reach) => Math.hypot(spot.x - player.position.x, spot.z - player.position.z) < reach && Math.abs(spot.y - player.position.y) < 1.5;
 const atTerminal = () => onFoot() && isNear(rig.spot, 2.3);
 
-// Nano-Reaktor: erst Kern nehmen, danach hier den Anzug gestalten
+// Nano-Reaktor: erst Kern nehmen, danach hier die Fähigkeiten wählen
 const nearCore = () => (onFoot() ? cores.find(core => isNear(core.spot, 1.8)) ?? null : null);
 function useCore(core) {
   if (!isWorn(core)) dress(core);
@@ -546,7 +537,7 @@ const bars = tuning => {
     { label: 'Flug', value: flySpeed / 45, text: `${Math.round(flySpeed * 3.6)} km/h` },
     { label: 'Schub', value: boostSpeed / 100, text: `${Math.round(boostSpeed * 3.6)} km/h` },
     { label: 'Wendigkeit', value: accel / 3.6, text: accel.toFixed(1) },
-    { label: 'Startwucht', value: launchSpeed / 34, text: String(launchSpeed) },
+    { label: 'Startwucht', value: launchSpeed / 34, text: launchSpeed.toFixed(0) },
     { label: 'Ausdauer', value: 100 / boostDrain / 7, text: `${(100 / boostDrain).toFixed(1)} s` },
   ];
 };
@@ -582,13 +573,13 @@ function openTerminal() {
   rig.spin.angle = 0.35;
   $('hud').hidden = true;
   terminal.show(stands.map(stand => {
-    const suit = { ...SUITS[stand.suit], ...player.mods[stand.suit], ...stand.paint };
+    const suit = { ...SUITS[stand.suit], ...player.mods[stand.suit] };
     const tuning = player.tune(SUITS[stand.suit].tuning);
     return {
-      title: suit.name, name: stand.name, note: suit.note, colors: suit, stats: bars(tuning),
+      title: suit.name, note: suit.note, colors: suit, stats: bars(tuning),
       abilities: suit.abilities.map(id => ABILITIES[id]?.name ?? 'leer'),
       tags: [
-        ['Puls', tuning.shotSize > 1.5 ? 'schwer, trifft breit' : tuning.shotSize < 1 ? 'klein, sehr schnell' : 'ausgewogen'],
+        ['Puls', `${Math.round(tuning.shotDamage * 100)} % Schaden, ${(1 / tuning.shotCooldown).toFixed(1)} pro Sekunde`],
         ['Magnetkern', `${(100 / tuning.recharge).toFixed(1)} s bis voll`],
         ['Triebwerk', tuning.hyperSpeed ? `Überschall, ${Math.round(shownSpeed(tuning.hyperSpeed) * 3.6)} km/h` : 'ohne Überschall'],
       ],
@@ -625,22 +616,15 @@ const stationSpot = new THREE.Vector3(bench.x, bench.y, bench.z);
 let insideBefore = false;
 
 const station = new Station($('station'), {
-  onChange(mods, done) {
+  onChange(mods) {
     player.mods[player.suitIndex] = mods;
-    player.paint = null; // Sonderlackierung geht in die eigene Gestaltung über
     player.setSuit(player.suitIndex);
-    const stats = bars(player.tuning);
-    if (!done) return stats;
-    room.sendLook(lookOf(player));
     saveMods(player.mods);
     sound.play('clamp');
-    return stats;
   },
-  onReset: () => defaultMods(player.suitIndex),
+  onReset: () => ({ ...player.mods[player.suitIndex], abilities: defaultMods().abilities }),
   unlocked: () => progress.abilities,
   onClose() {
-    for (const stand of allStands) if (stand.suit === player.suitIndex && !stand.paint) buildFigure(stand);
-    updateStands();
     if (insideBefore) toggleHelmet();
     look.yaw = player.heading;
     look.pitch = -0.05;
@@ -684,7 +668,7 @@ function openStation(spot, yaw) {
   player.velocity.set(0, 0, 0);
   player.heading = yaw; // Blick in die Halle, hinter der Figur leuchtet Werkbank oder Reaktor
   $('hud').hidden = true;
-  station.show(player.suit.name, { ...player.mods[player.suitIndex], ...player.paint }, bars(player.tuning), !!player.suit.nano);
+  station.show(player.suit.name, player.mods[player.suitIndex], bars(player.tuning), player.suit.glow);
   fitView();
 }
 
@@ -836,7 +820,7 @@ addEventListener('keydown', e => {
     if (!player.suited && e.code === 'Space') { player.jump(); return; }
     if (!player.suited && e.code === 'KeyN') {
       if (sentry.out) toggleSentry();
-      else if (player.portable) player.startCarried(false);
+      else if (player.portable) player.startNano(false);
       else toast('Wähle zuerst am Terminal einen Anzug');
       return;
     }
@@ -845,7 +829,7 @@ addEventListener('keydown', e => {
       else if (player.flying) toast('Zum Ablegen erst landen');
       else {
         if (player.helmetView) toggleHelmet();
-        player.startCarried(true);
+        player.startNano(true);
       }
     }
     if (player.suited && e.code === 'KeyH' && !player.helmetView) {
@@ -1260,7 +1244,7 @@ function updateHud() {
   if (atTerminal()) $('promptText').textContent = player.suited ? 'Anzug-Terminal öffnen' : 'Anzug am Terminal auswählen';
   if (pad) $('promptText').textContent = 'Startstrecke zünden';
   if (way) $('promptText').textContent = way === 'down' ? 'Andocken und zur Anzughalle fahren' : 'Zum Landedeck hochfahren';
-  if (atStation()) $('promptText').textContent = 'Werkstatt öffnen';
+  if (atStation()) $('promptText').textContent = 'Fähigkeiten wählen';
   if (atMirror()) $('promptText').textContent = 'Garderobe öffnen';
   for (let slot = 0; slot < SLOTS; slot++) {
     const { name, ready, active, charges } = deck.status(slot) ?? { name: 'leer', ready: 0, active: false };
@@ -1275,7 +1259,7 @@ function updateHud() {
   drawBoss();
   $('death').hidden = dead <= 0;
   if (dead > 0) $('deathTime').textContent = Math.ceil(dead);
-  if (near) $('promptText').textContent = isWorn(near) ? (player.suited ? 'Nano-Anzug gestalten' : 'Nano-Anzug anlegen') : 'Nano-Kern nehmen';
+  if (near) $('promptText').textContent = isWorn(near) ? (player.suited ? 'Fähigkeiten wählen' : 'Nano-Anzug anlegen') : 'Nano-Kern nehmen';
   const { action } = missions;
   if (action && !near && !pad) {
     $('prompt').hidden = false;
@@ -1291,7 +1275,7 @@ function updateHud() {
   } else if ($('prompt').hidden && !player.suited && player.portable && (onFoot() || falling) && !dresser.active) {
     $('prompt').hidden = false;
     key.textContent = 'N';
-    $('promptText').textContent = falling ? 'Anzug rufen' : player.suit.kase ? 'Auf den Koffer steigen' : 'Nano-Anzug anlegen';
+    $('promptText').textContent = falling ? 'Anzug rufen' : 'Nano-Anzug anlegen';
   }
   $('skip').hidden = !(player.suitUp && !player.suitUp.rush) && !dresser.active && !(sentry.busy && !sentry.catching) && !(lift.active && lift.stage === 2);
   $('marker').style.visibility = world.underground ? 'hidden' : '';
@@ -1368,7 +1352,7 @@ function drawSuitHud() {
   mark('keyFire', player.aimTime > 0, player.energy < tuning.shotCost);
   mark('keyDown', keys.has('KeyC'), !player.flying);
   mark('keyMask', player.maskOpen);
-  $('keyNano').lastChild.textContent = player.suit.kase ? 'Zum Koffer falten' : player.suit.nano ? 'Anzug ablegen' : 'Aussteigen';
+  $('keyNano').lastChild.textContent = player.suit.nano ? 'Anzug ablegen' : 'Aussteigen';
 }
 
 // ---------- Schleife ----------
