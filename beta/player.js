@@ -11,6 +11,7 @@ import { dressCharacter } from './kleidung.js';
 import { ACTS, cycleLength, gait } from './bewegung.js';
 import { EARLY } from './fruehe.js';
 import { LEGION } from './legion.js';
+import { SPECIAL } from './spezial.js';
 import { MASKS } from './masken.js';
 import { BOOT, FOREARM, HELMET, NECK, PELVIS, SHIN_FORM, THIGH_FORM, TORSO, UPPER_ARM, globe, handParts, helmetShape, hull, panel, round } from './anatomie.js';
 import { merge } from './dronemodels.js';
@@ -217,7 +218,7 @@ const REDS = ['mark50', ...FINE]; // gemeinsamer glatter Grundkörper, Einsätze
 const MARKS = [...REDS, 'mark42'];
 // Bremsklappen: wie weit der Rücken dort weiter heraussteht als üblich. Mark 1, 38 und 39 tragen einen Kasten und haben keine
 const REAR = { mark5: -0.007, mark7: 0.032, mark22: 0.028, mark40: -0.002, mark41: -0.025, mark50: 0.007 };
-const PARTS = { ...EARLY, ...LEGION }; // Anzüge, die ihre Teile selbst mitbringen
+const PARTS = { ...EARLY, ...LEGION, ...SPECIAL }; // Anzüge, die ihre Teile selbst mitbringen
 const NO_FLAPS = ['mark1', 'mark38', 'mark39'];
 
 // Zweite Lackfarbe: weicher Übergang an Oberarmen und Oberschenkeln, Flammen auf den Schienbeinen.
@@ -568,7 +569,7 @@ export class Player {
     };
     const skin = (face, parent, options) => part(hull(face, options), dark, 0, 0, 0, parent);
 
-    // Mark 1 bis 14 bringen ihre Teile je Zone selbst mit, siehe fruehe.js und legion.js
+    // Mark 1 bis 21 bringen ihre Teile je Zone selbst mit, siehe fruehe.js, legion.js und spezial.js
     const leather = new THREE.MeshStandardMaterial({ color: 0x1f1915, roughness: 0.9 });
     const brass = new THREE.MeshStandardMaterial({ color: 0xa07a3a, metalness: 0.8, roughness: 0.4 });
     const chrome = new THREE.MeshStandardMaterial({ color: 0xe2e6ec, metalness: 0.9, roughness: 0.25 });

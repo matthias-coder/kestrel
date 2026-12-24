@@ -1,5 +1,6 @@
 // carrier.js – die „Albatros“: ein Flugzeugträger, den vier große Turbinen über dem Hudson in der Luft halten.
-// Bug zeigt nach -z des Schiffs, x nach Steuerbord, y = 0 ist das Flugdeck
+// Zwei Decks: hinten das breite obere (y = 0), nach vorn darunter hervor das schmale untere.
+// Bug zeigt nach -z des Schiffs, x nach Steuerbord
 import * as THREE from 'three';
 import { merge } from './dronemodels.js';
 import { makeSolid } from './koerper.js';
@@ -7,12 +8,18 @@ import { makeSolid } from './koerper.js';
 const { PI } = Math;
 export const CARRIER = { name: 'Albatros', x: 40, z: -400, deck: 182, yaw: 1.32 };
 const SIZE = 1.5;                // Maßstab: alle Maße unten sind vor dem Vergrößern
-const HALF = 88;                 // halbe Länge
-const TURBINE = { x: 49, y: -9, radius: 17, rows: [-47, 45] };
-// Umriss des Flugdecks; an Backbord ragt die schräge Landebahn heraus
-const OUTLINE = [[-11, -HALF], [12, -HALF], [20, -58], [25, -30], [27, 34], [22, HALF], [-21, HALF], [-30, 58], [-31, 6], [-24, -26], [-19, -56]];
+const HALF = 114;                // Länge vor der Mitte; das Heck endet bei z = 113
+const TURBINE = { x: 49, radius: 17, rows: [[-68, -12.8], [62, -9]] }; // je Reihe z und Höhe
+const LOWER = -7;                // Höhe des unteren Decks
+const BELOW = [[-13, -HALF], [13, -HALF], [17, -108], [18, -20], [18, 4], [-18, 4], [-18, -20], [-17, -108]];
+const ABOVE = [[-30, -6], [0, -20], [10, -18], [30, 0], [30, 88], [26, 102], [-20, 112], [-34, 86], [-34, 20]];
+// Baukörper unter dem oberen Deck, vorn zurückgesetzt: dort liegt das Hangarmaul
+const BODY = [[-24, 0], [0, -10], [8, -9], [24, 5], [24, 88], [21, 97], [-17, 105], [-27, 84], [-27, 20]];
+// Tragflügel um eine Turbine: x ab Schiffsmitte, z ab Turbinenmitte
+const WING = [[15, -25], [28, -21], [45, -21.5], [64, -17], [80, -7], [82, 6], [66, 17], [47, 21.5], [28, 21], [15, 26]];
+// Vorn läuft er als breiter Panzerstreifen neben der ganzen Bahn weiter
+const FRONT = [[15, -37], [23, -34], [27, -22], [45, -21.5], ...WING.slice(3, 8), [29, 21], [24, 28], [24, 57], [15, 57], [15, -5], [12.4, -15]];
 const PLATES = 15;               // Kantenlänge einer Texturkachel an der Bordwand
-const MAP = [-36, 36, -92, 92];  // Ausschnitt der Decktextur
 
 const toWorld = (x, z) => {
   const [c, s] = [Math.cos(CARRIER.yaw), Math.sin(CARRIER.yaw)];
@@ -20,10 +27,10 @@ const toWorld = (x, z) => {
 };
 
 // Umriss in Weltmaßen für die Karte
-export const carrierOutline = () => OUTLINE.map(([x, z]) => toWorld(x, z));
+export const carrierOutline = () => [...BELOW.slice(0, 3), [18, -10], ...ABOVE.slice(3), ABOVE[0], [-18, -11], BELOW[7]].map(([x, z]) => toWorld(x, z));
 // Darunter ist überall Platz; Drohnen fliegen tiefer unter dem ganzen Schiff durch
 const LOW = CARRIER.deck - 28 * SIZE;
-export const carrierTurbines = () => TURBINE.rows.flatMap(z => [-1, 1].map(s => toWorld(s * TURBINE.x, z)));
+export const carrierTurbines = () => TURBINE.rows.flatMap(([z]) => [-1, 1].map(s => toWorld(s * TURBINE.x, z)));
 // Freier Platz vor dem Turm, dort landet auch der Konsolenbefehl
 export const carrierSpot = () => { const [x, z] = toWorld(4, 24); return { x, y: CARRIER.deck, z, yaw: CARRIER.yaw }; };
 
@@ -41,32 +48,34 @@ function drawing(width, height, draw) {
   return map;
 }
 
-// Flugdeck: rauer Belag, Landebahn, Katapulte, Aufzüge, Reifenspuren
-function deckTexture() {
-  const random = seeded(77);
-  const [x0, x1, z0, z1] = MAP;
-  return drawing(1440, 3667, (ctx, w, h) => {
-    const k = w / (x1 - x0);
-    ctx.fillStyle = '#4a4f59';
+// Flugdeck: dunkler, abgefahrener Belag mit ausgeblichenen Linien. area = [x0, x1, z0, z1], paint zeichnet in Metern
+function deckTexture(area, seed, paint) {
+  const random = seeded(seed);
+  const [x0, x1, z0, z1] = area;
+  const k = 20;
+  return drawing((x1 - x0) * k, (z1 - z0) * k, (ctx, w, h) => {
+    ctx.fillStyle = '#3b3b3d';
     ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 26000; i++) {
-      const v = 55 + random() * 50;
-      ctx.fillStyle = `rgb(${v} ${v + 4} ${v + 12} / .35)`;
+    for (let y = 0; y < h; y += 120) for (let x = 0; x < w; x += 80) { // Felder, jedes anders gealtert
+      ctx.fillStyle = `rgb(${random() < 0.5 ? '18 18 20' : '128 122 112'} / ${random() * 0.14})`;
+      ctx.fillRect(x, y, 80, 120);
+    }
+    for (let i = 0; i < 20000; i++) {
+      const v = 44 + random() * 52;
+      ctx.fillStyle = `rgb(${v} ${v} ${v} / .35)`;
       ctx.fillRect(random() * w, random() * h, 2 + random() * 3, 2 + random() * 3);
     }
-    for (let i = 0; i < 90; i++) { // Öl- und Wasserflecken
-      const [x, y, r] = [random() * w, random() * h, 20 + random() * 80];
+    for (let i = 0; i < 80; i++) { // Öl, Staub und Wasser
+      const [x, y, r] = [random() * w, random() * h, 20 + random() * 90];
       const spot = ctx.createRadialGradient(x, y, 0, x, y, r);
-      spot.addColorStop(0, `rgb(${random() < 0.7 ? '22 24 30' : '120 126 138'} / .22)`);
+      spot.addColorStop(0, `rgb(${random() < 0.6 ? '14 14 16' : '150 142 128'} / .22)`);
       spot.addColorStop(1, 'rgb(0 0 0 / 0)');
       ctx.fillStyle = spot;
       ctx.fillRect(x - r, y - r, r * 2, r * 2);
     }
-    ctx.strokeStyle = 'rgb(20 22 28 / .5)'; // Plattenfugen
-    ctx.lineWidth = 2;
-    for (let y = 0; y < h; y += 86) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
-    for (let x = 0; x < w; x += 86) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
-    // Ab hier in Metern
+    ctx.fillStyle = 'rgb(12 12 14 / .5)'; // Plattenfugen
+    for (let y = 0; y < h; y += 120) ctx.fillRect(0, y, w, 2);
+    for (let x = 0; x < w; x += 80) ctx.fillRect(x, 0, 2, h);
     ctx.setTransform(k, 0, 0, k, -x0 * k, -z0 * k);
     const line = (color, width, points, dash = []) => {
       ctx.strokeStyle = color;
@@ -77,99 +86,127 @@ function deckTexture() {
       ctx.stroke();
       ctx.setLineDash([]);
     };
-    const [white, amber] = ['#dfe4ea', '#e0a040'];
-    // Schräge Landebahn vom Heck nach Backbord
-    ctx.save();
-    ctx.translate(3, 84);
-    ctx.rotate(-0.17);
-    ctx.fillStyle = 'rgb(24 27 34 / .55)';
-    ctx.fillRect(-9, -122, 18, 122);
-    for (const x of [-9, 9]) line(white, 0.55, [[x, 0], [x, -122]]);
-    line(amber, 0.7, [[0, -2], [0, -120]], [5, 4]);
-    for (let i = 0; i < 8; i++) { ctx.fillStyle = white; ctx.fillRect(-7.6 + i * 2, -9, 1.1, 7); }
-    for (const z of [-26, -34, -42, -50]) line('#9aa3b0', 0.22, [[-9, z], [9, z]]); // Fangseile
-    for (let i = 0; i < 60; i++) { // Reifenspuren
-      const [x, z] = [(random() - 0.5) * 7, -24 - random() * 45];
-      line(`rgb(12 13 18 / ${0.15 + random() * 0.25})`, 0.35, [[x, z], [x + random() - 0.5, z - 8 - random() * 18]]);
+    const skids = (x, from, to, count) => { // Reifenspuren
+      for (let i = 0; i < count; i++) {
+        const [a, b] = [x + (random() - 0.5) * 8, from + random() * (to - from)];
+        line(`rgb(8 8 10 / ${0.15 + random() * 0.3})`, 0.3 + random() * 0.3, [[a, b], [a + random() - 0.5, b - 8 - random() * 20]]);
+      }
+    };
+    paint(ctx, line, skids);
+    // Abrieb: der Belag scheint durch die Farbe
+    for (let i = 0; i < 5000; i++) {
+      ctx.fillStyle = `rgb(52 52 54 / ${0.2 + random() * 0.4})`;
+      ctx.fillRect(x0 + random() * (x1 - x0), z0 + random() * (z1 - z0), 0.08 + random() * 0.2, 0.08 + random() * 0.7);
     }
-    ctx.restore();
-    // Zwei Katapulte am Bug
-    for (const x of [-7, 8]) {
-      line('#15171d', 1.1, [[x, -26], [x, -84]]);
-      line('#8b94a2', 0.25, [[x, -26], [x, -84]]);
-      for (const s of [-2.3, 2.3]) line(white, 0.25, [[x + s, -30], [x + s, -84]], [2, 1.4]);
-      ctx.fillStyle = '#343842';
-      ctx.fillRect(x - 3, -23, 6, 4.5);
-      ctx.strokeStyle = amber;
-      ctx.lineWidth = 0.3;
-      ctx.strokeRect(x - 3, -23, 6, 4.5);
-    }
-    // Zwei Flugzeugaufzüge mit Warnstreifen
-    for (const z of [-14, 62]) {
-      ctx.fillStyle = 'rgb(32 35 43 / .7)';
-      ctx.fillRect(12, z - 7, 11, 14);
-      line(amber, 0.6, [[12, z - 7], [23, z - 7], [23, z + 7], [12, z + 7], [12, z - 7]], [1.2, 1.2]);
-    }
-    // Landekreis für alle, die ohne Flugzeug kommen
-    ctx.strokeStyle = white;
-    ctx.lineWidth = 0.6;
-    ctx.beginPath();
-    ctx.arc(4, 24, 5.2, 0, 7);
-    ctx.stroke();
-    ctx.lineWidth = 0.3;
-    ctx.strokeStyle = '#6fc4ff';
-    ctx.beginPath();
-    ctx.arc(4, 24, 4.4, 0, 7);
-    ctx.stroke();
-    ctx.fillStyle = white;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = '800 5px "Segoe UI", sans-serif';
-    ctx.fillText('K', 4, 24.3);
-    ctx.font = '800 15px "Segoe UI", sans-serif';
-    ctx.fillText('07', 0, -73);
-    // Weißer Rand
-    ctx.strokeStyle = white;
-    ctx.lineWidth = 0.4;
-    ctx.beginPath();
-    OUTLINE.forEach(([x, z], i) => { const f = 1 - 1.3 / Math.hypot(x, z * 0.5); (i ? ctx.lineTo : ctx.moveTo).call(ctx, x * f, z * f); });
-    ctx.closePath();
-    ctx.stroke();
   });
 }
+const [CHALK, AMBER] = ['#d4d2c8', '#c79a3c'];
+const closed = outline => [...outline, outline[0], outline[1]];
 
-// Bordwand: versetzte Platten, Nieten, Rostfahnen, Bullaugen. Kachelt in beide Richtungen
+// Oberes Deck: lange parallele Bahnen, leicht schräg zum Schiff
+const upperDeck = (ctx, line, skids) => {
+  ctx.save();
+  ctx.translate(-3, 107);
+  ctx.rotate(-0.09);
+  ctx.fillStyle = 'rgb(16 16 18 / .4)';
+  ctx.fillRect(-12, -132, 24, 132);
+  for (const [x, w] of [[-21, 0.3], [-19.6, 0.3], [-12, 0.6], [-10.6, 0.25], [10.6, 0.25], [12, 0.6], [17, 0.3], [18.4, 0.3]]) line(CHALK, w, [[x, -1], [x, -132]]);
+  for (const x of [-5, 5]) line(CHALK, 0.3, [[x, -4], [x, -132]], [9, 5]);
+  line(AMBER, 0.5, [[0, -12], [0, -132]], [7, 4]);
+  for (let i = 0; i < 9; i++) { ctx.fillStyle = CHALK; ctx.fillRect(-9.6 + i * 2.25, -9, 1.1, 7); }
+  for (const z of [-26, -34, -42]) line('#77787a', 0.2, [[-12, z], [12, z]]); // Fangseile
+  skids(0, -10, -80, 75);
+  ctx.restore();
+  // Gelbes Wartungsfeld und Aufzug mit Warnrand
+  ctx.fillStyle = 'rgb(199 154 60 / .75)';
+  ctx.fillRect(9, -2, 8, 5);
+  for (const [x, z, w, d] of [[-30, 4, 10, 13], [16, 60, 12, 15]]) {
+    ctx.fillStyle = 'rgb(20 20 22 / .6)';
+    ctx.fillRect(x, z, w, d);
+    line(AMBER, 0.5, [[x, z], [x + w, z], [x + w, z + d], [x, z + d], [x, z]], [1.2, 1.2]);
+  }
+  // Landekreis für alle, die ohne Flugzeug kommen
+  ctx.strokeStyle = ctx.fillStyle = CHALK;
+  ctx.lineWidth = 0.5;
+  ctx.beginPath();
+  ctx.arc(4, 24, 5.2, 0, 7);
+  ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '800 5px "Segoe UI", sans-serif';
+  ctx.fillText('K', 4, 24.3);
+  line('#b9b7ae', 2.6, closed(ABOVE)); // heller Rand
+  line('#26262a', 0.3, closed(ABOVE.map(([x, z]) => [x * 0.955, z * 0.975 + 0.7])));
+};
+
+// Unteres Deck: eine Bahn bis zum Bug mit großer Nummer
+const lowerDeck = (ctx, line, skids) => {
+  ctx.fillStyle = 'rgb(16 16 18 / .4)';
+  ctx.fillRect(-9, -112, 18, 116);
+  for (const x of [-13.5, -12.3, 12.3, 13.5]) line(CHALK, 0.35, [[x, -108], [x, 4]]);
+  for (const x of [-9, 9]) line(CHALK, 0.5, [[x, -104], [x, 4]]);
+  line(AMBER, 0.6, [[0, -92], [0, 4]], [16, 6]);
+  for (const x of [-4.5, 4.5]) line('#77787a', 0.3, [[x, -88], [x, -14]]); // Katapulte
+  for (const z of [-42, -40.6]) for (let i = 0; i < 8; i++) { ctx.fillStyle = i % 2 ? '#a8463a' : CHALK; ctx.fillRect(-12 + i * 3, z, 3, 1); }
+  skids(0, -20, -85, 65);
+  ctx.save(); // die Nummer liest man vom Bug her
+  ctx.translate(0, -102);
+  ctx.rotate(PI);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '800 12px "Segoe UI", sans-serif';
+  ctx.strokeStyle = CHALK;
+  ctx.lineWidth = 0.45;
+  ctx.strokeText('07', 0, 0);
+  ctx.restore();
+  line('#b9b7ae', 2.2, closed(BELOW));
+};
+
+// Bordwand: helles, verwittertes Grau aus vielen kleinen Platten, Klappen und Schächten. Kachelt in beide Richtungen
 function hullTexture() {
   const random = seeded(4711);
   const map = drawing(1024, 1024, (ctx, w, h) => {
-    ctx.fillStyle = '#8f9aab';
+    ctx.fillStyle = '#a3a39e';
     ctx.fillRect(0, 0, w, h);
-    for (let row = 0; row < 8; row++) for (let i = 0; i < 6; i++) {
-      const [x, y, pw, ph] = [(i * w / 5 + (row % 2) * 100) % w, row * h / 8, w / 5, h / 8];
-      const v = 128 + random() * 28;
-      ctx.fillStyle = `rgb(${v} ${v + 9} ${v + 24})`;
-      ctx.fillRect(x, y, pw, ph);
-      ctx.strokeStyle = 'rgb(24 28 38 / .75)';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(x, y, pw, ph);
-      ctx.fillStyle = 'rgb(255 255 255 / .16)';
-      ctx.fillRect(x + 3, y + 3, pw - 6, 3);
-      ctx.fillStyle = 'rgb(20 24 32 / .5)';
-      for (let n = 12; n < pw; n += 24) { ctx.fillRect(x + n, y + 9, 3, 3); ctx.fillRect(x + n, y + ph - 11, 3, 3); }
-      if (random() < 0.22) for (let n = 0; n < 4; n++) ctx.fillRect(x + 40, y + 36 + n * 14, pw - 80, 6);
-    }
-    for (let i = 0; i < 46; i++) {
-      const [x, y, l] = [random() * w, random() * h, 60 + random() * 220];
+    const plate = (x, y, a, b, deep) => {
+      if (deep > 0 && random() < 0.72) { // weiter teilen, mal längs, mal quer
+        const f = 0.3 + random() * 0.4;
+        if (a > b) { plate(x, y, a * f, b, deep - 1); plate(x + a * f, y, a * (1 - f), b, deep - 1); } else { plate(x, y, a, b * f, deep - 1); plate(x, y + b * f, a, b * (1 - f), deep - 1); }
+        return;
+      }
+      const v = 146 + random() * 34;
+      ctx.fillStyle = random() < 0.07 ? '#55575a' : `rgb(${v + 2} ${v + 1} ${v - 4})`;
+      ctx.fillRect(x, y, a, b);
+      ctx.fillStyle = 'rgb(255 255 250 / .2)';
+      ctx.fillRect(x, y, a, 3);
+      ctx.fillStyle = 'rgb(26 27 30 / .75)';
+      ctx.fillRect(x, y + b - 3, a, 3);
+      ctx.fillRect(x + a - 3, y, 3, b);
+      const kind = random();
+      if (a > 50 && b > 40 && kind < 0.16) for (let n = 12; n < b - 12; n += 10) ctx.fillRect(x + 10, y + n, a - 20, 4); // Lüftung
+      else if (a > 46 && b > 46 && kind < 0.3) { ctx.strokeStyle = 'rgb(30 31 34 / .6)'; ctx.lineWidth = 2; ctx.strokeRect(x + 12, y + 12, a - 24, b - 24); } // Klappe
+    };
+    for (let row = 0; row < 4; row++) for (let i = 0; i < 4; i++) plate(i * w / 4, row * h / 4, w / 4, h / 4, 4);
+    for (let i = 0; i < 90; i++) { // Schmutzfahnen
+      const [x, y, l] = [random() * w, random() * h, 60 + random() * 240];
       const run = ctx.createLinearGradient(0, y, 0, y + l);
-      run.addColorStop(0, `rgb(${random() < 0.4 ? '96 62 44' : '30 34 44'} / .32)`);
-      run.addColorStop(1, 'rgb(40 40 48 / 0)');
+      run.addColorStop(0, `rgb(${random() < 0.35 ? '98 72 50' : '38 38 40'} / ${0.12 + random() * 0.24})`);
+      run.addColorStop(1, 'rgb(40 40 44 / 0)');
       ctx.fillStyle = run;
-      ctx.fillRect(x, y, 3 + random() * 9, l);
+      ctx.fillRect(x, y, 3 + random() * 12, l);
     }
   });
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   return map;
 }
+
+// Glühende Düse: weißer Kern, orange, dunkler Rand
+const fireTexture = soft => drawing(128, 128, (ctx) => {
+  const glow = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  for (const [at, color] of soft ? [[0, 'rgb(255 150 60 / .55)'], [0.4, 'rgb(255 96 24 / .2)'], [1, 'rgb(255 70 10 / 0)']] : [[0, '#fff4d8'], [0.3, '#ffc070'], [0.62, '#ff7a22'], [1, '#a82a08']]) glow.addColorStop(at, color);
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 128, 128);
+});
 
 // Haut der Jets: Tarnflecken, Blechstöße, Nietenreihen, Wartungsklappen, Schmauch. Eine Kachel ist 6 m breit
 function jetTexture() {
@@ -286,12 +323,14 @@ function boxMap(geometry, size) {
   return g;
 }
 
-// Rumpf aus Querschnitten: oben breit, zum Kiel schmal, Bug spitz und hochgezogen
+// Rumpf aus Querschnitten: oben breit, zum Kiel schmal, Bug stumpf und hochgezogen
 // Spanten: z, halbe Breite oben, halbe Breite an der Kante, halbe Kielbreite, Tiefe
+const LID = -8.4; // Oberkante des Rumpfs, darauf liegt das untere Deck
 const STATIONS = [
-  [-84, 3, 1.4, 0.3, -9], [-70, 10, 6, 1.6, -19], [-50, 16, 13, 6, -23], [-20, 19, 18, 10, -24],
-  [30, 20, 19, 11, -24], [62, 19, 17, 9, -22], [80, 17, 14, 6, -16], [84, 15, 11, 4, -13],
+  [-110, 10, 6, 2, -14], [-96, 13, 10, 4, -18], [-76, 16, 14, 6, -22], [-30, 18, 18, 10, -24],
+  [30, 20, 19, 11, -24], [84, 20, 18, 9, -22], [100, 19, 14, 6, -17], [106, 18, 12, 5, -15],
 ];
+const bendAt = depth => LID + (depth - LID) * 0.45;
 
 // Umriss des Rumpfs in Höhe y, aus denselben Spanten wie das Bild
 function hullOutline(y) {
@@ -301,18 +340,18 @@ function hullOutline(y) {
     const [a, b] = [STATIONS[i - 1], STATIONS[i]];
     return a.map((v, k) => lerp(v, b[k], (z - a[0]) / (b[0] - a[0])));
   };
-  const deep = Array.from({ length: 337 }, (_, i) => -84 + i / 2).filter(z => at(z)[4] <= y + 1e-6);
+  const deep = Array.from({ length: 433 }, (_, i) => -110 + i / 2).filter(z => at(z)[4] <= y + 1e-6);
   const right = Array.from({ length: 17 }, (_, i) => {
     const z = lerp(deep[0], deep.at(-1), i / 16);
     const [, top, edge, keel, depth] = at(z);
-    const bend = depth * 0.55;
-    return [y > bend ? lerp(edge, top, (y - bend) / (-1.4 - bend)) : lerp(keel, edge, (y - depth) / (bend - depth)), z];
+    const bend = bendAt(depth);
+    return [y > bend ? lerp(edge, top, (y - bend) / (LID - bend)) : lerp(keel, edge, (y - depth) / (bend - depth)), z];
   });
   return [...right, ...right.map(([x, z]) => [-x, z]).reverse()];
 }
 
 function hullGeometry() {
-  const ring = ([z, top, edge, keel, depth]) => [[top, -1.4], [edge, depth * 0.55], [keel, depth], [-keel, depth], [-edge, depth * 0.55], [-top, -1.4]].map(([x, y]) => [x, y, z]);
+  const ring = ([z, top, edge, keel, depth]) => [[top, LID], [edge, bendAt(depth)], [keel, depth], [-keel, depth], [-edge, bendAt(depth)], [-top, LID]].map(([x, y]) => [x, y, z]);
   const rings = STATIONS.map(ring);
   const points = [];
   const quad = (a, b, c, d) => points.push(...a, ...b, ...c, ...a, ...c, ...d);
@@ -327,6 +366,39 @@ function hullGeometry() {
   return g;
 }
 
+// Körper aus waagerechten Umrissen [Höhe, Punkte] von unten nach oben, wahlweise mit rundem Loch [x, z, r]
+function loft(rings, hole) {
+  const points = [];
+  for (let i = 1; i < rings.length; i++) {
+    const [[y0, a], [y1, b]] = [rings[i - 1], rings[i]];
+    a.forEach(([x, z], k) => {
+      const n = (k + 1) % a.length;
+      const [p, q, u, v] = [[x, y0, z], [a[n][0], y0, a[n][1]], [b[n][0], y1, b[n][1]], [b[k][0], y1, b[k][1]]];
+      points.push(...p, ...q, ...u, ...p, ...u, ...v);
+    });
+  }
+  for (const [y, outline] of [rings[0], rings.at(-1)]) {
+    const shape = new THREE.Shape(outline.map(p => new THREE.Vector2(...p)));
+    if (hole) shape.holes.push(new THREE.Path().absarc(...hole, 0, PI * 2, true));
+    const flat = new THREE.ShapeGeometry(shape, 32).toNonIndexed().attributes.position;
+    for (let i = 0; i < flat.count; i++) points.push(flat.getX(i), y, flat.getY(i));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(points.length / 3 * 2), 2));
+  g.computeVertexNormals();
+  return g;
+}
+
+// Umriss (im Uhrzeigersinn von oben) um d nach außen versetzt
+const grow = (outline, d) => outline.map(([x, z], i) => {
+  const [a, b] = [outline.at(i - 1), outline[(i + 1) % outline.length]];
+  const normal = (p, q) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); return [(q[1] - p[1]) / l, (p[0] - q[0]) / l]; };
+  const [n, m] = [normal(a, [x, z]), normal([x, z], b)];
+  const f = d / (1 + n[0] * m[0] + n[1] * m[1]);
+  return [x + (n[0] + m[0]) * f, z + (n[1] + m[1]) * f];
+});
+
 export function buildCarrier(world) {
   const root = new THREE.Group();
   root.position.set(CARRIER.x, CARRIER.deck, CARRIER.z);
@@ -337,7 +409,8 @@ export function buildCarrier(world) {
   const jetMap = jetTexture();
   const materials = {
     hull: new THREE.MeshStandardMaterial({ map: hullMap, bumpMap: hullMap, bumpScale: 1.2, metalness: 0.12, roughness: 0.7, side: THREE.DoubleSide }),
-    dark: new THREE.MeshStandardMaterial({ color: 0x2a2f3b, metalness: 0.6, roughness: 0.55 }),
+    tower: new THREE.MeshStandardMaterial({ map: hullMap, bumpMap: hullMap, bumpScale: 1.2, color: 0x7d8186, metalness: 0.2, roughness: 0.65, side: THREE.DoubleSide }),
+    dark: new THREE.MeshStandardMaterial({ color: 0x2b2d32, metalness: 0.5, roughness: 0.6, side: THREE.DoubleSide }),
     steel: new THREE.MeshStandardMaterial({ color: 0x8d97a6, metalness: 0.8, roughness: 0.38 }),
     jet: new THREE.MeshStandardMaterial({ color: 0xaab4c2, map: jetMap, bumpMap: jetMap, bumpScale: 0.35, metalness: 0.25, roughness: 0.5, side: THREE.DoubleSide }),
     canopy: new THREE.MeshPhysicalMaterial({ color: 0x24374f, metalness: 0.2, roughness: 0.06, clearcoat: 1, emissive: 0x16283c }),
@@ -347,13 +420,16 @@ export function buildCarrier(world) {
     glass: new THREE.MeshBasicMaterial({ map: windowTexture() }),
     warm: new THREE.MeshBasicMaterial({ color: 0xffc98c }),
     ice: new THREE.MeshBasicMaterial({ color: 0x8fdcff }),
+    lamp: new THREE.MeshBasicMaterial({ color: 0xfff0d2 }),
+    fire: new THREE.MeshBasicMaterial({ map: fireTexture(false) }),
+    ember: new THREE.MeshBasicMaterial({ color: 0xe8641c }),
     red: new THREE.MeshBasicMaterial({ color: 0xff5a4a }),
   };
   const lots = Object.fromEntries(Object.keys(materials).map(name => [name, []]));
   const spin = new THREE.Euler();
   const put = (name, geometry, x, y, z, rx = 0, ry = 0, rz = 0) => {
     geometry.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(spin.set(rx, ry, rz)).setPosition(x, y, z));
-    lots[name].push(name === 'hull' ? boxMap(geometry, PLATES) : geometry);
+    lots[name].push(name === 'hull' || name === 'tower' ? boxMap(geometry, PLATES) : geometry);
   };
   const box = (name, w, h, d, ...at) => put(name, new THREE.BoxGeometry(w, h, d), ...at);
   const tube = (name, top, bottom, h, sides, ...at) => put(name, new THREE.CylinderGeometry(top, bottom, h, sides), ...at);
@@ -361,7 +437,7 @@ export function buildCarrier(world) {
     const [from, to] = [new THREE.Vector3(...a), new THREE.Vector3(...b)];
     const g = new THREE.BoxGeometry(w, h, from.distanceTo(to));
     g.applyMatrix4(new THREE.Matrix4().lookAt(from, to, new THREE.Vector3(0, 1, 0)).setPosition(from.add(to).multiplyScalar(0.5)));
-    lots[name].push(name === 'hull' ? boxMap(g, PLATES) : g);
+    lots[name].push(name === 'hull' || name === 'tower' ? boxMap(g, PLATES) : g);
   };
   // Kollision im Rahmen des Schiffs
   const block = (x, z, hx, hz, bottom, top, turn = 0) => {
@@ -386,90 +462,119 @@ export function buildCarrier(world) {
 
   // ---------- Rumpf und Deck ----------
   lots.hull.push(boxMap(hullGeometry(), PLATES));
-  const shape = new THREE.Shape(OUTLINE.map(([x, z]) => new THREE.Vector2(x, -z)));
-  const slab = new THREE.ExtrudeGeometry(shape, { depth: 1.5, bevelEnabled: false }).rotateX(-PI / 2).translate(0, -1.52, 0);
-  lots.hull.push(boxMap(slab, PLATES));
-  const top = new THREE.ShapeGeometry(shape).rotateX(-PI / 2);
-  const { position, uv } = top.attributes;
-  for (let i = 0; i < position.count; i++) uv.setXY(i, (position.getX(i) - MAP[0]) / (MAP[1] - MAP[0]), 1 - (position.getZ(i) - MAP[2]) / (MAP[3] - MAP[2]));
-  const deckMap = deckTexture();
-  const deck = new THREE.Mesh(top, new THREE.MeshStandardMaterial({ map: deckMap, bumpMap: deckMap, bumpScale: 0.5, roughness: 0.9, metalness: 0.1 }));
-  deck.receiveShadow = true;
-  root.add(deck);
-  // Streben unter dem Überhang, Hangartore mit warmem Licht
+  const random = seeded(31);
+  for (const [outline, y, area, seed, paint] of [[ABOVE, 0, [-36, 36, -22, 114], 77, upperDeck], [BELOW, LOWER, [-20, 20, -116, 6], 78, lowerDeck]]) {
+    lots.hull.push(boxMap(loft([[y - 1.52, outline], [y - 0.4, outline]]), PLATES));
+    const top = new THREE.ShapeGeometry(new THREE.Shape(outline.map(([x, z]) => new THREE.Vector2(x, -z)))).rotateX(-PI / 2);
+    const { position, uv } = top.attributes;
+    for (let i = 0; i < position.count; i++) uv.setXY(i, (position.getX(i) - area[0]) / (area[1] - area[0]), 1 - (position.getZ(i) - area[2]) / (area[3] - area[2]));
+    const map = deckTexture(area, seed, paint);
+    const deck = new THREE.Mesh(top, new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 0.5, roughness: 0.92, metalness: 0.05 }));
+    deck.position.y = y;
+    deck.receiveShadow = true;
+    root.add(deck);
+    // Decklichter, Reling und Fangnetz
+    const net = grow(outline, 1.1);
+    outline.forEach(([x, z], i) => {
+      const n = (i + 1) % outline.length;
+      const [nx, nz] = outline[n];
+      const steps = Math.max(2, Math.round(Math.hypot(nx - x, nz - z) / 6));
+      for (let k = 0; k < steps; k++) box(k ? 'lamp' : 'red', 0.3, 0.14, 0.3, x + (nx - x) * k / steps, y + 0.07, z + (nz - z) * k / steps);
+      beam('steel', [x, y - 0.28, z], [nx, y - 0.28, nz], 0.35, 0.5); // deckt die Fuge unter dem Belag, der wegen der Fernsicht Abstand hält
+      beam('dark', [net[i][0], y - 1.6, net[i][1]], [net[n][0], y - 1.6, net[n][1]], 2.2, 0.15);
+    });
+    solid([[y - 1.52, outline], [y, outline]]);
+    const wide = grow(outline, 2.2);
+    solid([[y - 1.7, wide], [y - 1.5, wide]]); // das Fangnetz trägt
+  }
+  // Baukörper unter dem oberen Deck, nach unten auf den Rumpf eingezogen
+  const foot = BODY.map(([x, z]) => [THREE.MathUtils.clamp(x, -18.5, 18.5), z]);
+  const trunk = [[-12, foot], [-7, BODY], [-1.5, BODY]];
+  lots.hull.push(boxMap(loft(trunk), PLATES));
+  solid(trunk);
+  // Hangarmaul am Vorderrand: dunkle Tore, Pfosten, Lichtleiste
+  for (let i = 0; i < 3; i++) {
+    const [[ax, az], [bx, bz]] = [BODY[i], BODY[i + 1]];
+    beam('dark', [ax, -4.3, az - 0.2], [bx, -4.3, bz - 0.2], 0.4, 5.2);
+    beam('warm', [ax, -2.4, az - 0.5], [bx, -2.4, bz - 0.5], 0.15, 0.3);
+    const count = Math.round(Math.hypot(bx - ax, bz - az) / 4);
+    for (let k = 0; k <= count; k++) box('hull', 0.7, 5.4, 0.7, ax + (bx - ax) * k / count, -4.3, az + (bz - az) * k / count - 0.5);
+  }
+  // Zerklüftete Bordwände: Kästen, Schächte, erleuchtete Luken; Streben tragen den Überhang
   for (const s of [-1, 1]) {
-    for (let z = -44; z <= 72; z += 9) beam('dark', [s * 17.5, -9, z], [s * (s < 0 && z > 0 ? 28 : 23), -1.7, z], 0.5, 0.9);
-    for (let z = -44; z <= 72; z += 9) strut([s * 17.5, -9, z], [s * (s < 0 && z > 0 ? 28 : 23), -1.7, z], 0.6, 4);
-    for (const z of [-14, 62]) {
-      box('dark', 0.5, 7, 15, s * 19.6, -5.6, z);
-      box('warm', 0.2, 5.2, 12.5, s * 19.85, -5.8, z);
-      block(s * 19.6, z, 0.35, 7.5, -9.1, -2.1);
-      for (let k = -2; k <= 2; k++) box('dark', 0.3, 5.4, 0.25, s * 19.95, -5.8, z + k * 2.5);
+    const wall = s > 0 ? 24 : 27;
+    for (let z = 22; z < 84; z += 2.6) {
+      const [h, out] = [1 + random() * 2.6, 0.4 + random() * 0.9];
+      box(random() < 0.35 ? 'dark' : 'hull', out * 2, h, 1.2 + random() * 1.4, s * wall, -2.4 - random() * 3, z);
+      if (random() < 0.4) box('warm', 0.1, 0.35, 0.9, s * (wall + 1.32), -5.9, z);
+      if (Math.round(z / 2.6) % 3 === 0) beam('dark', [s * wall, -6, z], [s * (wall + (s > 0 ? 5.4 : 6)), -1.7, z], 0.4, 0.8);
     }
-    // Leuchtband und Rohre an der Bordwand
-    box('ice', 0.18, 0.3, 92, s * 19.5, -10.6, 12);
-    for (const y of [-12, -12.9]) tube('steel', 0.28, 0.28, 90, 8, s * 18.6, y, 12, PI / 2);
+    for (let z = -102; z < 96; z += 3.4) {
+      const at = THREE.MathUtils.clamp(z < -76 ? 16 + (z + 76) * 0.13 : 18.6, 11, 19);
+      box(random() < 0.4 ? 'dark' : 'hull', 1.6, 0.7 + random() * 1.8, 1.4 + random() * 1.8, s * (at - 0.5), -10.2 - random() * 2, z);
+      if (random() < 0.3) box('warm', 0.1, 0.3, 0.7, s * (at + 0.36), -9.6, z);
+    }
+    for (const y of [-14.6, -15.4]) tube('steel', 0.26, 0.26, 106, 8, s * 18.2, y, 29, PI / 2);
   }
-  box('hull', 9, 3.5, 118, 0, -24.4, 8); // Kielkasten
-  for (let z = -44; z <= 60; z += 13) box('ice', 5, 0.25, 1, 0, -26.2, z);
-  for (const s of [-1, 1]) { // Heckantrieb
-    tube('dark', 4, 4.6, 9, 20, s * 9.5, -8, 86, PI / 2);
-    tube('ice', 2.9, 2.9, 0.3, 24, s * 9.5, -8, 90.6, PI / 2);
-    put('steel', new THREE.TorusGeometry(4.4, 0.45, 8, 28), s * 9.5, -8, 90.4);
-    solid(Array.from({ length: 9 }, (_, i) => { // liegendes Rohr, Scheibe für Scheibe
-      const a = (i / 8 - 0.5) * PI;
-      const w = Math.max(0.2, Math.cos(a) * 4.6);
-      return [-8 + Math.sin(a) * 4.6, [[s * 9.5 - w, 81], [s * 9.5 + w, 81], [s * 9.5 + w, 90.7], [s * 9.5 - w, 90.7]]];
-    }));
-  }
-  // Decklichter und Reling
-  OUTLINE.forEach(([x, z], i) => {
-    const [nx, nz] = OUTLINE[(i + 1) % OUTLINE.length];
-    const length = Math.hypot(nx - x, nz - z);
-    const steps = Math.max(2, Math.round(length / 6));
-    for (let k = 0; k < steps; k++) box(i === 0 ? 'red' : 'ice', 0.35, 0.16, 0.35, x + (nx - x) * k / steps, 0.08, z + (nz - z) * k / steps);
-    beam('steel', [x, -0.75, z], [nx, -0.75, nz], 0.35, 0.5);
-    beam('dark', [x * 1.05, -1.6, z * 1.012], [nx * 1.05, -1.6, nz * 1.012], 2.2, 0.15); // Fangnetz
-  });
+  box('hull', 9, 3.5, 150, 0, -24.4, 14); // Kielkasten
+  for (let z = -56; z <= 84; z += 20) box('lamp', 2, 0.2, 0.6, 0, -26.2, z);
+  solid([-23.9, -23, -21, -19, -17, -14, -11, LID].map(y => [y, hullOutline(y)]));
+  solid([-26.15, -22.65].map(y => [y, [[-4.5, -61], [4.5, -61], [4.5, 89], [-4.5, 89]]]));
 
-  solid([[-1.52, OUTLINE], [0, OUTLINE]]);
-  const net = OUTLINE.map(([x, z]) => [x * 1.05 + Math.sign(x) * 1.1, z * 1.012 + (Math.abs(z) === HALF ? Math.sign(z) * 1.1 : 0)]);
-  solid([[-1.7, net], [-1.5, net]]); // das Fangnetz trägt
-  solid([-23.9, -23, -21, -19, -16, -13, -9, -5, -1.4].map(y => [y, hullOutline(y)]));
-  block(0, 8, 4.5, 59, -26.15, -22.65);
+  // ---------- Zwei Triebwerkskästen am Heck, je elf glühende Düsen ----------
+  const halo = new THREE.MeshBasicMaterial({ map: fireTexture(true), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  const CASE = [[-10.5, 4], [10.5, 4], [9.5, -1], [6, -6], [-6, -6], [-9.5, -1]];
+  for (const [x, end] of [[-15, 113], [15, 107]]) {
+    const y = -10;
+    const face = new THREE.Shape(CASE.map(p => new THREE.Vector2(...p)));
+    put('hull', new THREE.ExtrudeGeometry(face, { depth: 14, bevelEnabled: false }), x, y, end - 14);
+    put('dark', new THREE.ShapeGeometry(face).scale(0.94, 0.94, 1), x, y, end + 0.05);
+    for (let i = 1; i < 5; i++) beam('ember', [x + CASE[i][0], y + CASE[i][1], end + 0.3], [x + CASE[i + 1][0], y + CASE[i + 1][1], end + 0.3], 0.5, 0.9);
+    beam('dark', [x - 10.4, y + 3.8, end + 0.5], [x + 10.4, y + 3.8, end + 0.5], 1.2, 0.8);
+    for (const [count, gap, h] of [[6, 2.9, 1.2], [5, 2.6, -2.6]]) for (let i = 0; i < count; i++) {
+      const nx = x + (i - (count - 1) / 2) * gap;
+      put('burnt', new THREE.TorusGeometry(1.2, 0.22, 8, 20), nx, y + h, end + 0.25);
+      put('fire', new THREE.CircleGeometry(1.15, 20), nx, y + h, end + 0.2);
+    }
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(34, 22), halo);
+    glow.position.set(x, y - 0.6, end + 1.2);
+    root.add(glow);
+    solid([[-6, 6], [-1, 9.5], [4, 10.5]].map(([h, w]) => [y + h, [[x - w, end - 14], [x + w, end - 14], [x + w, end + 0.6], [x - w, end + 0.6]]]));
+  }
 
   // ---------- Kommandoturm an Steuerbord ----------
-  const T = [21, 18];
-  box('hull', 8, 7, 24, T[0], 3.5, T[1]);
-  box('hull', 7, 4, 18, T[0], 9, T[1] - 1);
-  box('dark', 9.4, 0.5, 21, T[0] - 0.3, 11.1, T[1] - 1);
-  box('hull', 6.4, 5, 13, T[0], 13.8, T[1] - 2);
-  box('dark', 8.6, 0.5, 15, T[0] - 0.4, 16.4, T[1] - 2);
-  box('hull', 5, 3, 8, T[0], 18.1, T[1] - 2);
-  for (const [w, h, d, y, z] of [[7.1, 1.5, 18.1, 9.6, -1], [6.5, 1.8, 13.1, 14.4, -2], [5.1, 1.3, 8.1, 18.4, -2]]) {
-    for (const s of [-1, 1]) put('glass', new THREE.PlaneGeometry(d, h), T[0] + s * (w / 2 + 0.02), y, T[1] + z, 0, s * PI / 2);
-    for (const s of [-1, 1]) put('glass', new THREE.PlaneGeometry(w * 0.92, h), T[0], y, T[1] + z + s * (d / 2 + 0.02), 0, s > 0 ? 0 : PI);
-  }
-  for (const [y, w, d] of [[11.9, 9.4, 21], [17.2, 8.6, 15]]) { // Geländer der Galerien
-    for (const s of [-1, 1]) {
-      box('steel', 0.08, 0.08, d, T[0] - 0.35 + s * w / 2, y, T[1] - 1.5);
-      for (let k = -4; k <= 4; k++) box('steel', 0.06, 0.8, 0.06, T[0] - 0.35 + s * w / 2, y - 0.4, T[1] - 1.5 + k * d / 8.2);
+  // Stockwerke wie bei einer Pagode: [Breite, Höhe, Länge, unten, Versatz z, Stoff], jedes zweite eine auskragende Galerie
+  const T = [24, 16];
+  const TIERS = [
+    [9, 5, 26, 0, 0, 'tower'], [10.6, 0.6, 28, 5, 0, 'dark'], [8, 4, 20, 5.6, -1, 'tower'], [11, 0.6, 20.6, 9.6, -1.5, 'dark'],
+    [7.5, 3.6, 15, 10.2, -1.5, 'tower'], [12, 0.7, 16, 13.8, -2, 'tower'], [6.5, 3.2, 11, 14.5, -2, 'tower'],
+    [9.5, 0.6, 12.4, 17.7, -2, 'dark'], [5, 2.6, 7, 18.3, -2, 'tower'], [6.4, 0.4, 8, 20.9, -2, 'dark'], [3, 1.6, 4, 21.3, -2, 'tower'],
+  ];
+  for (const [w, h, d, y, z, name] of TIERS) {
+    box(name, w, h, d, T[0], y + h / 2, T[1] + z);
+    block(T[0], T[1] + z, w / 2, d / 2, y, y + h);
+    if (h > 2 && y) { // Fensterband
+      for (const s of [-1, 1]) put('glass', new THREE.PlaneGeometry(d * 0.94, 0.9), T[0] + s * (w / 2 + 0.02), y + h * 0.62, T[1] + z, 0, s * PI / 2);
+      for (const s of [-1, 1]) put('glass', new THREE.PlaneGeometry(w * 0.9, 0.9), T[0], y + h * 0.62, T[1] + z + s * (d / 2 + 0.02), 0, s > 0 ? 0 : PI);
+    }
+    if (h < 1) { // Geländer und Konsolen der Galerie
+      for (const s of [-1, 1]) {
+        beam('steel', [T[0] + s * w / 2, y + h + 0.8, T[1] + z - d / 2], [T[0] + s * w / 2, y + h + 0.8, T[1] + z + d / 2], 0.08);
+        beam('steel', [T[0] - w / 2, y + h + 0.8, T[1] + z + s * d / 2], [T[0] + w / 2, y + h + 0.8, T[1] + z + s * d / 2], 0.08);
+        for (let k = -4; k <= 4; k++) box('steel', 0.06, 0.8, 0.06, T[0] + s * w / 2, y + h + 0.4, T[1] + z + k * d / 8);
+        for (let k = -2; k <= 2; k++) beam('dark', [T[0] + s * (w / 2 - 2.2), y - 1.4, T[1] + z + k * d / 5.5], [T[0] + s * (w / 2 - 0.3), y, T[1] + z + k * d / 5.5], 0.25, 0.35);
+      }
     }
   }
-  tube('steel', 0.28, 0.6, 15, 8, T[0], 27, T[1] - 1);
-  for (const [y, w] of [[23.5, 7], [27, 5], [30.5, 3]]) box('steel', w, 0.2, 0.2, T[0], y, T[1] - 1);
-  for (const [x, z, h] of [[-2, 3, 8], [2, 3.5, 6], [-1.6, -6, 7]]) tube('steel', 0.05, 0.1, h, 5, T[0] + x, 19 + h / 2, T[1] + z);
-  put('steel', new THREE.SphereGeometry(1.7, 18, 12), T[0], 12.8, T[1] + 7);
-  tube('dark', 1.4, 2, 5, 12, T[0], 13.2, T[1] + 10.2 - 1, 0.25);
-  box('red', 0.5, 0.5, 0.5, T[0], 34.8, T[1] - 1);
-  // [Mitte x, Mitte z, halbe Breite, halbe Länge, unten, oben], jedes Stockwerk und jede Galerie für sich
-  for (const [x, z, ...size] of [
-    [0, 0, 4, 12, 0, 7], [0, -1, 3.5, 9, 7, 11], [-0.3, -1, 4.7, 10.5, 10.85, 11.35], [0, -2, 3.2, 6.5, 11.3, 16.3],
-    [-0.4, -2, 4.3, 7.5, 16.15, 16.65], [0, -2, 2.5, 4, 16.6, 19.6], [0, -1, 0.45, 0.45, 19.5, 34.5],
-  ]) block(T[0] + x, T[1] + z, ...size);
+  const M = T[1] - 2; // Mast mit Querarmen, darum dreht das Radar
+  tube('steel', 0.22, 0.6, 17, 8, T[0], 31, M);
+  for (const [y, w] of [[30.5, 6], [33, 4.4], [35.5, 2.6]]) { box('steel', w, 0.18, 0.18, T[0], y, M); box('steel', 0.18, 0.18, w * 0.7, T[0], y + 0.5, M); }
+  for (const [x, z, y, h] of [[-3.6, 3, 18.3, 9], [3.6, 3.4, 18.3, 7], [-3.4, -7, 18.3, 8], [4.6, -8, 14.5, 7], [-4.8, 5, 14.5, 6], [3.8, 12, 5.6, 9]]) tube('steel', 0.05, 0.1, h, 5, T[0] + x, y + h / 2, T[1] + z);
+  put('steel', new THREE.SphereGeometry(1.5, 18, 12), T[0] - 1, 6.7, T[1] + 11.2);
+  box('red', 0.5, 0.5, 0.5, T[0], 39.7, M);
+  block(T[0], M, 0.45, 0.45, 22.9, 39.4);
   const circle = (r, x = 0, z = 0, n = 32) => Array.from({ length: n }, (_, i) => [x + Math.sin(i / n * PI * 2) * r, z + Math.cos(i / n * PI * 2) * r]);
-  solid([[11.2, 0.6], [12, 1.5], [12.8, 1.7], [13.6, 1.5], [14.5, 0.3]].map(([y, w]) => [y, circle(w, T[0], T[1] + 7, 16)]));
-  solid([[10.75, 2, -0.6], [15.65, 1.4, 0.6]].map(([y, w, z]) => [y, circle(w, T[0], T[1] + 9.2 + z, 16)])); // Schornstein
+  solid([[5.6, 0.9], [6.7, 1.5], [7.7, 0.9], [8.1, 0.3]].map(([y, w]) => [y, circle(w, T[0] - 1, T[1] + 11.2, 16)]));
   // Schiffsnummer am Turm
   const number = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: drawing(512, 256, (ctx, w, h) => {
     ctx.fillStyle = '#eef3f8';
@@ -483,28 +588,29 @@ export function buildCarrier(world) {
   }) });
   for (const s of [-1, 1]) {
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(10, 5), number);
-    mesh.position.set(T[0] + s * 4.04, 3.6, T[1]);
+    mesh.position.set(T[0] + s * 4.54, 2.5, T[1]);
+    mesh.scale.setScalar(0.86);
     mesh.rotation.y = s * PI / 2;
     root.add(mesh);
   }
   const name = new THREE.Mesh(new THREE.PlaneGeometry(24, 12), number); // groß am Heck, von hinten lesbar
-  name.position.set(0, -4.2, 84.3);
-  name.scale.set(0.42, 0.42, 1);
+  name.position.set(0, -11.4, 106.3);
+  name.scale.set(0.3, 0.3, 1);
   root.add(name);
 
   // Drehendes Radar
   const radar = new THREE.Group();
-  radar.position.set(T[0], 21, T[1] - 4);
+  radar.position.set(T[0], 26, M);
   const dish = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 1.8, 20, 1, true, -0.55, 1.1).translate(0, 0, -3.4), new THREE.MeshStandardMaterial({ color: 0x8d97a6, metalness: 0.7, roughness: 0.4, side: THREE.DoubleSide }));
-  const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.35, 2.4, 8).translate(0, -0.9, 0), materials.dark);
-  radar.add(dish, foot);
+  radar.add(dish);
+  for (const y of [-0.5, 0.5]) radar.add(new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 7).translate(0, y, -3.5), materials.dark));
   root.add(radar);
 
   // ---------- Flugzeuge, Schlepper, Kisten ----------
   const flat = (points, thick) => new THREE.ExtrudeGeometry(new THREE.Shape(points.map(([x, z]) => new THREE.Vector2(x, -z))), { depth: thick, bevelEnabled: false }).rotateX(-PI / 2);
   const P = 0.8; // Flugzeuge wachsen nicht ganz mit, dafür stehen mehr davon an Deck
-  const plane = (x, z, turn) => {
-    const frame = new THREE.Matrix4().makeRotationY(turn).scale(new THREE.Vector3(P, P, P)).setPosition(x, 0, z);
+  const plane = (x, z, turn, base = 0) => {
+    const frame = new THREE.Matrix4().makeRotationY(turn).scale(new THREE.Vector3(P, P, P)).setPosition(x, base, z);
     const add = (material, geometry) => lots[material].push((material === 'jet' ? boxMap(geometry, 6) : geometry).applyMatrix4(frame));
     // Ausschnitt aus dem Aufkleberbild: 0 = Zeichen, 1 = Kennung
     const decal = (which, w, h) => {
@@ -550,7 +656,7 @@ export function buildCarrier(world) {
     add('steel', new THREE.BoxGeometry(0.12, 1.3, 0.12).translate(0, 0.9, -4));
     // Hitbox in den Maßen des Flugzeugs: unter den Flügeln kann man durchgehen, auf ihnen stehen
     const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
-    const jet = rings => solid(rings.map(([y, points]) => [y * P, points]), ([a, b]) => [x + (a * cos + b * sin) * P, z + (b * cos - a * sin) * P]);
+    const jet = rings => solid(rings.map(([y, points]) => [base + y * P, points]), ([a, b]) => [x + (a * cos + b * sin) * P, z + (b * cos - a * sin) * P]);
     const both = half => [...half, ...half.map(([a, b]) => [-a, b]).reverse()];
     const mirror = (points, s) => points.map(([a, b]) => [a * s, b]);
     const [belly, waist] = [both([[0.05, -6], [0.6, -4], [1.2, -2], [1.2, 2.7], [0.6, 6.8]]), both([[0.05, -7.4], [0.8, -4], [1.53, -2.1], [1.53, 2.9], [1.05, 6.85]])];
@@ -561,27 +667,19 @@ export function buildCarrier(world) {
       jet([[2.4, 0.68, 3.9, 6.3], [4.7, 1.34, 5.8, 6.8]].map(([y, a, from, to]) => [y, mirror([[a, from], [a + 0.2, from], [a + 0.2, to], [a, to]], s)]));
     }
   };
-  plane(-7, -34, 0);
-  plane(8, -36, 0);
-  for (const [x, z] of [[17.5, 43], [17.5, 52], [17, 71], [16.5, 80]]) plane(x, z, -1.1);
-  plane(14.5, -50, -0.9);
-  plane(17, -41, -0.9);
-  plane(19, -31, -1.1);
-  plane(19.5, 0, -1.2);
-  plane(-24, 22, 1.2);
-  plane(-24, 33, 1.2);
-  const random = seeded(31);
-  for (const [x, z] of [[13.6, 8], [13.6, 12], [-27, 13], [-26, 43], [23, -21]]) {
-    box('accent', 2.4, 0.7, 1.5, x, 0.75, z);
-    box('dark', 1, 0.7, 1.3, x + 0.5, 1.4, z);
-    for (const a of [-0.8, 0.8]) for (const b of [-0.7, 0.7]) tube('dark', 0.32, 0.32, 0.25, 10, x + a, 0.32, z + b, PI / 2);
-    block(x, z, 1.2, 0.8, 0, 1.1);
-    block(x + 0.5, z, 0.5, 0.65, 1, 1.75);
+  for (const [x, z, turn] of [[-7, -34, 0], [8, -40, 0], [-10, -58, 0.12], [9, -72, 0], [-8, -84, -0.1], [11, -14, -0.5]]) plane(x, z, turn, LOWER);
+  for (const [x, z, turn] of [[-26, 25, 1.2], [-26, 35, 1.2], [-26, 45, 1.2], [-26, 55, 1.2], [-26, 65, 1.2], [-26, 75, 1.1], [23, 47, -1.1], [23, 56, -1.1], [23, 77, -1.1], [22, 86, -1.1], [18, 95, -1], [-13, -3, 0.4], [6, -9, -0.2], [-10, 97, 0.1]]) plane(x, z, turn);
+  for (const [x, z, y] of [[13, 1, 0], [15, 38, 0], [-20, 88, 0], [-22, 8, 0], [14.6, -84, LOWER], [-14, -22, LOWER], [13, -96, LOWER]]) {
+    box('accent', 2.4, 0.7, 1.5, x, y + 0.75, z);
+    box('dark', 1, 0.7, 1.3, x + 0.5, y + 1.4, z);
+    for (const a of [-0.8, 0.8]) for (const b of [-0.7, 0.7]) tube('dark', 0.32, 0.32, 0.25, 10, x + a, y + 0.32, z + b, PI / 2);
+    block(x, z, 1.2, 0.8, y, y + 1.1);
+    block(x + 0.5, z, 0.5, 0.65, y + 1, y + 1.75);
   }
   for (let i = 0; i < 12; i++) {
-    const [x, z, s] = [22.6 + random() * 1.4, 33 + (i % 6) * 1.5, 0.9 + random() * 0.4];
+    const [x, z, s] = [26.2 + random() * 1.4, 31.5 + (i % 6) * 1.4, 0.9 + random() * 0.4];
     const [low, turn] = [i > 8 ? 1 : 0, random()];
-    box(i % 3 ? 'dark' : 'accent', s, s, s, x, s / 2 + low, z, 0, turn);
+    box(i % 3 ? 'dark' : 'hull', s, s, s, x, s / 2 + low, z, 0, turn);
     block(x, z, s / 2, s / 2, low, low + s, turn);
   }
 
@@ -640,44 +738,50 @@ export function buildCarrier(world) {
       void main() {
         float a = texture2D(map, vec2(vUv.x * 4.0, vUv.y * 1.3 + time * 1.1)).a + texture2D(map, vec2(vUv.x * 3.0 + 0.4, vUv.y * 0.8 + time * 0.7)).a;
         float fade = pow(vUv.y, 1.7);
-        gl_FragColor = vec4(vec3(0.62, 0.84, 1.0) * a * fade * 0.55, 1.0);
+        gl_FragColor = vec4(vec3(0.8, 0.88, 0.95) * a * fade * 0.2, 1.0);
       }`,
   });
   const windShell = new THREE.CylinderGeometry(R - 2.5, R + 3, 46, 40, 1, true).translate(0, -28, 0);
   const windCore = new THREE.CylinderGeometry(R * 0.55, R * 0.7, 38, 28, 1, true).translate(0, -24, 0);
 
-  for (const tz of TURBINE.rows) for (const s of [-1, 1]) {
-    const [x, y] = [s * TURBINE.x, TURBINE.y];
+  for (const [tz, y] of TURBINE.rows) for (const s of [-1, 1]) {
+    const x = s * TURBINE.x;
+    // Flacher, kantiger Tragflügel, in dem die Turbine sitzt; vorn und hinten spiegelbildlich
+    const wing = f => (tz < 0 ? FRONT : WING).map(([a, b]) => [s * (a < 20 ? a : TURBINE.x + (a - TURBINE.x) * f), tz + Math.sign(-tz) * b * f]);
+    const slab = [[y - 1.6, wing(0.9)], [y + 2.6, wing(1)], [y + 5.3, wing(0.985)]];
+    lots.hull.push(boxMap(loft(slab, [x, tz, 17.5]), PLATES));
+    solid(slab);
+    const edge = wing(1.004);
+    for (let i = 1; i < edge.length; i++) beam('dark', [edge[i - 1][0], y + 2.6, edge[i - 1][1]], [edge[i][0], y + 2.6, edge[i][1]], 0.5, 0.7);
+    const flip = Math.sign(-tz);
+    for (const [a, b, w, h, d, name] of [[24, -9, 6, 0.5, 9, 'hull'], [24, 11, 7, 0.4, 7, 'hull'], [22, 2, 3, 0.9, 4, 'dark'], [73, -3, 5, 0.4, 6, 'hull'], [74, 5, 3, 0.6, 3, 'dark'], [31, -17.5, 5, 0.5, 2.4, 'dark'], [32, 17.5, 6, 0.5, 2.6, 'hull'], [65, 13, 3, 0.4, 3, 'hull']]) box(name, w, h, d, s * a, y + 5.3 + h / 2, tz + flip * b);
+    for (let i = 0; i < 9; i++) box('dark', 0.35, 0.06, 5, s * (68.8 + i * 1.2), y + 5.33, tz + flip * -0.5, 0, s * flip * 0.3); // Gitterrost an der Spitze
+    box('red', 0.5, 0.4, 0.5, s * 80, y + 5.4, tz);
+    box('warm', 0.2, 0.4, 1, s * 81.4, y + 3.6, tz + flip * 3);
     // Mantel: runde Lippe oben, nach unten verjüngt
     const profile = [[R - 1.2, -6], [R - 2, 0], [R - 2.1, 4], [R - 1.4, 5.8], [R, 6.4], [R + 1.5, 5.6], [R + 2, 3], [R + 1.8, -2], [R + 0.6, -6], [R - 1.2, -6]].map(([r, h]) => new THREE.Vector2(r, h));
     put('hull', new THREE.LatheGeometry(new THREE.SplineCurve(profile).getPoints(36), 56), x, y, tz);
-    for (const [r, h, t, name] of [[R + 2.05, 1.6, 0.35, 'steel'], [R + 1.95, -2.6, 0.35, 'steel'], [R - 0.3, -6.1, 0.4, 'ice'], [R + 0.05, 6.45, 0.16, 'ice']]) put(name, new THREE.TorusGeometry(r, t, 8, 64).rotateX(PI / 2), x, y + h, tz);
+    for (const [r, h, t, name] of [[R + 2.05, 1.6, 0.35, 'steel'], [R + 1.95, -2.6, 0.35, 'steel'], [R - 0.3, -6.1, 0.4, 'dark']]) put(name, new THREE.TorusGeometry(r, t, 8, 64).rotateX(PI / 2), x, y + h, tz);
+    put('dark', new THREE.CylinderGeometry(R - 2.2, R - 1.9, 10.5, 56, 1, true), x, y - 0.4, tz); // dunkler Schacht
+    for (let i = 0; i < 40; i++) { const a = i / 40 * PI * 2; box('dark', 0.35, 0.4, 1.9, x + Math.sin(a) * (R + 0.4), y + 6.25, tz + Math.cos(a) * (R + 0.4), 0, a); }
     for (let i = 0; i < 16; i++) { // Rippen und Warnleuchten
       const a = i / 16 * PI * 2;
-      box(i % 4 ? 'dark' : 'accent', 1, 5.2, 1.5, x + Math.sin(a) * (R + 1.9), y - 0.3, tz + Math.cos(a) * (R + 1.9), 0, a);
+      box('dark', 1, 5.2, 1.5, x + Math.sin(a) * (R + 1.9), y - 0.3, tz + Math.cos(a) * (R + 1.9), 0, a);
       if (i % 4 === 2) box('red', 0.4, 0.4, 0.4, x + Math.sin(a) * (R + 1), y + 6.4, tz + Math.cos(a) * (R + 1));
     }
     // Nabe, Leitschaufeln und Schutzgitter
     put('steel', new THREE.SphereGeometry(2.6, 24, 14, 0, PI * 2, 0, PI / 2).scale(1, 1.25, 1), x, y + 3.2, tz);
     tube('dark', 2.6, 1.7, 8, 24, x, y - 0.8, tz);
-    tube('ice', 1.4, 1.4, 0.2, 24, x, y - 4.9, tz);
     for (let i = 0; i < 8; i++) {
       const a = i / 8 * PI * 2;
       box('dark', 0.3, 2.2, R - 2.4, x + Math.sin(a) * R * 0.52, y - 4.2, tz + Math.cos(a) * R * 0.52, 0, a);
       box('steel', 0.2, 0.2, R - 2, x + Math.sin(a) * R * 0.52, y + 5.5, tz + Math.cos(a) * R * 0.52, 0, a);
     }
-    for (const r of [5, 8, 11, 14]) put('steel', new THREE.TorusGeometry(r, 0.09, 5, 48).rotateX(PI / 2), x, y + 5.5, tz);
-    // Ausleger zum Rumpf
+    for (const r of [6, 11]) put('steel', new THREE.TorusGeometry(r, 0.09, 5, 48).rotateX(PI / 2), x, y + 5.5, tz);
+    // Streben vom Rumpf unter den Flügel
     for (const e of [-1, 1]) {
-      beam('hull', [s * 17, -7, tz + e * 5], [s * (TURBINE.x - R - 0.5), y + 0.5, tz + e * 4.2], 3.4, 4.6);
-      beam('steel', [s * 18, -3.4, tz + e * 8], [s * (TURBINE.x - R * 0.9), y + 3, tz + e * 8.6], 0.7);
-      beam('dark', [s * 16, -17, tz + e * 3], [s * (TURBINE.x - R - 1), y - 3, tz + e * 3], 1.3);
-    }
-    box('ice', 12, 0.2, 0.5, s * 25.5, -4.9, tz);
-    for (const e of [-1, 1]) {
-      block(s * 24.25, tz + e * 4.6, 7.4, 2, -10.4, -5.2);
-      strut([s * 18, -3.4, tz + e * 8], [s * (TURBINE.x - R * 0.9), y + 3, tz + e * 8.6], 0.7, 4);
-      strut([s * 16, -17, tz + e * 3], [s * (TURBINE.x - R - 1), y - 3, tz + e * 3], 1.3, 4);
+      beam('dark', [s * 16, -18, tz + e * 5], [s * (TURBINE.x - R - 1), y - 1.4, tz + e * 5], 1.3);
+      strut([s * 16, -18, tz + e * 5], [s * (TURBINE.x - R - 1), y - 1.4, tz + e * 5], 1.3, 4);
     }
     // Das Gitter trägt, deshalb ist der Ring innen fest; darüber steht die Lippe, in der Mitte die Nabe
     const ring = (h, r, hole) => [y + h, circle(r, x, tz), hole];

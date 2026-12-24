@@ -343,7 +343,11 @@ export function buildTower(world) {
   // ---------- Kern über dem Deck und Flosse ----------
   const CORE = 14;    // vordere Wand der Einflughalle
   const top = [0, 6, 12, 18, ROOF, 27, 30, 34, 39, 45, 52, 59, PEAK];
-  add(sheet(top.map(v => full(deck + v, v <= ROOF ? CORE : Math.max(finZ(v), -4), finW(v)))), glass, 0, 0, 0);
+  add(sheet(top.slice(0, 5).map(v => full(deck + v, CORE, W))), glass, 0, 0, 0);
+  add(sheet(top.slice(4).map(v => full(deck + v, finZ(v), finW(v)))), glass, 0, 0, 0);
+  // Stirnwand neben und über der Halle, darüber der Boden der überstehenden Flosse
+  add(sheet(top.slice(0, 5).map(v => [-W, -13, 0, 13, W].map(px => [px, deck + v, CORE, px]))), glass, 0, 0, 0);
+  box(W * 2, 0.3, CORE - finZ(ROOF) + 0.4, shell, 0, deck + ROOF - 0.16, (CORE + finZ(ROOF)) / 2);
   const crest = [];
   for (let i = 0; i <= 24; i++) { const v = lerp(ROOF, PEAK, i / 24); crest.push([finZ(v), deck + v]); }
   const width = pz => { let k = crest.findIndex(([z0]) => z0 >= pz); if (k < 0) k = crest.length - 1; return finW(crest[k][1] - deck); };
@@ -419,13 +423,31 @@ export function buildTower(world) {
     badge.position.set(side * (W + 0.2), sign.y, sign.z);
     badge.rotation.y = side * Math.PI / 2;
     group.add(badge);
-    add(new THREE.CircleGeometry(8.4, 48), dark, 0, 0, 0.12, badge);
+    add(new THREE.CylinderGeometry(8.9, 8.9, 0.4, 48).rotateX(Math.PI / 2), dark, 0, 0, -0.08, badge); // geschlossen, der Ring ragt vorn über die Wand hinaus
     add(new THREE.TorusGeometry(9, 0.75, 10, 64), shell, 0, 0, 0.3, badge);
     add(new THREE.TorusGeometry(8.1, 0.24, 8, 64), ice, 0, 0, 0.6, badge);
     for (const points of letter) {
       const shape = new THREE.Shape(points.map(([px, py]) => new THREE.Vector2(px * 8, py * 8)));
       add(new THREE.ExtrudeGeometry(shape, { depth: 0.9, bevelEnabled: true, bevelThickness: 0.2, bevelSize: 0.2, bevelSegments: 1 }), shell, 0, 0, 0.5, badge);
       add(new THREE.ShapeGeometry(shape), teal, 0, 0, 1.63, badge);
+    }
+    // Hitbox in waagerechten Scheiben: Ring mit Grund, davor die Buchstabenteile
+    const layer = (from, to, py, out) => {
+      const [a, b] = [sign.z - side * from, sign.z - side * to];
+      const [near, far] = [side * (W - 0.3), side * (W + out)];
+      block(Math.min(near, far), Math.max(near, far), Math.min(a, b), Math.max(a, b), sign.y + py - 0.41, sign.y + py + 0.41);
+    };
+    for (let py = -9.4; py < 9.8; py += 0.8) {
+      const half = Math.sqrt(Math.max(0, 9.75 ** 2 - py ** 2));
+      layer(-half, half, py, 1.25);
+      for (const points of letter) {
+        const cuts = points.flatMap(([ax, ay], i) => {
+          const [bx, by] = points[(i + 1) % points.length];
+          const t = (py / 8 - ay) / (by - ay);
+          return t >= 0 && t <= 1 ? [lerp(ax, bx, t) * 8] : [];
+        });
+        if (cuts.length > 1) layer(Math.min(...cuts), Math.max(...cuts), py, 1.9);
+      }
     }
   }
 
@@ -436,7 +458,7 @@ export function buildTower(world) {
   const rim = k => [...edge.map(([px, pz]) => [px * k, pz]), ...edge.slice().reverse().map(([px, pz]) => [-px * k, pz])];
   add(slab(rim(1), 0.5), deckMaterial, 0, deck, 0);
   add(slab(rim(1.015), 0.2), ice, 0, deck - 0.5, 0);
-  add(slab(rim(1), 0.9), shell, 0, deck - 0.7, 0);
+  add(slab(rim(1.008), 0.9), shell, 0, deck - 0.7, 0);
   block(-4, 4, TIP - 2.4, TIP, deck - 1.6, deck);
   const marks = { ice: [], lamp: [] };
   for (let pz = TIP + 3; pz < -8; pz += 4) marks.ice.push([0, deck + 0.03, pz, 0.4, 0.05, 2.2]);

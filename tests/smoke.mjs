@@ -802,7 +802,7 @@ await check('Flugzeugträger: kein Anflug endet im Schiff oder springt, Fangnetz
   const p = player.position.clone();
   const v = p.clone();
   for (let i = 0; i < 400; i++) { // Schub mit 84 m/s aus allen Richtungen, in denselben Schritten wie player.js
-    const goal = at((random() * 2 - 1) * 60, random() * 40 - 24, (random() * 2 - 1) * 88);
+    const goal = at((random() * 2 - 1) * 60, random() * 40 - 24, (random() * 2 - 1) * 112);
     const way = v.clone().set(random() * 2 - 1, random() * 2 - 1, random() * 2 - 1).normalize();
     p.copy(goal).addScaledVector(way, 100);
     if (world.blocked(p)) continue;
@@ -821,9 +821,11 @@ await check('Flugzeugträger: kein Anflug endet im Schiff oder springt, Fangnetz
     if (world.blocked(chest)) bad.push(['steckt', i, ...root.worldToLocal(chest).toArray().map(Math.round)]);
   }
   const floor = (x, y, z) => { const q = at(x, y, z); return +((world.floorAt(q.x, q.z, q.y) - root.position.y) / 1.5).toFixed(1); };
-  // Flügel der Maschine bei (-7, -34): darauf stehen, darunter frei; Netz neben dem Deck
-  const wing = [floor(-4.6, 3, -31.2), floor(-4.6, 0.5, -31.2), world.blocked(at(-4.6, 0.8, -31.2))];
-  return same([bad.slice(0, 6), wing, floor(28.6, 1, 10)], [[], [1.5, 0, false], -1.5]);
+  // Flügel der Maschine bei (-7, -34) auf dem unteren Deck: darauf stehen, darunter frei; Netz neben dem Deck
+  const wing = [floor(-4.6, -4, -31.2), floor(-4.6, -6.5, -31.2), world.blocked(at(-4.6, -6.2, -31.2))];
+  // unteres Deck am Bug, Tragflügel vorn und hinten
+  const levels = [floor(0, -5, -70), floor(75, -4, -68), floor(75, -1, 62)];
+  return same([bad.slice(0, 6), wing, floor(31, 1, 30), levels], [[], [-5.5, -7, false], -1.5, [-7, -7.5, -3.7]]);
 });
 
 await check('Garderobe: Wahl wirkt sofort, wird gespeichert, Anzug kommt zurück', () => {
@@ -863,7 +865,7 @@ await check('Anzüge: nur Marks in der Halle, Mark 50 als Nano-Kern, jeder mit e
     player.group.traverse(o => { if (o.isMesh && o.geometry.attributes.position.array.some(Number.isNaN)) bad.push(`${player.suit.id}: kaputte Form`); });
   }
   const names = list => list.map(stand => { player.setSuit(stand.suit); return player.suit.id; }).join();
-  if (names(game.stands) !== 'mark1,mark2,mark3,mark4,mark5,mark6,mark7,mark8,mark9,mark10,mark11,mark12,mark13,mark14,mark22,mark38,mark39,mark40,mark41,mark42,mark43,mark45,mark46,mark47') bad.push(`Regal: ${names(game.stands)}`);
+  if (names(game.stands) !== 'mark1,mark2,mark3,mark4,mark5,mark6,mark7,mark8,mark9,mark10,mark11,mark12,mark13,mark14,mark15,mark16,mark17,mark18,mark19,mark20,mark21,mark22,mark38,mark39,mark40,mark41,mark42,mark43,mark45,mark46,mark47') bad.push(`Regal: ${names(game.stands)}`);
   if (names(game.cores) !== 'mark50' || !player.portable) bad.push(`Reaktor: ${names(game.cores)}`);
   player.setSuit(usual);
   if (player.livery.liveryOn.value !== 1) bad.push('Flammenlack fehlt');
@@ -931,6 +933,17 @@ await check('Turm: Landebahn trägt, Einflughalle ist frei, Bogen und Kanzel sin
   const solid = [[deck + 16, -10], [deck + 50, 33], [60, -15], [100, 20]].every(([y, z]) => world.blocked(at(0, y, z)));
   const free = [[deck - 12, -40], [deck + 45, 10], [HATCH.bottom + 3, HATCH.front - 4]].some(([y, z]) => world.blocked(at(0, y, z)));
   return same([floors.every(Boolean), way, solid, free], [true, false, true, false]);
+});
+
+await check('Turm: Ring und A sind auf beiden Seiten fest', () => {
+  const { world, player } = game;
+  const at = (x, y, z) => player.position.clone().set(TOWER_AT.x + x * Math.cos(TOWER_AT.yaw) + z * Math.sin(TOWER_AT.yaw), TOWER_AT.deck + 11.5 + y, TOWER_AT.z - x * Math.sin(TOWER_AT.yaw) + z * Math.cos(TOWER_AT.yaw));
+  const sides = [-1, 1].map(side => {
+    const solid = [[17.9, 9, 21], [17.9, -9, 21], [17.9, 0, 12], [17.9, 0, 30], [18.6, 0, 21 - side * 2], [18.6, -8, 21 + side * 5]].every(([x, y, z]) => world.blocked(at(side * x, y, z)));
+    const free = [[17.9, 0, 9], [17.9, 11.5, 21], [19.8, 0, 21]].some(([x, y, z]) => world.blocked(at(side * x, y, z)));
+    return solid && !free;
+  });
+  return same(sides, [true, true]);
 });
 
 await check('Abschuss mit Aufstieg: Drohne kommt nicht sofort zurück', () => {
@@ -1884,7 +1897,7 @@ await check('Alte Spielstände: Belegung von Zunder und Nano-Anzug zieht zu Mark
   const mods = loadMods();
   localStorage.removeItem(old);
   localStorage.setItem(now, before);
-  return same([mods.length, mods[game.player.suitIndex], mods[game.player.suitIndex + 1].abilities[0], mods.at(-1)], [25, { abilities: ['magnet', null, null], ult: null }, 'dash', { abilities: ['core', 'dash', null], ult: 'shield' }]);
+  return same([mods.length, mods[game.player.suitIndex], mods[game.player.suitIndex + 1].abilities[0], mods.at(-1)], [32, { abilities: ['magnet', null, null], ult: null }, 'dash', { abilities: ['core', 'dash', null], ult: 'shield' }]);
 });
 
 // ---------- Entwicklerkonsole ----------

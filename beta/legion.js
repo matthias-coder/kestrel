@@ -2,38 +2,38 @@
 import { BOOT, PELVIS, TORSO, round } from './anatomie.js';
 import { BEHIND, BIG, FLAT, HIGH, LINE, arc, back, bigCap, boots, disc, hipDiscs, path, rivets, seatPlates, tallShin } from './fruehe.js';
 
-const TOP = { lift: 0.034, thick: 0.005, bevel: 0.004, tier: 0 }; // dritte Lage
-const calf = (k, material = k.petrol) => k.armorOn(k.upper, material, k.hip, BEHIND, -0.2, [[-0.055, 0.1], [0.055, 0.1], [0.045, -0.11], [-0.045, -0.11]], FLAT);
-const at = (e, points) => points.map(([x, y]) => [x * e, y]);
+export const TOP = { lift: 0.034, thick: 0.005, bevel: 0.004, tier: 0 }; // dritte Lage
+export const calf = (k, material = k.petrol) => k.armorOn(k.upper, material, k.hip, BEHIND, -0.2, [[-0.055, 0.1], [0.055, 0.1], [0.045, -0.11], [-0.045, -0.11]], FLAT);
+export const at = (e, points) => points.map(([x, y]) => [x * e, y]);
 
 // Reaktor tief in einem runden Schacht
-const well = (k, y, r, up, rim = k.petrol) => {
+export const well = (k, y, r, up, rim = k.petrol) => {
   for (const [q, material, lift] of [[1.62, k.ink, up + 0.0055], [1.5, rim, up - 0.003]]) k.armorOn(TORSO, material, k.waist, 0, y, k.oval(0, 0, r * 0.85 * q, r * q, 24), { lift, thick: 0.002, bevel: 0.0015, tier: 0 });
   arc(k, y, r, up + 0.011);
 };
 // Strahlen im Reaktor: dunkle Speichen auf dem Licht
-const spokes = (k, y, r, lift, n = 8) => {
+export const spokes = (k, y, r, lift, n = 8) => {
   for (let i = 0; i < n; i++) {
     const a = i * Math.PI * 2 / n;
     k.armorOn(TORSO, k.steel, k.waist, 0, y, k.strip([[Math.cos(a) * r * 0.4, Math.sin(a) * r * 0.45], [Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.92]], 0.0016), { lift, thick: 0.0008, bevel: 0.0005, tier: 0 });
   }
 };
 // Klammern am Kragen, wie ein A geschnitten
-const clamps = (k, material, base = k.petrol) => {
+export const clamps = (k, material, base = k.petrol) => {
   for (const e of [-1, 1]) {
     k.solid(() => k.plate(at(e, [[-0.034, -0.045], [0.032, -0.045], [0.03, 0.036], [-0.012, 0.044]]), 0.05, 0.007), base, e * 0.108, 0.606, -0.028, k.waist, -0.45, 0, e * -0.4);
     k.solid(() => k.plate(at(e, [[-0.024, -0.05], [-0.01, -0.05], [-0.006, -0.024], [0.008, -0.024], [0.012, -0.05], [0.024, -0.05], [0.018, 0.012], [-0.014, 0.012]]), 0.056, 0.004), material, e * 0.106, 0.605, -0.036, k.waist, -0.45, 0, e * -0.4);
   }
 };
 // Schultern: kantige Kappe mit Knick statt der glatten Kuppel
-const cap = (k, flare, edge = null) => {
+export const cap = (k, flare, edge = null) => {
   const { s, crown } = k;
   bigCap(k, flare);
   k.armorOn(round(0.116), k.petrol, crown, s * k.side, -0.04, k.mirror([[-0.13, 0.03], [-0.05, 0.05], [0.06, 0.046], [0.13, 0.02], [0.12, -0.034], [0.04, -0.05], [-0.06, -0.046], [-0.12, -0.03]], s), { lift: 0.006, thick: 0.008, bevel: 0.006, tier: 0 });
   if (edge) k.armorOn(round(0.116), edge, crown, s * k.side, -0.04, k.mirror(k.strip([[-0.12, -0.036], [-0.06, -0.052], [0.04, -0.056], [0.12, -0.04]], 0.004), s), { lift: 0.008, thick: 0.007, bevel: 0.003, tier: 0 });
 };
 // Oberarm mit Keilplatte außen
-const wedgeArm = (k, wedge, base = k.petrol) => {
+export const wedgeArm = (k, wedge, base = k.petrol) => {
   const { upper, shoulder, s } = k;
   k.cover(upper, base, shoulder, -0.335, 0, 0.01);
   k.armorOn(upper, wedge, shoulder, s * 0.55, -0.19, k.mirror([[-0.05, 0.05], [-0.02, 0.09], [0.05, 0.09], [0.066, 0.04], [0.05, -0.05], [0.01, -0.095], [-0.03, -0.085], [-0.02, -0.03]], s), { ...FLAT, thick: 0.009 });
@@ -43,7 +43,7 @@ const wedgeArm = (k, wedge, base = k.petrol) => {
   disc(k, 0.024, shoulder, s * 0.056, -0.325, -0.004, true);
 };
 // Unterarm mit langer Außenschale; block = Aufsatz vor dem Handgelenk
-const gauntlet = (k, block = null, stripe = null) => {
+export const gauntlet = (k, block = null, stripe = null) => {
   const { lower, elbow, s, side, petrol } = k;
   k.armorOn(lower, petrol, elbow, s * side, -0.125, k.mirror([[-0.055, 0.08], [0.0, 0.12], [0.056, 0.11], [0.068, 0.02], [0.05, -0.09], [-0.045, -0.09], [-0.064, 0.0]], s), { ...BIG, thick: 0.015 });
   k.crease(lower, elbow, s * side, -0.125, k.mirror([[-0.05, 0.03], [0.0, 0.05], [0.012, 0.0], [0.03, -0.08]], s), 0.0465);
@@ -52,16 +52,16 @@ const gauntlet = (k, block = null, stripe = null) => {
   if (stripe) k.cover(lower, stripe, elbow, -0.058, -0.036, 0.015);
 };
 // Schuppen am Bauch als V, w = halbe Breite der Mitte
-const scales = (k, material, w, rows, drop, side = k.petrol) => {
+export const scales = (k, material, w, rows, drop, side = k.petrol) => {
   for (const [i, y] of rows.entries()) {
     const h = i + 1 < rows.length ? (y - rows[i + 1]) * 0.5 - 0.002 : 0.026;
     k.armorOn(TORSO, material, k.waist, 0, y, [[-w, h + drop], [0, h - drop * 0.2], [w, h + drop], [w - 0.004, -h + drop], [0, -h - drop * 0.2], [-w + 0.004, -h + drop]], { ...FLAT, thick: 0.009 });
     if (side) k.pair(TORSO, side, k.waist, 0, y, [[w + 0.005, h + drop], [w + 0.08, h + drop + 0.02], [0.31, h + drop + 0.01], [0.31, -h + drop + 0.012], [w + 0.08, -h + drop + 0.022], [w, -h + drop]], FLAT);
   }
 };
-const bolts = (k, material, x, rows) => { for (const y of rows) { k.pair(TORSO, material, k.waist, 0, y, [[x - 0.01, 0.012], [x + 0.008, 0.016], [x + 0.012, 0], [x + 0.002, -0.014], [x - 0.008, -0.008]], TOP); k.pair(TORSO, k.ink, k.waist, 0, y, k.oval(x + 0.001, 0.002, 0.0035, 0.0035, 8), { ...LINE, lift: 0.0552 }); } };
+export const bolts = (k, material, x, rows) => { for (const y of rows) { k.pair(TORSO, material, k.waist, 0, y, [[x - 0.01, 0.012], [x + 0.008, 0.016], [x + 0.012, 0], [x + 0.002, -0.014], [x - 0.008, -0.008]], TOP); k.pair(TORSO, k.ink, k.waist, 0, y, k.oval(x + 0.001, 0.002, 0.0035, 0.0035, 8), { ...LINE, lift: 0.0552 }); } };
 // Hüfte: Schurz mit Leistenplatten
-const girdle = (k, material = k.petrol, discs = true) => {
+export const girdle = (k, material = k.petrol, discs = true) => {
   k.cover(PELVIS, material, k.body, -0.11, 0.1, 0.011);
   k.armorOn(PELVIS, material, k.body, 0, 0, [[-0.1, 0.09], [-0.03, 0.074], [0.03, 0.074], [0.1, 0.09], [0.074, 0.02], [0.034, -0.118], [-0.034, -0.118], [-0.074, 0.02]], { ...FLAT, thick: 0.01 });
   k.creases(PELVIS, k.body, 0, 0, [[0.064, 0.05], [0.03, 0.0], [0.0, -0.008]], 0.039);
@@ -70,7 +70,7 @@ const girdle = (k, material = k.petrol, discs = true) => {
   seatPlates(k, material);
 };
 // Schienbein mit langem Schild, slot = dunkler Schlitz darin
-const shieldShin = (k, cap, shield) => {
+export const shieldShin = (k, cap, shield) => {
   const { lower, knee, petrol } = k;
   k.cover(lower, petrol, knee, -0.47, -0.03, 0.011);
   k.armorOn(lower, cap, knee, 0, -0.005, [[-0.042, 0.062], [0.042, 0.062], [0.054, 0.016], [0.04, -0.05], [0.016, -0.066], [-0.016, -0.066], [-0.04, -0.05], [-0.054, 0.016]], BIG);
@@ -81,7 +81,7 @@ const shieldShin = (k, cap, shield) => {
     k.crease(lower, knee, e * 1.5, -0.2, k.mirror([[-0.04, 0.02], [0.02, -0.02], [0.03, -0.16]], e), 0.0435);
   }
 };
-const instep = (k, material) => k.armorOn(BOOT, material, k.ankle, 0, 0.0, [[-0.03, 0.05], [0.03, 0.05], [0.05, -0.008], [0.03, -0.026], [-0.03, -0.026], [-0.05, -0.008]], { lift: 0.02, thick: 0.007, bevel: 0.004, tier: 0 });
+export const instep = (k, material) => k.armorOn(BOOT, material, k.ankle, 0, 0.0, [[-0.03, 0.05], [0.03, 0.05], [0.05, -0.008], [0.03, -0.026], [-0.03, -0.026], [-0.05, -0.008]], { lift: 0.02, thick: 0.007, bevel: 0.004, tier: 0 });
 const fin = (k, points, x, y, z, ry, rz, material) => k.solid(() => k.plate(points, 0.014, 0.005).rotateY(Math.PI / 2), material, x, y, z, k.waist, 0, ry, rz);
 
 export const LEGION = {
