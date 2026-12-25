@@ -26,6 +26,15 @@ const districtOf = p => DISTRICTS.reduce((a, b) => (Math.hypot(a[1] - p.x, a[2] 
 class Places {
   constructor(world) { this.world = world; }
 
+  // Steht dort nichts im Weg? floorAt allein übersieht Türme, die nach oben schmaler werden
+  clear(x, z, r = 0.7, y = GROUND) {
+    for (let i = 0; i < 9; i++) {
+      const d = i ? r : 0;
+      for (const up of [0.6, 1.8, 4]) if (this.world.blocked(vec(x + Math.cos(i * 0.785) * d, y + up, z + Math.sin(i * 0.785) * d))) return false;
+    }
+    return true;
+  }
+
   // Freie Straße: ebener Boden mit offenem Himmel, nicht auf einer Fahrspur
   open(x, z, r = 2.4) {
     if (inland(x, z) < 9 || Math.hypot(x - TOWER.x, z - TOWER.z) < 45) return false;
@@ -34,7 +43,7 @@ class Places {
       const d = i ? r : 0;
       if (Math.abs(this.world.floorAt(x + Math.cos(i * 0.785) * d, z + Math.sin(i * 0.785) * d) - GROUND) > 0.3) return false;
     }
-    return true;
+    return this.clear(x, z, r);
   }
 
   search(tries, make) {
@@ -142,7 +151,7 @@ export const TYPES = {
         if (inland(tree.x, tree.z) < 6 || Math.hypot(tree.x - TOWER.x, tree.z - TOWER.z) < 45) return null;
         const angle = rand(0, 6.28);
         const to = vec(tree.x + Math.cos(angle) * 5, GROUND, tree.z + Math.sin(angle) * 5);
-        const clear = inland(to.x, to.z) > 5 && !inLake(to.x, to.z) && Math.abs(places.world.floorAt(to.x, to.z) - GROUND) < 0.3;
+        const clear = inland(to.x, to.z) > 5 && !inLake(to.x, to.z) && Math.abs(places.world.floorAt(to.x, to.z) - GROUND) < 0.3 && places.clear(to.x, to.z);
         return clear && { at: vec(tree.x, tree.top - 0.12, tree.z), to };
       });
       const [name, color] = pick(CATS);
@@ -575,7 +584,7 @@ export const TYPES = {
       const spot = () => places.search(500, () => {
         const x = rand(PARK.x0 + 12, PARK.x1 - 12);
         const z = rand(PARK.z0 + 10, PARK.z1 - 10);
-        return !inLake(x, z) && vec(x, GROUND, z);
+        return !inLake(x, z) && places.clear(x, z) && vec(x, GROUND, z);
       });
       const from = spot();
       const [name, color] = pick(DOGS);
