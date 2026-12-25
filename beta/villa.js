@@ -4,10 +4,11 @@ import * as THREE from 'three';
 import { TYPES, buildFleet } from './cars.js';
 import { merge } from './dronemodels.js';
 import { makeSolid } from './koerper.js';
-import { HELIPAD, VILLA, coastHeight } from './kueste.js';
+import { HELIPAD, VILLA, coastHeight, fronds } from './kueste.js';
+import { furnish } from './einrichtung.js';
 import { weathered } from './surfaces.js';
 
-const { sin, cos, hypot, atan2, PI } = Math;
+const { abs, sin, cos, hypot, atan2, PI } = Math;
 const { floor: MAIN, shop: SHOP, ground: GARDEN } = VILLA;
 const WING = 55.9;                 // Boden im Obergeschoss unter dem langen Dach
 const UPPER = 58.4;                // Boden der oberen Scheibe
@@ -73,7 +74,7 @@ export function buildVilla(world) {
     white: weathered(std(0xe9e5dc, 0.7), 0.45), stone: weathered(std(0x9b8a78, 0.95)), floor: weathered(std(0xd6bb92, 0.4, 0, { emissive: 0x2c2116 }), 0.5), ceil: std(0xe8dfd0, 0.9, 0, { emissive: 0x6e6252 }), dark: weathered(std(0x3a3c42, 0.6, 0.2), 0.5),
     wood: weathered(std(0x7b5236, 0.6), 0.6), cloth: std(0xd8d2c6, 0.95), red: std(0x8f2a22, 0.8), black: std(0x15161a, 0.25, 0.3), chrome: std(0xc6ccd4, 0.22, 0.9), leaf: std(0x3f6a34, 0.9),
     tile: std(0x5fb7c4, 0.5), glass: new THREE.MeshStandardMaterial({ color: 0x9cc4d6, roughness: 0.05, metalness: 0.4, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide }),
-    water, lamp: new THREE.MeshBasicMaterial({ color: 0xffe2b4 }), holo: new THREE.MeshBasicMaterial({ color: 0x63d4ff, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false }), fire: new THREE.MeshBasicMaterial({ color: 0xff8a32 }),
+    water, lamp: new THREE.MeshBasicMaterial({ color: 0xffe2b4 }), blue: std(0x2f9fc0, 0.8), yellow: std(0xf2c230, 0.5), pink: std(0xe0559a, 0.5), gold: std(0xd0a040, 0.3, 0.8), holo: new THREE.MeshBasicMaterial({ color: 0x63d4ff, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false }), fire: new THREE.MeshBasicMaterial({ color: 0xff8a32 }),
   };
   const lots = Object.fromEntries(Object.keys(materials).map(name => [name, []]));
   const put = (lot, geometry, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { lots[lot].push(geometry.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z))); };
@@ -100,6 +101,13 @@ export function buildVilla(world) {
       if (glass) { trim('dark', 0.1, y1 - y0, 0.16, bx, y0, bz, turn); trim('dark', length, 0.14, 0.16, x, y0, z, turn); }
     }
   };
+  // Hitbox eines Geländers
+  const rail = (points, y, high = 1.06) => {
+    for (let i = 1; i < points.length; i++) {
+      const [[ax, az], [bx, bz]] = [points[i - 1], points[i]];
+      hit((ax + bx) / 2, (az + bz) / 2, hypot(bx - ax, bz - az) + 0.1, 0.2, y, y + high, atan2(az - bz, bx - ax));
+    }
+  };
   const arc = (cx, cz, rx, rz, from, to, n) => Array.from({ length: n + 1 }, (_, i) => { const a = from + (to - from) * i / n; return [cx + cos(a) * rx, cz + sin(a) * rz]; });
 
   // ---------- Böden ----------
@@ -109,13 +117,17 @@ export function buildVilla(world) {
   const well2 = rect(STAIR2.x0, STAIR2.x1, STAIR2.z0, STAIR2.z1);
   body('white', [[MAIN - 1.3, wing], [MAIN, wing]], well);
   body('white', [[MAIN - 1.7, salon(0.8)], [MAIN - 0.75, salon(1)], [MAIN + 0.02, salon(1)]]);
+  // Decke der Werkstatt, wo weder Wohnebene noch Salon darüber liegen
+  body('stone', [[MAIN - 1.3, rect(-24.4, 30.4, -13, 14.2)], [GARDEN, rect(-24.4, 30.4, -13, 14.2)]], well);
   // Belag, innen warmer Stein, im Wohnraum ein runder Teppich
   put('floor', new THREE.ShapeGeometry(new THREE.Shape(ellipse(SALON.x, SALON.z, 21.3, 13.3).map(p => new THREE.Vector2(...p)))).rotateX(PI / 2), 0, MAIN + 0.045, 0);
   body('stone', [[34, rect(-38, -27.5, -11, 5)], [MAIN - 1.3, rect(-38, -27.5, -11, 5)]]);
+  body('stone', [[34, rect(-28.6, -26.5, -16.2, 14.6)], [MAIN - 1.3, rect(-28.6, -26.5, -16.2, 14.6)]]);
   body('floor', [[SHOP - 1, rect(-25, 31, -13, 17)], [SHOP, rect(-25, 31, -13, 17)]]);
   body('stone', [[30, rect(-22, 28, 6, 14)], [SHOP - 1, rect(-24, 30, 4, 16)]]);
 
   // Pfeiler: nach unten schmale Scheiben, die unter dem Wohnraum auseinanderstreben
+  const fins = [];
   for (let i = 0; i < 8; i++) {
     const a = 0.5 + i * 0.306;
     const [dx, dz] = [cos(a), sin(a)];
@@ -124,8 +136,13 @@ export function buildVilla(world) {
     head[1] = Math.max(19.6, head[1]);
     const y0 = Math.min(...[-1, 0, 1].map(k => coastHeight(foot[0] + VILLA.x + k, foot[1] + VILLA.z + 1))) - 2.5;
     const fin = ([cx, cz], long, wide) => [[-long, -wide], [long, -wide], [long, wide], [-long, wide]].map(([u, v]) => [cx + u * dx - v * dz, cz + u * dz + v * dx]);
+    const k = (44.75 - y0) / (MAIN - 1.6 - y0);
+    fins.push([0, 1].map(n => foot[n] + (head[n] - foot[n]) * k));
     body('white', [[y0, fin(foot, 0.55, 0.4)], [MAIN - 1.6, fin(head, 2.5, 0.6)]]);
   }
+
+  // Ringbalken, der die Pfeiler verbindet
+  wall(fins, 44.2, 45.3, false, 0.7);
 
   // ---------- Wände ----------
   const top = MAIN + 5;
@@ -177,7 +194,7 @@ export function buildVilla(world) {
   flat('floor', ellipse(LOFT.x, LOFT.z, 12.8), UPPER + 0.04);
   flat('ceil', salon(0.79), MAIN - 1.73);
   // Runde Oberlichter
-  const skylight = (x, z, r, y) => { tube('white', r + 0.5, r + 0.7, 0.5, x, y + 0.1, z, 32); tube('black', r, r, 0.12, x, y + 0.36, z, 32); tube('chrome', r * 0.34, r * 0.34, 0.16, x, y + 0.4, z, 20); };
+  const skylight = (x, z, r, y) => { tube('white', r + 0.5, r + 0.7, 0.5, x, y + 0.1, z, 32); tube('black', r, r, 0.12, x, y + 0.36, z, 32); tube('chrome', r * 0.34, r * 0.34, 0.16, x, y + 0.4, z, 20); round(x, z, r + 0.5, y - 0.15, y + 0.42); };
   skylight(SALON.x + 1, SALON.z + 1, 3.4, top + 1.6);
   skylight(-34, -3, 2.2, ridge + 1.15);
   // Zwei schräg geschnittene Türme
@@ -188,25 +205,22 @@ export function buildVilla(world) {
     const { position } = cut.attributes;
     for (let i = 0; i < position.count; i++) if (position.getY(i) > 0) position.setY(i, position.getY(i) * (0.2 - position.getX(i) / r * 0.8));
     put('white', cut, x, low + h * 0.86, z);
+    for (let u = -0.75; u < 1; u += 0.5) hit(x + u * r, z, r * 0.5, 2 * r * Math.sqrt(1 - Math.min(abs(u) + 0.1, 0.95) ** 2), low + h * 0.7, low + h * (0.885 - u * 0.1)); // Schräge in Stufen
   }
 
   // ---------- Obere Scheibe ----------
-  body('white', [[SHOP - 3, ellipse(LOFT.x, LOFT.z, 8.2)], [UPPER - 0.9, ellipse(LOFT.x, LOFT.z, 9.5)]]);
+  body('white', [[SHOP - 3, ellipse(LOFT.x, LOFT.z, 8.2)], [MAIN - 1, ellipse(LOFT.x, LOFT.z, 9.4)], [MAIN + 0.02, ellipse(LOFT.x, LOFT.z, 9.8)]]);
   body('white', [[UPPER - 1.1, ellipse(LOFT.x, LOFT.z, 13)], [UPPER - 0.4, ellipse(LOFT.x, LOFT.z, 16)], [UPPER, ellipse(LOFT.x, LOFT.z, 16)]]);
   wall(arc(LOFT.x, LOFT.z, 13, 13, 2.35, 2.35 + PI * 2 - 0.45, 26), UPPER, UPPER + 4.4, true);
   lens(LOFT.x, LOFT.z, 18.5, 18.5, UPPER + 4.4);
   skylight(LOFT.x, LOFT.z, 3, UPPER + 6);
   for (let i = 0; i < 26; i++) { const a = i / 26 * PI * 2; trim('chrome', 0.06, 1, 0.06, LOFT.x + cos(a) * 15.6, UPPER, LOFT.z + sin(a) * 15.6); }
+  rail(arc(LOFT.x, LOFT.z, 15.6, 15.6, 0, PI * 2, 26), UPPER);
   put('chrome', new THREE.TorusGeometry(15.6, 0.05, 6, 64).rotateX(PI / 2), LOFT.x, UPPER + 1, LOFT.z);
-  // Schlafzimmer und Bibliothek
-  block('wood', 5.4, 0.5, 5, LOFT.x + 3, UPPER, LOFT.z + 5.5);
-  trim('cloth', 5, 0.45, 4.4, LOFT.x + 3, UPPER + 0.5, LOFT.z + 5.3);
-  trim('red', 5.05, 0.1, 2.4, LOFT.x + 3, UPPER + 0.93, LOFT.z + 6.2);
-  for (const s of [-1, 1]) trim('cloth', 1.6, 0.3, 0.8, LOFT.x + 3 + s * 1.2, UPPER + 0.95, LOFT.z + 3.7);
-  block('dark', 9, 3.2, 0.5, LOFT.x + 1, UPPER, LOFT.z - 3.5);
-  for (let i = 0; i < 4; i++) for (const s of [-1, 1]) trim(['red', 'cloth', 'wood', 'leaf'][i], 8, 0.42, 0.16, LOFT.x + 1, UPPER + 0.35 + i * 0.75, LOFT.z - 3.5 + s * 0.26);
+  // Sitzecke, der Rest steht in einrichtung.js
   put('cloth', new THREE.TorusGeometry(3, 0.55, 8, 24, PI), LOFT.x + 2, UPPER + 0.5, LOFT.z - 9.5, -PI / 2);
-  tube('black', 1.2, 0.8, 0.5, LOFT.x + 2, UPPER + 0.25, LOFT.z - 8.6);
+  for (const [x, z] of arc(LOFT.x + 2, LOFT.z - 9.5, 3, 3, -PI, 0, 9)) round(x, z, 0.6, UPPER, UPPER + 1.05);
+  tube('black', 1.2, 0.8, 0.5, LOFT.x + 2, UPPER + 0.25, LOFT.z - 8.6); round(LOFT.x + 2, LOFT.z - 8.6, 1.2, UPPER, UPPER + 0.5);
 
   // ---------- Treppen: Werkstatt, Wohnebene, Obergeschoss ----------
   for (const { x0, x1, z0, z1, from, to } of [STAIR, STAIR2]) {
@@ -220,14 +234,15 @@ export function buildVilla(world) {
     }
   }
   // Obergeschoss: Sitzecke, Schreibtisch, Bett, Geländer an der Terrasse
-  block('cloth', 6, 0.6, 1.4, -12, WING, 1.5, 0.3); trim('cloth', 6, 0.7, 0.4, -11.8, WING + 0.6, 2.2, 0.3);
+  block('cloth', 6, 0.6, 1.4, -12, WING, 1.5, 0.3); block('cloth', 6, 0.7, 0.4, -11.8, WING + 0.6, 2.2, 0.3);
   tube('red', 3.4, 3.4, 0.04, -12.6, WING + 0.07, -1.4, 40); tube('wood', 0.9, 0.7, 0.4, -12.6, WING + 0.2, -1.4, 20); round(-12.6, -1.4, 0.9, WING, WING + 0.4);
-  block('wood', 5, 0.45, 5, 5, WING, -9.5); trim('cloth', 4.6, 0.4, 4.6, 5, WING + 0.45, -9.5); trim('red', 4.65, 0.08, 2.2, 5, WING + 0.82, -8.4);
+  block('wood', 5, 0.45, 5, 5, WING, -9.5); block('cloth', 4.6, 0.4, 4.6, 5, WING + 0.45, -9.5); trim('red', 4.65, 0.08, 2.2, 5, WING + 0.82, -8.4);
   block('dark', 4, 0.9, 1.3, -9, WING, -13.5); for (const i of [-1, 0, 1]) trim('holo', 1.1, 0.7, 0.05, -9 + i * 1.2, WING + 1.1, -13.8);
   for (const [i, [x, z]] of deckUp.entries()) {
     const [u, w] = deckUp[(i + 1) % deckUp.length];
     if (x > -33 && z < 4) continue;
     trim('chrome', 0.06, 1, 0.06, x * 0.985, WING, z * 0.985);
+    rail([[x * 0.985, z * 0.985], [u * 0.985, w * 0.985]], WING);
     trim('chrome', hypot(u - x, w - z), 0.06, 0.06, (x + u) / 2 * 0.985, WING + 1, (z + w) / 2 * 0.985, atan2(z - w, u - x));
   }
 
@@ -239,7 +254,7 @@ export function buildVilla(world) {
       const a = from + (to - from) * (i + 0.5) / 7;
       const wide = (to - from) / 7 * 5.2 + 0.25;
       block('cloth', wide, 0.55, 1.5, cx + cos(a) * 4.9, MAIN + 0.05, cz + sin(a) * 4.9, PI / 2 - a);
-      trim('cloth', wide * 1.08, 0.6, 0.45, cx + cos(a) * 5.55, MAIN + 0.55, cz + sin(a) * 5.55, PI / 2 - a);
+      block('cloth', wide * 1.08, 0.6, 0.45, cx + cos(a) * 5.55, MAIN + 0.55, cz + sin(a) * 5.55, PI / 2 - a);
     }
   }
   tube('black', 1.7, 1.5, 0.12, cx, MAIN + 0.6, cz, 32); tube('chrome', 0.3, 0.7, 0.5, cx, MAIN + 0.32, cz);
@@ -249,21 +264,25 @@ export function buildVilla(world) {
   trim('black', 0.3, 0.9, 4, 10.95, MAIN + 0.6, -10);
   for (let i = 0; i < 9; i++) put('fire', new THREE.ConeGeometry(0.16, 0.5 + (i % 3) * 0.16, 6), 10.85, MAIN + 1, -11.5 + i * 0.38);
   trim('water', 0.06, 2.8, 5.6, 10.94, MAIN + 1.8, -10);
+  // Podest mit Stufe für den Flügel
+  const STAGE = MAIN + 0.36;
+  body('dark', [[MAIN, ellipse(-8, 11, 4, 3.4)], [MAIN + 0.18, ellipse(-8, 11, 4, 3.4)]]);
+  body('stone', [[MAIN + 0.18, ellipse(-8, 11, 3.4, 2.8)], [STAGE, ellipse(-8, 11, 3.4, 2.8)]]);
   // Flügel: geschwungener Deckel, Beine, Tasten
   const grand = smooth([[-1.5, -0.8], [0.4, -1], [1.5, -0.5], [1.3, 0.4], [0.2, 0.6], [-0.3, 1.1], [-1.5, 1.1]], 28).map(([x, z]) => [x - 7.5, z + 11]);
-  put('black', loft([[MAIN + 0.75, grand], [MAIN + 1.1, grand]]));
-  put('black', loft([[0, grand.map(([x, z]) => [x + 7.5, z - 11])], [0.05, grand.map(([x, z]) => [x + 7.5, z - 11])]]), -7.5, MAIN + 1.6, 11, -0.42);
-  trim('cloth', 0.3, 0.06, 1.7, -9.15, MAIN + 0.85, 11.1);
-  for (const [x, z] of [[-8.7, 10.4], [-8.7, 11.9], [-6.4, 10.4]]) trim('black', 0.12, 0.75, 0.12, x, MAIN, z);
-  hit(-7.5, 11.1, 3, 2.1, MAIN, MAIN + 1.1);
-  block('black', 0.5, 0.5, 1.2, -10.1, MAIN, 11.1);
+  put('black', loft([[STAGE + 0.75, grand], [STAGE + 1.1, grand]]));
+  put('black', loft([[0, grand.map(([x, z]) => [x + 7.5, z - 11])], [0.05, grand.map(([x, z]) => [x + 7.5, z - 11])]]), -7.5, STAGE + 1.6, 11, -0.42);
+  trim('cloth', 0.3, 0.06, 1.7, -9.15, STAGE + 0.85, 11.1);
+  for (const [x, z] of [[-8.7, 10.4], [-8.7, 11.9], [-6.4, 10.4]]) trim('black', 0.12, 0.75, 0.12, x, STAGE, z);
+  hit(-7.5, 11.1, 3, 2.1, STAGE, STAGE + 1.1);
+  block('black', 0.5, 0.5, 1.2, -10.1, STAGE, 11.1);
   // Bar, Bilder, Bäume in Kübeln, Leuchtband an der Decke
-  block('wood', 0.9, 1.1, 6, -32, MAIN, -3); trim('white', 1.2, 0.08, 6.2, -32, MAIN + 1.1, -3);
-  for (let i = 0; i < 4; i++) { tube('chrome', 0.05, 0.05, 0.75, -30.6, MAIN + 0.38, -5.2 + i * 1.5, 8); tube('red', 0.28, 0.24, 0.12, -30.6, MAIN + 0.8, -5.2 + i * 1.5, 14); }
+  block('wood', 0.9, 1.1, 6, -32, MAIN, -3); block('white', 1.2, 0.08, 6.2, -32, MAIN + 1.1, -3);
+  for (let i = 0; i < 4; i++) { tube('chrome', 0.05, 0.05, 0.75, -30.6, MAIN + 0.38, -5.2 + i * 1.5, 8); tube('red', 0.28, 0.24, 0.12, -30.6, MAIN + 0.8, -5.2 + i * 1.5, 14); round(-30.6, -5.2 + i * 1.5, 0.28, MAIN, MAIN + 0.86); }
   for (const [x, lot] of [[-14, 'red'], [-10, 'holo'], [5, 'wood']]) { trim('black', 2.6, 1.9, 0.08, x, MAIN + 1.4, -15.55); trim(lot, 2.2, 1.5, 0.1, x, MAIN + 1.6, -15.5); }
   for (const [x, z] of [[-3, 1], [22, 0], [-35, -8], [-24, 3]]) {
     tube('white', 0.75, 0.55, 0.8, x, MAIN + 0.4, z); round(x, z, 0.75, MAIN, MAIN + 0.8);
-    tube('wood', 0.06, 0.09, 1.8, x, MAIN + 1.6, z, 6);
+    tube('wood', 0.06, 0.09, 1.8, x, MAIN + 1.6, z, 6); round(x, z, 0.12, MAIN, MAIN + 2.5);
     for (let i = 0; i < 6; i++) put('leaf', new THREE.SphereGeometry(0.55, 7, 5), x + cos(i * 1.9) * 0.5, MAIN + 2.4 + (i % 3) * 0.4, z + sin(i * 1.9) * 0.5);
   }
   put('lamp', new THREE.TorusGeometry(9, 0.09, 6, 64).rotateX(PI / 2), cx, top - 0.08, cz);
@@ -307,9 +326,10 @@ export function buildVilla(world) {
   put('water', new THREE.ShapeGeometry(new THREE.Shape(basin.map(p => new THREE.Vector2(...p)))).rotateX(PI / 2), 0, GARDEN + 0.42, 0);
   for (let i = 0; i < 5; i++) {
     const [x, z] = [-50 + i * 3.1, -2.4 + i * 1.7 + (i > 2 ? 1 : 0)];
-    trim('cloth', 0.8, 0.12, 1.5, x, GARDEN + 0.95, z, 0.6); trim('wood', 0.7, 0.3, 1.9, x, GARDEN + 0.6, z, 0.6);
+    block('cloth', 0.8, 0.12, 1.5, x, GARDEN + 0.95, z, 0.6); block('wood', 0.7, 0.35, 1.9, x, GARDEN + 0.6, z, 0.6);
     if (i % 2) continue;
-    tube('chrome', 0.04, 0.04, 2.6, x + 1.3, GARDEN + 1.9, z, 6); put(i ? 'cloth' : 'red', new THREE.ConeGeometry(1.6, 0.55, 10, 1, true), x + 1.3, GARDEN + 3.1, z);
+    tube('chrome', 0.04, 0.04, 2.6, x + 1.3, GARDEN + 1.9, z, 6); for (let k = 0; k < 10; k++) put(k % 2 ? 'cloth' : 'blue', new THREE.ConeGeometry(1.6, 0.55, 1, 1, true, k * PI / 5, PI / 5), x + 1.3, GARDEN + 3.1, z);
+    round(x + 1.3, z, 0.1, GARDEN, GARDEN + 2.9); world.towers.push({ x: x + 1.3 + VILLA.x, z: z + VILLA.z, radius: 1.6, foot: 1.6, tip: 0.3, base: GARDEN + 2.82, top: GARDEN + 3.4 });
   }
 
   // ---------- Landeplatz mit gewundener Auffahrt ----------
@@ -323,9 +343,11 @@ export function buildVilla(world) {
   for (let i = 0; i < 22; i++) { // Stufenlose Rampe aus schmalen Stücken, dreht sich um den Sockel
     const a = 1.86 - i * 0.115;
     const y = HELIPAD.y - (i / 21) * 3.1;
-    block('white', 3.9, 0.8, 1.75, px + cos(a) * 12.8, y - 0.8, pz + sin(a) * 12.8, -a);
-    trim('white', 0.3, 0.7, 1.75, px + cos(a) * 14.7, y, pz + sin(a) * 14.7, -a);
+    block('white', 3.9, 4, 1.75, px + cos(a) * 12.8, y - 4, pz + sin(a) * 12.8, -a);
+    block('white', 0.3, 0.7, 1.75, px + cos(a) * 14.7, y, pz + sin(a) * 14.7, -a);
   }
+
+  furnish({ put, tube, block, trim, hit, round, body, wall, rail, arc, ellipse, rect, fronds, deckUp, levels: { MAIN, SHOP, GARDEN, WING, UPPER, top, lid }, SALON, LOFT });
 
   const still = new Set(['glass', 'water', 'lamp', 'holo', 'fire']);
   for (const [lot, parts] of Object.entries(lots)) {

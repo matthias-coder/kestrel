@@ -144,7 +144,7 @@ function ribbon(path, half, lift, height = null) {
 }
 
 // Palmwedel: geknickte, nach außen fallende Blätter
-function fronds() {
+export function fronds() {
   const points = [];
   for (let i = 0; i < 13; i++) {
     const a = i * 2.4;

@@ -837,6 +837,48 @@ await check('Villa Malibu: alle Ebenen tragen, Wege und Treppen sind begehbar, k
   return same([levels, ways, bad], [[43, 49, 55.9, 61.4, 55.3, 52], [49, 43, 56, 43], 0]);
 });
 
+await check('Villa Malibu: Decken, Geländer und Einrichtung sind fest', async () => {
+  const { VILLA } = await import('./kueste.js');
+  const { player, world } = game;
+  const at = (x, y, z) => player.position.clone().set(x + VILLA.x, y, z + VILLA.z);
+  // Werkstattdecke von unten wie von oben, Geländer der oberen Scheibe, Bücherregal, Terrasse
+  const push = (from, way) => {
+    const p = at(...from);
+    const v = p.clone();
+    for (let t = 0; t < 200; t++) {
+      p.addScaledVector(v.set(...way), 0.012);
+      world.collide(p, v, 0.7);
+      p.y = Math.max(p.y, world.floorAt(p.x, p.z, p.y));
+    }
+    return [p.x - VILLA.x, p.y, p.z - VILLA.z];
+  };
+  const bad = [];
+  for (const [x, z] of [[24, -4], [18, -9], [27, 11], [-22, 9], [22, 2]]) {
+    if (push([x, 44, z], [0, 60, 0])[1] > 46) bad.push(['Decke von unten', x, z]);
+  }
+  for (const [x, z] of [[24, -10], [18, -12]]) if (push([x, 53, z], [0, -60, 0])[1] < 47.9) bad.push(['Decke von oben', x, z]);
+  if (!world.blocked(at(32, 51, -27.2))) bad.push('Regal');
+  if (world.blocked(at(32, 51, -16))) bad.push('Bibliothek zugebaut');
+  if (Math.abs(push([38, 55, -3], [0, -30, 0])[1] - 49) > 0.1) bad.push('Terrasse');
+  return bad.length === 0 || JSON.stringify(bad);
+});
+
+await check('Einsätze: kein Ziel liegt in einem Gebäude', async () => {
+  const { TYPES } = await import('./missions.js');
+  const { missions, world } = game;
+  const bad = [];
+  const { places } = missions;
+  if (places.open(-655 + 14, -50)) bad.push('Fuß des One World Trade Center gilt als frei');
+  for (const { type, plan: roll } of Object.entries(TYPES).map(([type, { plan }]) => ({ type, plan: places => plan(places) }))) {
+    if (type === 'boat' || type === 'boss') continue; // liegen auf dem Wasser und in der Luft
+    for (let i = 0; i < 25; i++) {
+      const plan = roll(places);
+      for (const key of ['from', 'to', 'ground']) if (plan[key] && world.blocked(plan[key].clone().setY(plan[key].y + 1.2))) bad.push(`${type} ${key}`);
+    }
+  }
+  return bad.length === 0 || [...new Set(bad)].join(', ');
+});
+
 // ---------- Flugzeugträger, Garderobe, Koffer ----------
 
 await check('Flugzeugträger: landen, Turbinen fest, Drohnen fliegen darunter durch', async () => {
