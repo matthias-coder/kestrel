@@ -14,6 +14,7 @@ import { LEGION } from './legion.js';
 import { SPECIAL } from './spezial.js';
 import { HAMMER } from './hammer.js';
 import { SONDER } from './sonder.js';
+import { ENDSPIEL } from './endspiel.js';
 import { BUSTER } from './buster.js';
 import { MASKS } from './masken.js';
 import { halfGlobe, BOOT, FOREARM, HELMET, NECK, PELVIS, SHIN_FORM, THIGH_FORM, TORSO, UPPER_ARM, globe, handParts, helmetShape, hull, panel, round } from './anatomie.js';
@@ -221,7 +222,7 @@ const REDS = ['mark50', ...FINE]; // gemeinsamer glatter Grundkörper, Einsätze
 const MARKS = [...REDS, 'mark42'];
 // Bremsklappen: wie weit der Rücken dort weiter heraussteht als üblich. Mark 1, 38 und 39 tragen einen Kasten und haben keine
 const REAR = { mark5: -0.007, mark7: 0.032, mark22: 0.028, mark40: -0.002, mark41: -0.025, mark50: 0.007 };
-const PARTS = { ...EARLY, ...LEGION, ...SPECIAL, ...HAMMER, ...SONDER, ...BUSTER }; // Anzüge, die ihre Teile selbst mitbringen
+const PARTS = { ...EARLY, ...LEGION, ...SPECIAL, ...HAMMER, ...SONDER, ...ENDSPIEL, ...BUSTER }; // Anzüge, die ihre Teile selbst mitbringen
 const NO_FLAPS = ['mark1', 'mark38', 'mark39', ...Object.keys(BUSTER)];
 const GIANTS = Object.keys(BUSTER);
 const SLENDER = SUITS.map(suit => suit.id).filter(id => !BUSTER[id]); // die Hulkbuster haben eigene Hände
@@ -591,7 +592,7 @@ export class Player {
     };
     const skin = (face, parent, options) => part(hull(face, options), dark, 0, 0, 0, parent);
 
-    // Mark 1 bis 21 und 23 bis 37 bringen ihre Teile je Zone selbst mit, siehe fruehe.js, legion.js, spezial.js, hammer.js, sonder.js und buster.js
+    // Mark 1 bis 21, 23 bis 37, 49 und 85 bringen ihre Teile je Zone selbst mit, siehe fruehe.js, legion.js, spezial.js, hammer.js, sonder.js, endspiel.js und buster.js
     const leather = new THREE.MeshStandardMaterial({ color: 0x1f1915, roughness: 0.9 });
     const brass = new THREE.MeshStandardMaterial({ color: 0xa07a3a, metalness: 0.8, roughness: 0.4 });
     const chrome = new THREE.MeshStandardMaterial({ color: 0xe2e6ec, metalness: 0.9, roughness: 0.25 });

@@ -932,7 +932,7 @@ await check('Anzüge: nur Marks in der Halle, Mark 50 als Nano-Kern, jeder mit e
     player.group.traverse(o => { if (o.isMesh && o.geometry.attributes.position.array.some(Number.isNaN)) bad.push(`${player.suit.id}: kaputte Form`); });
   }
   const names = list => list.map(stand => { player.setSuit(stand.suit); return player.suit.id; }).join();
-  if (names(game.stands) !== 'mark1,mark2,mark3,mark4,mark5,mark6,mark7,mark8,mark9,mark10,mark11,mark12,mark13,mark14,mark15,mark16,mark17,mark18,mark19,mark20,mark21,mark22,mark23,mark24,mark25,mark26,mark27,mark28,mark29,mark30,mark31,mark32,mark33,mark34,mark35,mark36,mark37,mark38,mark39,mark40,mark41,mark42,mark43,mark44,mark45,mark46,mark47,mark48') bad.push(`Regal: ${names(game.stands)}`);
+  if (names(game.stands) !== 'mark1,mark2,mark3,mark4,mark5,mark6,mark7,mark8,mark9,mark10,mark11,mark12,mark13,mark14,mark15,mark16,mark17,mark18,mark19,mark20,mark21,mark22,mark23,mark24,mark25,mark26,mark27,mark28,mark29,mark30,mark31,mark32,mark33,mark34,mark35,mark36,mark37,mark38,mark39,mark40,mark41,mark42,mark43,mark44,mark45,mark46,mark47,mark48,mark49,mark85') bad.push(`Regal: ${names(game.stands)}`);
   if (names(game.cores) !== 'mark50' || !player.portable) bad.push(`Reaktor: ${names(game.cores)}`);
   player.setSuit(usual);
   if (player.livery.liveryOn.value !== 1) bad.push('Flammenlack fehlt');
@@ -1985,7 +1985,7 @@ await check('Alte Spielstände: Belegung von Zunder und Nano-Anzug zieht zu Mark
   const mods = loadMods();
   localStorage.removeItem(old);
   localStorage.setItem(now, before);
-  return same([mods.length, mods[game.player.suitIndex], mods[game.player.suitIndex + 1].abilities[0], mods.at(-1)], [49, { abilities: ['magnet', null, null], ult: null }, 'dash', { abilities: ['core', 'dash', null], ult: 'shield' }]);
+  return same([mods.length, mods[game.player.suitIndex], mods[game.player.suitIndex + 1].abilities[0], mods.at(-2)], [51, { abilities: ['magnet', null, null], ult: null }, 'dash', { abilities: ['core', 'dash', null], ult: 'shield' }]);
 });
 
 // ---------- Entwicklerkonsole ----------

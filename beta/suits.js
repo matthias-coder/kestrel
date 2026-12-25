@@ -584,6 +584,18 @@ export const SUITS = [
     },
   },
   {
+    id: 'mark49',
+    name: 'Mark 49',
+    note: 'Codename „Rescue“, für Pepper Potts gebaut: wendig, dreht und rollt schnell, mit leichten Schüssen',
+    armor: 0x16268f, trim: 0xb9b6a6, glow: 0xffffff,
+    bulk: 1.07, build: [1.1, 1.11, 1.12, 1.07, 1.08, 1.08],
+    hover: 'glide', tuck: true, soles: true, stoop: 0.14,
+    tuning: {
+      flySpeed: 42.4, boostSpeed: 92, climbSpeed: 26.6, accel: 3.5, launchSpeed: 28.5, boostDrain: 16.2, recharge: 22.6, sonicSpeed: 72, hyperSpeed: 212,
+      shotCost: 3.7, shotCooldown: 0.145, shotSize: 1.2, shotReach: 1.6, shotDamage: 1.1, rollTime: 0.515, rollKick: 22.7,
+    },
+  },
+  {
     id: 'mark50',
     name: 'Mark 50',
     note: 'Nano-Anzug und der stärkste von allen: wächst aus dem Elektromagneten, mit N überall an- und ablegbar',
@@ -594,6 +606,18 @@ export const SUITS = [
     tuning: {
       flySpeed: 44, boostSpeed: 100, climbSpeed: 27, accel: 3.6, launchSpeed: 34, boostDrain: 14.5, recharge: 26, sonicSpeed: 76, hyperSpeed: 235,
       shotCost: 3, shotCooldown: 0.11, shotSize: 2.5, shotReach: 4.5, shotDamage: 2, rollTime: 0.5, rollKick: 23,
+    },
+  },
+  {
+    id: 'mark85',
+    name: 'Mark 85',
+    note: 'Tonys letzter Anzug: fast so stark wie Mark 50, schnell und mit harten Treffern, aber hungrig nach Energie',
+    armor: 0x7a0c18, trim: 0xa08a52, glow: 0xa6f3ff,
+    bulk: 1.12, build: [1.18, 1.14, 1.1, 1.15, 1.16, 1.13],
+    hover: 'glide', tuck: true, soles: true, stoop: 0.14,
+    tuning: {
+      flySpeed: 43.4, boostSpeed: 98.5, climbSpeed: 26.4, accel: 3.4, launchSpeed: 33.4, boostDrain: 25, recharge: 16.5, sonicSpeed: 75.4, hyperSpeed: 232,
+      shotCost: 6.2, shotCooldown: 0.15, shotSize: 2.3, shotReach: 3.4, shotDamage: 1.94, rollTime: 0.53, rollKick: 22,
     },
   },
 ];
