@@ -1,35 +1,42 @@
-// lab.js – Nano-Reaktor links neben der Startbahn: hier schwebt der eine Elektromagnet, aus dem der Nano-Anzug wächst
+// lab.js – Nano-Reaktor links neben der Startbahn: hier schweben die Elektromagneten, aus denen die Nano-Anzüge wachsen
 import * as THREE from 'three';
 import { SUITS } from './suits.js';
 import { TOWER, VAULT } from './tower.js';
 
-const NANO = SUITS.findIndex(suit => suit.nano);
+const NANO = SUITS.flatMap((suit, i) => (suit.nano ? [i] : []));
 const X = -17.6;   // Mitte des Reaktors
-const Z = -24;
+const MIDDLE = -24;
+const GAP = 3.35;  // so weit steht jeder Kern neben der Mitte
 const HOVER = 2;   // Höhe des Kerns
 const LENGTH = 13.5;
 const SIZE = 5.5;  // Vergrößerung des ausgestellten Kerns
 
 export function buildLab({ root, box, can, beam, add, block, toWorld, sign, monitor, materials: { black, metal, frame, wall, orange, ice, blue } }) {
-  // Alles, was hier leuchtet, nimmt die Lichtfarbe des Anzugs an
-  const light = new THREE.MeshBasicMaterial();
-
-  box(black, 8.4, 0.05, LENGTH, X + 2.6, 0.03, Z);
-  for (const e of [-1, 1]) box(ice, 8.4, 0.05, 0.06, X + 2.6, 0.05, Z + e * LENGTH / 2);
-  box(ice, 0.06, 0.05, LENGTH, X + 6.8, 0.05, Z);
+  box(black, 8.4, 0.05, LENGTH, X + 2.6, 0.03, MIDDLE);
+  for (const e of [-1, 1]) box(ice, 8.4, 0.05, 0.06, X + 2.6, 0.05, MIDDLE + e * LENGTH / 2);
+  box(ice, 0.06, 0.05, LENGTH, X + 6.8, 0.05, MIDDLE);
 
   // Rückwand mit Lichtbahnen und Anzeigen
-  box(wall, 0.4, 5.6, LENGTH, X - 2.3, 2.8, Z);
-  block(X - 2.3, Z, 0.3, LENGTH / 2, -0.5, 5.6);
-  for (let i = 0; i <= 12; i++) box(i % 2 ? blue : ice, 0.05, i % 2 ? 1.5 : 2.4, 0.07, X - 2.08, i % 2 ? 0.95 : 1.4, Z + (i / 12 - 0.5) * (LENGTH - 0.8));
+  box(wall, 0.4, 5.6, LENGTH, X - 2.3, 2.8, MIDDLE);
+  block(X - 2.3, MIDDLE, 0.3, LENGTH / 2, -0.5, 5.6);
+  for (let i = 0; i <= 12; i++) box(i % 2 ? blue : ice, 0.05, i % 2 ? 1.5 : 2.4, 0.07, X - 2.08, i % 2 ? 0.95 : 1.4, MIDDLE + (i / 12 - 0.5) * (LENGTH - 0.8));
   for (const e of [-1, 1]) {
-    beam(frame, [X - 2, 0, Z + e * LENGTH / 2], [X - 1.6, 5.8, Z + e * LENGTH / 2], 0.4, 0.4);
-    beam(frame, [X - 1.6, 5.7, Z + e * LENGTH / 2], [X + 1.4, 6.3, Z + e * LENGTH / 2], 0.25, 0.3);
-    monitor('nano', 2.9, X - 2.05, 3.9, Z + e * 4.6, Math.PI / 2, false);
+    beam(frame, [X - 2, 0, MIDDLE + e * LENGTH / 2], [X - 1.6, 5.8, MIDDLE + e * LENGTH / 2], 0.4, 0.4);
+    beam(frame, [X - 1.6, 5.7, MIDDLE + e * LENGTH / 2], [X + 1.4, 6.3, MIDDLE + e * LENGTH / 2], 0.25, 0.3);
+    monitor('nano', 2.9, X - 2.05, 3.9, MIDDLE + e * 4.6, Math.PI / 2, false);
   }
-  box(frame, 0.3, 0.3, LENGTH, X + 1.4, 6.3, Z);
-  box(ice, 0.12, 0.05, LENGTH - 0.6, X + 1.4, 6.13, Z);
-  add(new THREE.PlaneGeometry(4.2, 0.79).rotateY(Math.PI / 2), sign('Nano-Kern', 74), X - 2.05, 4.75, Z);
+  box(frame, 0.3, 0.3, LENGTH, X + 1.4, 6.3, MIDDLE);
+  box(ice, 0.12, 0.05, LENGTH - 0.6, X + 1.4, 6.13, MIDDLE);
+  add(new THREE.PlaneGeometry(4.2, 0.79).rotateY(Math.PI / 2), sign('Nano-Kerne', 74), X - 2.05, 4.75, MIDDLE);
+
+  const reactors = NANO.map((suit, i) => buildCore({ root, can, beam, add, block, toWorld, sign, materials: { black, metal, orange } }, suit, i * 2 - 1));
+  return { cores: reactors.map(({ core }) => core), update: time => { for (const reactor of reactors) reactor.update(time); } };
+}
+
+// Ein Reaktor mit seinem Kern; side = -1 oder 1, je nachdem, auf welcher Seite er steht
+function buildCore({ root, can, beam, add, block, toWorld, sign, materials: { black, metal, orange } }, suit, side) {
+  const Z = MIDDLE + side * GAP;
+  const light = new THREE.MeshBasicMaterial(); // alles, was hier leuchtet, nimmt die Lichtfarbe des Anzugs an
 
   // Plattform, Sockel und zwei Zangen, die das Magnetfeld halten
   can(metal, 2.5, 0.06, X, 0.06, Z);
@@ -48,8 +55,10 @@ export function buildLab({ root, box, can, beam, add, block, toWorld, sign, moni
     block(X - 0.35, Z + e * 2.5, 0.35, 0.35, -0.5, 3);
     add(new THREE.CylinderGeometry(0.13, 0.2, 0.22, 20).rotateX(e * -Math.PI / 2), light, X, HOVER, Z + e * 2.15);
     beam(black, [X - 0.3, HOVER, Z + e * 2.5], [X, HOVER, Z + e * 2.2], 0.24);
-    for (let k = 0; k < 4; k++) beam(black, [X - 0.5, 0.1 + k * 0.03, Z + e * (2.6 + k * 0.12)], [X - 2, 0.6 + k * 0.25, Z + e * (3 + k * 0.2)], 0.05); // Kabel
+    for (let k = 0; k < 4; k++) beam(black, [X - 0.5, 0.1 + k * 0.03, Z + e * (2.35 + k * 0.12)], [X - 2, 0.6 + k * 0.25, Z + e * (2.6 + k * 0.12)], 0.05); // Kabel
   }
+
+  add(new THREE.PlaneGeometry(1.15, 0.216).rotateY(Math.PI / 2).rotateZ(0.35), sign(SUITS[suit].name, 80), X + 1.3, 0.3, Z);
 
   // Große Ringe um den Kern, gegenläufig
   const rings = [[1.8, 0.07, metal, 3], [1.66, 0.025, light, 3], [1.42, 0.045, orange, 4]].map(([r, tube, material, arcs]) => {
@@ -77,18 +86,18 @@ export function buildLab({ root, box, can, beam, add, block, toWorld, sign, moni
   };
   const swarm = cloud(420, (i, v) => { const a = i * 2.399; const r = 0.75 + v * 0.5; return [Math.cos(a) * r, Math.sin(i * 0.61) * 0.55, Math.sin(a) * r]; });
   swarm.position.set(X, HOVER, Z);
+  // Glasröhre zwischen den beiden Reaktoren, etwas zurückgesetzt
   const glass = new THREE.MeshBasicMaterial({ color: 0xbfe0ff, transparent: true, opacity: 0.1, depthWrite: false });
-  const tubes = [-1, 1].map(e => {
-    const z = Z + e * 5;
-    can(black, 0.8, 0.5, X - 0.6, 0.25, z);
-    can(metal, 0.7, 0.12, X - 0.6, 0.55, z);
-    can(black, 0.75, 0.4, X - 0.6, 3.5, z);
-    can(metal, 0.12, 2.1, X - 0.6, 4.7, z);
-    add(new THREE.CylinderGeometry(0.6, 0.6, 2.7, 32, 1, true), glass, X - 0.6, 1.95, z);
-    for (const y of [0.63, 3.28]) add(new THREE.CylinderGeometry(0.58, 0.58, 0.03, 32), light, X - 0.6, y, z);
-    block(X - 0.6, z, 0.75, 0.75, -0.5, 3.8);
-    const dust = cloud(260, (i, v) => { const a = i * 0.21; const r = 0.12 + v * 0.36; return [Math.cos(a) * r, (i / 260 - 0.5) * 2.5, Math.sin(a) * r]; });
-    dust.position.set(X - 0.6, 1.95, z);
+  const tubes = side > 0 ? [] : [1].map(() => {
+    const [x, z] = [X - 1.1, Z + GAP];
+    can(black, 0.72, 0.5, x, 0.25, z);
+    can(metal, 0.64, 0.12, x, 0.55, z);
+    can(black, 0.68, 0.4, x, 3.5, z);
+    add(new THREE.CylinderGeometry(0.55, 0.55, 2.7, 32, 1, true), glass, x, 1.95, z);
+    for (const y of [0.63, 3.28]) add(new THREE.CylinderGeometry(0.53, 0.53, 0.03, 32), light, x, y, z);
+    block(x, z, 0.68, 0.68, -0.5, 3.8);
+    const dust = cloud(260, (i, v) => { const a = i * 0.21; const r = 0.12 + v * 0.32; return [Math.cos(a) * r, (i / 260 - 0.5) * 2.5, Math.sin(a) * r]; });
+    dust.position.set(x, 1.95, z);
     return dust;
   });
 
@@ -98,7 +107,7 @@ export function buildLab({ root, box, can, beam, add, block, toWorld, sign, moni
   const [wx, wz] = toWorld(X, Z);
   const [sx, sz] = toWorld(X + 3.4, Z);
   const core = {
-    core: true, suit: NANO, light: { material: light }, parent: root, figure: null,
+    core: true, suit, light: { material: light }, parent: root, figure: null,
     local: new THREE.Vector3(X, HOVER, Z), position: new THREE.Vector3(wx, VAULT.floor, wz),
     spot: new THREE.Vector3(sx, VAULT.floor + 0.055, sz), heading: TOWER.yaw - Math.PI / 2,
   };
@@ -114,5 +123,5 @@ export function buildLab({ root, box, can, beam, add, block, toWorld, sign, moni
     core.figure.position.y = HOVER + Math.sin(time * 1.3) * 0.05;
     core.figure.rotation.y = -Math.PI / 2 + Math.sin(time * 0.5) * 0.35;
   };
-  return { cores: [core], update };
+  return { core, update };
 }

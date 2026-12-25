@@ -915,7 +915,7 @@ await check('Garderobe: Wahl wirkt sofort, wird gespeichert, Anzug kommt zurück
   return same([...seen, player.suited], [true, false, 'frau', 'frau', 'dutt', 'umhang', false, true]);
 });
 
-await check('Anzüge: nur Marks in der Halle, Mark 50 als Nano-Kern, jeder mit eigener Maske', () => {
+await check('Anzüge: nur Marks in der Halle, Mark 50 und 85 als Nano-Kerne, jeder mit eigener Maske', () => {
   onFoot(0);
   const { player } = game;
   const bad = [];
@@ -932,8 +932,8 @@ await check('Anzüge: nur Marks in der Halle, Mark 50 als Nano-Kern, jeder mit e
     player.group.traverse(o => { if (o.isMesh && o.geometry.attributes.position.array.some(Number.isNaN)) bad.push(`${player.suit.id}: kaputte Form`); });
   }
   const names = list => list.map(stand => { player.setSuit(stand.suit); return player.suit.id; }).join();
-  if (names(game.stands) !== 'mark1,mark2,mark3,mark4,mark5,mark6,mark7,mark8,mark9,mark10,mark11,mark12,mark13,mark14,mark15,mark16,mark17,mark18,mark19,mark20,mark21,mark22,mark23,mark24,mark25,mark26,mark27,mark28,mark29,mark30,mark31,mark32,mark33,mark34,mark35,mark36,mark37,mark38,mark39,mark40,mark41,mark42,mark43,mark44,mark45,mark46,mark47,mark48') bad.push(`Regal: ${names(game.stands)}`);
-  if (names(game.cores) !== 'mark50' || !player.portable) bad.push(`Reaktor: ${names(game.cores)}`);
+  if (names(game.stands) !== 'mark1,mark2,mark3,mark4,mark5,mark6,mark7,mark8,mark9,mark10,mark11,mark12,mark13,mark14,mark15,mark16,mark17,mark18,mark19,mark20,mark21,mark22,mark23,mark24,mark25,mark26,mark27,mark28,mark29,mark30,mark31,mark32,mark33,mark34,mark35,mark36,mark37,mark38,mark39,mark40,mark41,mark42,mark43,mark44,mark45,mark46,mark47,mark48,mark49') bad.push(`Regal: ${names(game.stands)}`);
+  if (names(game.cores) !== 'mark50,mark85' || !player.portable) bad.push(`Reaktor: ${names(game.cores)}`);
   player.setSuit(usual);
   if (player.livery.liveryOn.value !== 1) bad.push('Flammenlack fehlt');
   player.setSuit(usual + 1);
@@ -961,6 +961,51 @@ await check('Hulkbuster: viel größer als alle anderen, eigener Platz gegenübe
   }
   player.setSuit(usual);
   player.finishSuitUp();
+  return bad.length === 0 || bad.join(' | ');
+});
+
+await check('Hulkbuster: nicht am Terminal, Einsteigen und Aussteigen an ihrem Platz', () => {
+  const { player, stands, dresser, terminal } = game;
+  const bad = [];
+  for (const stand of stands.filter(({ spot }) => spot)) {
+    const settle = (at, suited) => {
+      onFoot(0);
+      if (suited) { player.setSuit(stand.suit); player.finishSuitUp(); } else player.undress();
+      game.world.setUnderground(true);
+      player.position.copy(at);
+      player.velocity.set(0, 0, 0);
+      run(0.1);
+    };
+    settle(stand.spot, false);
+    const { name } = (player.setSuit(stand.suit), player.suit);
+    player.setSuit(usual);
+    const offered = text('#promptText');
+    if (offered !== `In ${name} einsteigen`) bad.push(`Hinweis: ${offered}`);
+    for (const rush of [false, true]) { // einmal ganz ansehen, einmal überspringen
+      settle(stand.spot, false);
+      press('KeyE');
+      run(rush ? 5 : 1);
+      if (!dresser.boarding || stand.figure.visible || player.suited) bad.push(`${name}: kein Einstieg`);
+      if (rush) press('Space');
+      run(rush ? 0.1 : 11);
+      if (dresser.active || !player.suited || player.suitIndex !== stand.suit || player.act || player.carried || !player.group.visible) bad.push(`${name}: nicht eingestiegen`);
+      if (player.position.distanceTo(stand.position) > 0.3) bad.push(`${name}: steht daneben`);
+    }
+    if (text('#promptText') !== `Aus ${name} aussteigen`) bad.push(`Hinweis: ${text('#promptText')}`);
+    press('KeyE');
+    run(7);
+    if (dresser.active || player.suited || !player.group.visible || !stand.figure.visible) bad.push(`${name}: nicht ausgestiegen`);
+    if (player.position.distanceTo(stand.spot) > 0.5) bad.push(`${name}: steigt daneben aus`);
+  }
+  player.position.copy(game.rig.spot);
+  run(0.1);
+  press('KeyE');
+  const titles = terminal.items.map(({ title }) => title);
+  if (!terminal.open || titles.some(title => ['Mark 44', 'Mark 48', 'Mark 50', 'Mark 85'].includes(title))) bad.push(`Terminal: ${titles}`);
+  press('Escape');
+  player.setSuit(usual);
+  player.finishSuitUp();
+  game.world.setUnderground(false);
   return bad.length === 0 || bad.join(' | ');
 });
 
@@ -1985,7 +2030,7 @@ await check('Alte Spielstände: Belegung von Zunder und Nano-Anzug zieht zu Mark
   const mods = loadMods();
   localStorage.removeItem(old);
   localStorage.setItem(now, before);
-  return same([mods.length, mods[game.player.suitIndex], mods[game.player.suitIndex + 1].abilities[0], mods.at(-1)], [49, { abilities: ['magnet', null, null], ult: null }, 'dash', { abilities: ['core', 'dash', null], ult: 'shield' }]);
+  return same([mods.length, mods[game.player.suitIndex], mods[game.player.suitIndex + 1].abilities[0], mods.at(-2)], [51, { abilities: ['magnet', null, null], ult: null }, 'dash', { abilities: ['core', 'dash', null], ult: 'shield' }]);
 });
 
 // ---------- Entwicklerkonsole ----------

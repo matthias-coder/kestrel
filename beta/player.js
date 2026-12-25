@@ -14,9 +14,10 @@ import { LEGION } from './legion.js';
 import { SPECIAL } from './spezial.js';
 import { HAMMER } from './hammer.js';
 import { SONDER } from './sonder.js';
+import { ENDSPIEL } from './endspiel.js';
 import { BUSTER } from './buster.js';
 import { MASKS } from './masken.js';
-import { halfGlobe, BOOT, FOREARM, HELMET, NECK, PELVIS, SHIN_FORM, THIGH_FORM, TORSO, UPPER_ARM, globe, handParts, helmetShape, hull, panel, round } from './anatomie.js';
+import { SHAPES, warp, halfGlobe, BOOT, FOREARM, HELMET, NECK, PELVIS, SHIN_FORM, THIGH_FORM, TORSO, UPPER_ARM, globe, handParts, helmetShape, hull, panel, round } from './anatomie.js';
 import { merge } from './dronemodels.js';
 
 // Stellschrauben für das Fluggefühl
@@ -99,6 +100,8 @@ const POSES = {
   hero: pose({ waistX: -1.3, waistY: 0.18, waistZ: -0.45, headX: 1.0, headZ: 0.3, armX: [-0.95, 0.9], armZ: [0.95, 0.1], elbow: [0.35, 0.1], hipX: [2.05, -0.85], hipZ: [0.38, 0.12], knee: [-2.4, -0.75], ankle: [0.15, -0.6] }),
   rocket: pose({ waistX: 0.05, armX: -0.2, armZ: 0.2, elbow: 0.04, ankle: -1.25 }),
   core: pose({ waistX: -0.12, headX: -0.3, armX: 0.75, armZ: -0.42, elbow: 1.75, hipZ: 0.12, knee: -0.05 }), // Hände gekreuzt auf dem Kern
+  pilot: pose({ headX: 0.02, armX: 0.18, armZ: 0.85, elbow: 0.45, hipX: 0.12, hipZ: 0.42, knee: -0.2, ankle: -0.3 }), // in der Kabine des Hulkbusters
+  strapped: pose({ headX: 0.02, armX: -0.08, armZ: 0.1, elbow: 0.5, hipX: 0.35, hipZ: 0.18, knee: -1.1, ankle: -0.3 }), // Hände an den Griffen, Beine angewinkelt
   suitUp: pose({ headX: 0.06, armX: 0.08, armZ: 0.75, elbow: 0.18, hipZ: 0.2, knee: -0.05 }),
   roll: pose({ waistX: -0.05, armX: 0.2, armZ: 0.06, elbow: 1.3, hipX: 0.15, knee: -0.35, ankle: -1.1 }),
   // Aus der Rolle heraus gehen Arme und Beine auf und fangen den Schwung ab
@@ -221,7 +224,7 @@ const REDS = ['mark50', ...FINE]; // gemeinsamer glatter Grundkörper, Einsätze
 const MARKS = [...REDS, 'mark42'];
 // Bremsklappen: wie weit der Rücken dort weiter heraussteht als üblich. Mark 1, 38 und 39 tragen einen Kasten und haben keine
 const REAR = { mark5: -0.007, mark7: 0.032, mark22: 0.028, mark40: -0.002, mark41: -0.025, mark50: 0.007 };
-const PARTS = { ...EARLY, ...LEGION, ...SPECIAL, ...HAMMER, ...SONDER, ...BUSTER }; // Anzüge, die ihre Teile selbst mitbringen
+const PARTS = { ...EARLY, ...LEGION, ...SPECIAL, ...HAMMER, ...SONDER, ...ENDSPIEL, ...BUSTER }; // Anzüge, die ihre Teile selbst mitbringen
 const NO_FLAPS = ['mark1', 'mark38', 'mark39', ...Object.keys(BUSTER)];
 const GIANTS = Object.keys(BUSTER);
 const SLENDER = SUITS.map(suit => suit.id).filter(id => !BUSTER[id]); // die Hulkbuster haben eigene Hände
@@ -474,6 +477,8 @@ export class Player {
     const band = (radius, thickness = 0.006) => new THREE.TorusGeometry(radius, thickness, 8, 36).rotateX(Math.PI / 2);
     let zone = ZONE.hip;
     let only = null;       // Teil gehört nur zu diesem Anzug oder diesen Anzügen
+    let shape = null;      // eigene Körperform des Anzugs, siehe SHAPES
+    let bones = {};
     let helmet = false;
 
     const joint = (x, y, z, parent, order) => {
@@ -507,6 +512,10 @@ export class Player {
     // Platte auf einer Körperfläche. Ihr Netz sitzt in der eigenen Mitte, damit Greifarme sie dort fassen
     // Teile einzelner Anzüge entstehen erst, wenn jemand den Anzug braucht (siehe form)
     const seat = (geometry, material, parent) => {
+      if (shape) { // verbiegt sich in den Maßen des Gelenks, an dem das Teil sitzt
+        const [make, move] = [geometry, shape[Object.keys(bones).find(name => bones[name] === parent)]];
+        if (move) geometry = () => warp(make(), move);
+      }
       if (only && typeof geometry === 'function' && material !== dark) {
         const mesh = part(EMPTY, material, 0, 0, 0, parent);
         this.pieces.at(-1).make = geometry;
@@ -589,9 +598,18 @@ export class Player {
       const m = k => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
       return armorOn(face, material, parent, turn, y, strip([m(0.502), ...points.slice(1), a, m(0.498)], w), options);
     };
-    const skin = (face, parent, options) => part(hull(face, options), dark, 0, 0, 0, parent);
+    // Unteranzug; Anzüge mit eigener Körperform bekommen darunter auch den passenden Körper
+    const skin = (face, parent, options, joint) => {
+      const bent = SUITS.filter(suit => SHAPES[suit.shape]?.[joint]);
+      const own = only;
+      if (bent.length) only = SUITS.filter(suit => !bent.includes(suit)).map(suit => suit.id);
+      const mesh = part(hull(face, options), dark, 0, 0, 0, parent);
+      for (const { id, shape } of bent) { only = id; part(warp(hull(face, options), SHAPES[shape][joint]), dark, 0, 0, 0, parent); }
+      only = own;
+      return mesh;
+    };
 
-    // Mark 1 bis 21 und 23 bis 37 bringen ihre Teile je Zone selbst mit, siehe fruehe.js, legion.js, spezial.js, hammer.js, sonder.js und buster.js
+    // Mark 1 bis 21, 23 bis 37, 49 und 85 bringen ihre Teile je Zone selbst mit, siehe fruehe.js, legion.js, spezial.js, hammer.js, sonder.js, endspiel.js und buster.js
     const leather = new THREE.MeshStandardMaterial({ color: 0x1f1915, roughness: 0.9 });
     const brass = new THREE.MeshStandardMaterial({ color: 0xa07a3a, metalness: 0.8, roughness: 0.4 });
     const chrome = new THREE.MeshStandardMaterial({ color: 0xe2e6ec, metalness: 0.9, roughness: 0.25 });
@@ -607,7 +625,13 @@ export class Player {
       place: (x, y, z, rx, ry, rz) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z),
     };
     const early = (place, joints) => {
-      for (const [id, suit] of Object.entries(PARTS)) { only = id; suit[place]({ ...kit, ...joints }); }
+      for (const [id, suit] of Object.entries(PARTS)) {
+        only = id;
+        shape = SHAPES[SUITS.find(suit => suit.id === id).shape] ?? null;
+        bones = joints;
+        suit[place]({ ...kit, ...joints });
+      }
+      shape = null;
       only = null;
     };
 
@@ -615,7 +639,7 @@ export class Player {
     this.body = joint(0, 1.1, 0, this.group, 'YZX');
 
     // Becken
-    skin(PELVIS, this.body);
+    skin(PELVIS, this.body, {}, 'body');
     only = 'mark22';
     armorOn(PELVIS, petrol, this.body, 0, -0.01, [[-0.075, 0.07], [0.075, 0.07], [0.055, -0.02], [0.028, -0.115], [-0.028, -0.115], [-0.055, -0.02]], { lift: 0.012 });
     pair(PELVIS, bone, this.body, 1.35, -0.005, [[-0.06, 0.066], [0.06, 0.07], [0.055, -0.03], [0.02, -0.085], [-0.045, -0.04]], { lift: 0.01 });
@@ -689,7 +713,7 @@ export class Player {
     // Taille und Brust
     zone = ZONE.chest;
     this.waist = joint(0, 0.1, 0, this.body);
-    skin(TORSO, this.waist, { sides: 36, step: 0.03 });
+    skin(TORSO, this.waist, { sides: 36, step: 0.03 }, 'waist');
     part(ball(0.146), dark, 0, 0, 0, this.waist).scale.z = 0.68; // schließt die Taille beim Beugen
     for (let i = 0; i < 6; i++) armorOn(TORSO, i % 2 ? steel : bone, this.waist, Math.PI, 0.56 - i * 0.088, [[-0.02, 0.032], [0.02, 0.032], [0.014, -0.034], [-0.014, -0.034]], { lift: 0.008, thick: 0.012, bevel: 0.005 });
     only = [...MARKS, 'mark40'];
@@ -1282,7 +1306,7 @@ export class Player {
       // Gewölbte Schulterkappe über dem Deltamuskel
       const cap = (width, height, depth, open = 0.55) => new THREE.SphereGeometry(1, 22, 9, 0, Math.PI * 2, 0, Math.PI * open).scale(width, height, depth);
       zone = ZONE.arm;
-      skin(upper, shoulder);
+      skin(upper, shoulder, {}, 'shoulder');
       const crown = joint(s * 0.01, 0.002, 0, shoulder);
       crown.rotation.z = -s * 0.3;
       only = 'mark22'; // runde Kappe mit silberner Kante, darüber eine zweite Lage, darunter der Verlauf ins Rot
@@ -1394,7 +1418,7 @@ export class Player {
       strut(shoulder, [0, -0.2, 0.054], elbow, [0, -0.09, 0.052], 0.01);
       part(ball(0.047), dark, 0, 0, 0, elbow);
       for (const y of [0.018, 0, -0.018]) cover(lower, steel, elbow, y - 0.005, y + 0.005, 0.006); // Rippen am Gelenk
-      skin(lower, elbow);
+      skin(lower, elbow, {}, 'elbow');
       cover(lower, petrol, elbow, -0.25, -0.03, 0.011);
       only = 'mark22';
       cover(lower, seam, elbow, -0.132, -0.126, 0.013);
@@ -1511,7 +1535,7 @@ export class Player {
       const lower = SHIN_FORM(s);
       const side = Math.PI / 2;
       zone = ZONE.thigh;
-      skin(upper, hip);
+      skin(upper, hip, {}, 'hip');
       only = ['mark22', 'mark50', 'mark46', 'mark45', 'mark43'];
       cover(upper, petrol, hip, -0.41, -0.03, 0.01);
       only = 'mark22'; // silberner Rahmen um die Oberschenkelplatte
@@ -1634,7 +1658,7 @@ export class Player {
       const knee = joint(0, -THIGH, 0, hip);
       strut(hip, [0, -0.3, 0.074], knee, [0, -0.1, 0.072], 0.012);
       part(ball(0.058), dark, 0, 0, 0, knee);
-      skin(lower, knee);
+      skin(lower, knee, {}, 'knee');
       only = 'mark22'; // Knie in Stufen mit silberner Fuge, darunter die hochgezogene Stulpe
       armorOn(lower, petrol, knee, 0, 0.022, [[-0.058, 0.012], [-0.03, 0.052], [0.03, 0.052], [0.058, 0.012], [0.05, -0.022], [-0.05, -0.022]], { lift: 0.014, thick: 0.014, bevel: 0.007 });
       armorOn(lower, bone, knee, 0, -0.012, [[-0.046, 0.006], [0.046, 0.006], [0.046, -0.006], [-0.046, -0.006]], { lift: 0.014, thick: 0.01, bevel: 0.003 });
@@ -2174,11 +2198,13 @@ export class Player {
   }
 
   // Der eigene Anzug als leere Hülle, die sich öffnen und wieder schließen kann (siehe sentry.js)
-  makeSentry() {
-    const { flying } = this;
+  // index: ein anderer als der getragene Anzug, siehe einstieg.js
+  makeSentry(index = this.suitIndex) {
+    const { flying, suitIndex: worn } = this;
     this.flying = false;
-    const figure = this.makeMannequin(this.suitIndex, true);
+    const figure = this.makeMannequin(index, true);
     this.flying = flying;
+    if (index !== worn) this.setSuit(index);
     figure.position.set(0, 0, 0);
     figure.rotation.set(0, 0, 0);
     figure.visible = true;
@@ -2223,8 +2249,32 @@ export class Player {
     const visor = twin.get(this.pieces.find(p => p.mesh.material === this.visor && this.fits(p)).mesh).material;
     const shine = visor.color.clone();
     const flames = this.flames.filter(f => this.fits(f.userData)).map(f => twin.get(f));
+    const parts = this.pieces.filter(p => this.fits(p)).map(p => ({ mesh: twin.get(p.mesh), zone: p.zone }));
+    const both = (list, name) => list.map(limb => twin.get(limb[name]));
+    const bones = {
+      body: twin.get(this.body), waist: twin.get(this.waist), head: twin.get(this.head), mask: twin.get(this.maskHinge),
+      shoulder: both(this.arms, 'shoulder'), elbow: both(this.arms, 'elbow'), hip: both(this.legs, 'hip'), knee: both(this.legs, 'knee'), ankle: both(this.legs, 'ankle'),
+    };
+    const [armOut, legOut] = this.suit.spread ?? [0, 0];
+    if (index !== worn) this.setSuit(worn);
     return {
-      figure,
+      figure, parts, bones, inside, seat: this.maskSeat,
+      // Haltung setzen: arm und leg = [vor, seitlich, gebeugt, einwärts], beide Seiten gespiegelt; die Füße bleiben, wo sie sind
+      pose({ waistX, headX, arm, leg }) {
+        bones.waist.rotation.set(waistX, 0, 0);
+        bones.head.rotation.set(headX, 0, 0);
+        for (const i of [0, 1]) {
+          const s = i ? 1 : -1;
+          bones.shoulder[i].rotation.set(arm[0], s * (arm[3] ?? 0), s * (arm[1] + armOut * Math.max(0, Math.cos(arm[0]))));
+          bones.elbow[i].rotation.x = arm[2];
+          bones.hip[i].rotation.set(leg[0], 0, s * (leg[1] + legOut));
+          bones.knee[i].rotation.x = leg[2];
+          bones.ankle[i].rotation.x = -leg[0] - leg[2];
+        }
+        const shin = leg[0] + leg[2];
+        bones.body.position.set(0, HIP_DROP + THIGH * Math.cos(leg[0]) + SHIN * Math.cos(shin) + FOOT, THIGH * Math.sin(leg[0]) + SHIN * Math.sin(shin));
+      },
+      shineAt(k) { visor.color.copy(shine).multiplyScalar(k); },
       open(k) {
         for (const { object, home, shift } of shells) object.position.copy(home).addScaledVector(shift, k);
         for (const mesh of inside) mesh.visible = k < 0.03 || coreMeshes.has(mesh);
@@ -2735,6 +2785,14 @@ export class Player {
     this.quiet[0] = damp(this.quiet[0], 0, 16, dt);
     this.quiet[1] = quiet;
     this.animateThrust(dt, fast, boost, braking);
+  }
+
+  // Haltung sofort einnehmen, ohne dass die Gelenke hineinfedern
+  settle(name) {
+    const goal = { ...POSES[name] };
+    goal.armZ0 *= -1;
+    goal.hipZ0 *= -1;
+    for (const k of KEYS) Object.assign(this.joints[k], { x: goal[k], v: 0 });
   }
 
   setJoints(j) {

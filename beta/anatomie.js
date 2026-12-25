@@ -262,3 +262,49 @@ export function handParts(s, size = 1) {
   put(skin, new THREE.CapsuleGeometry(0.0105 * size, 0.03 * size, 2, 7), -s * 0.012, -0.084, -0.061, 0.3);
   return { skin, back };
 }
+
+// ---------- Eigene Körperformen ----------
+// Verbiegt ein fertiges Teil in den Maßen seines Gelenks; die Normalen folgen über zwei benachbarte Punkte
+export function warp(geometry, move) {
+  const { position: p, normal: n } = geometry.attributes;
+  const [at, out, a, b, home] = Array.from({ length: 5 }, () => new THREE.Vector3());
+  const e = 0.0015;
+  for (let i = 0; i < p.count; i++) {
+    at.fromBufferAttribute(p, i);
+    out.fromBufferAttribute(n, i).normalize();
+    a.set(abs(out.x) < 0.8 ? 1 : 0, abs(out.x) < 0.8 ? 0 : 1, 0).cross(out).normalize();
+    b.copy(out).cross(a);
+    move(home.copy(at));
+    move(a.multiplyScalar(e).add(at)).sub(home);
+    move(b.multiplyScalar(e).add(at)).sub(home);
+    out.copy(a).cross(b).normalize();
+    p.setXYZ(i, home.x, home.y, home.z);
+    n.setXYZ(i, out.x, out.y, out.z);
+  }
+  return geometry;
+}
+// Stützstellen [Höhe, Faktor], dazwischen weich
+const along = keys => y => {
+  if (y <= keys[0][0]) return keys[0][1];
+  const i = keys.findIndex(([h]) => h > y);
+  if (i < 0) return keys.at(-1)[1];
+  const [[ya, va], [yb, vb]] = [keys[i - 1], keys[i]];
+  const k = (y - ya) / (yb - ya);
+  return va + (vb - va) * k * k * (3 - 2 * k);
+};
+const limb = (wide, deep = wide) => { const [w, d] = [along(wide), along(deep)]; return v => v.set(v.x * w(v.y), v.y, v.z * d(v.y)); };
+// Weiblich: schmale Schultern und Taille, runde Hüfte, Beine laufen zum Knie schlank zu
+const waistline = along([[-0.08, 0.93], [0.02, 0.83], [0.11, 0.78], [0.2, 0.81], [0.31, 0.89], [0.42, 0.93], [0.52, 0.9], [0.6, 0.94]]);
+const bust = v => 0.03 * bell(abs(v.x), 0.085, 0.062) * bell(v.y, 0.425, 0.06);
+const hipline = along([[-0.17, 1.12], [-0.06, 1.17], [0.0, 1.1], [0.06, 0.95], [0.12, 0.84]]);
+export const SHAPES = {
+  curvy: {
+    waist: v => v.set(v.x * waistline(v.y), v.y, v.z < 0 ? v.z * (1 - 0.1 * bell(v.y, 0.12, 0.12)) - bust(v) : v.z),
+    body: v => v.set(v.x * hipline(v.y), v.y, v.z * (v.z > 0 ? 1 + 0.12 * bell(v.y, -0.06, 0.07) : 1)),
+    hip: limb([[-0.42, 0.9], [-0.3, 0.95], [-0.12, 1.1], [0, 1.08]], [[-0.42, 0.93], [-0.12, 1.05], [0, 1.05]]),
+    knee: limb([[-0.5, 0.94], [-0.38, 0.86], [-0.18, 0.98], [-0.02, 0.9]]),
+    shoulder: limb([[-0.34, 0.86], [-0.15, 0.9], [0, 0.9]]),
+    crown: v => v.multiplyScalar(0.84),
+    elbow: limb([[-0.33, 0.9], [-0.22, 0.86], [-0.09, 0.96], [0, 0.9]]),
+  },
+};
