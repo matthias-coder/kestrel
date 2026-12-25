@@ -51,7 +51,7 @@ export class Terminal {
     if (dressed) foot.append(element('button', { type: 'button', className: 'quiet', textContent: 'Anzug ablegen', onclick: () => this.leave(this.onStrip) }));
     foot.append(this.go, element('button', { type: 'button', className: 'quiet', textContent: 'Schließen', onclick: () => this.leave(this.onClose) }));
     this.root.replaceChildren(this.lines, ...this.tags,
-      element('header', {}, element('h2', { textContent: 'Anzug-Terminal' }), element('p', { textContent: 'Mark 50 wächst aus seinem Elektromagneten. Der schwebt im Reaktor links neben der Startbahn.' })),
+      element('header', {}, element('h2', { textContent: 'Anzug-Terminal' }), element('p', { textContent: 'Mark 50 und 85 schweben als Kerne im Reaktor links neben der Startbahn. In die Hulkbuster steigst du rechts daneben ein.' })),
       this.list, this.sheet, foot);
     this.select(Math.max(0, worn));
   }

@@ -1,7 +1,8 @@
 // suits.js – die Anzüge: Farben, Körperbau und Flugverhalten
-// Reihenfolge nach Mark-Nummer. Jeder hat eigene Stärken und Schwächen, nur Mark 50 ist überall vorn (geprüft in tests/anzuege.test.mjs)
+// Reihenfolge nach Mark-Nummer. Jeder hat eigene Stärken und Schwächen, nur die Nano-Anzüge sind überall vorn, Mark 85 noch vor Mark 50 (geprüft in tests/anzuege.test.mjs)
 // bulk = Breite des Körpers, build = Breite einzelner Zonen [Schienbein, Oberschenkel, Hüfte, Brust, Arm, Unterarm], size = Größe, head = Helm versetzt [hoch, vor]
 // huge = Hulkbuster: steht nicht im Regal. breadth, stance = Abstand der Schultern und Hüften, spread = Arme und Beine weiter abgespreizt
+// shape = eigene Körperform, siehe SHAPES in anatomie.js
 // tuning überschreibt einzelne Werte aus TUNING in player.js
 
 export const SUITS = [
@@ -588,7 +589,7 @@ export const SUITS = [
     name: 'Mark 49',
     note: 'Codename „Rescue“, für Pepper Potts gebaut: wendig, dreht und rollt schnell, mit leichten Schüssen',
     armor: 0x16268f, trim: 0xb9b6a6, glow: 0xffffff,
-    bulk: 1.07, build: [1.1, 1.11, 1.12, 1.07, 1.08, 1.08],
+    bulk: 1.04, build: [1.06, 1.08, 1.08, 1.05, 1.0, 1.02], breadth: 0.94, stance: 1.06, shape: 'curvy',
     hover: 'glide', tuck: true, soles: true, stoop: 0.14,
     tuning: {
       flySpeed: 42.4, boostSpeed: 92, climbSpeed: 26.6, accel: 3.5, launchSpeed: 28.5, boostDrain: 16.2, recharge: 22.6, sonicSpeed: 72, hyperSpeed: 212,
@@ -598,7 +599,7 @@ export const SUITS = [
   {
     id: 'mark50',
     name: 'Mark 50',
-    note: 'Nano-Anzug und der stärkste von allen: wächst aus dem Elektromagneten, mit N überall an- und ablegbar',
+    note: 'Nano-Anzug, nur Mark 85 ist noch stärker: wächst aus dem Elektromagneten, mit N überall an- und ablegbar',
     nano: true, // wächst aus dem Magnetkern statt aus Einzelteilen
     armor: 0x960b19, trim: 0xcda650, glow: 0xe6fcff,
     bulk: 1.11, build: [1.28, 1.17, 1.1, 1.12, 1.13, 1.13],
@@ -611,13 +612,13 @@ export const SUITS = [
   {
     id: 'mark85',
     name: 'Mark 85',
-    note: 'Tonys letzter Anzug: fast so stark wie Mark 50, schnell und mit harten Treffern, aber hungrig nach Energie',
+    note: 'Tonys letzter Anzug und der stärkste von allen: wächst wie Mark 50 aus dem Elektromagneten, mit N überall an- und ablegbar',
     armor: 0x7a0c18, trim: 0xa08a52, glow: 0xa6f3ff,
     bulk: 1.12, build: [1.18, 1.14, 1.1, 1.15, 1.16, 1.13],
-    hover: 'glide', tuck: true, soles: true, stoop: 0.14,
+    nano: true, hover: 'glide', tuck: true, soles: true, stoop: 0.14,
     tuning: {
-      flySpeed: 43.4, boostSpeed: 98.5, climbSpeed: 26.4, accel: 3.4, launchSpeed: 33.4, boostDrain: 25, recharge: 16.5, sonicSpeed: 75.4, hyperSpeed: 232,
-      shotCost: 6.2, shotCooldown: 0.15, shotSize: 2.3, shotReach: 3.4, shotDamage: 1.94, rollTime: 0.53, rollKick: 22,
+      flySpeed: 45, boostSpeed: 102, climbSpeed: 27.5, accel: 3.7, launchSpeed: 35, boostDrain: 14, recharge: 27, sonicSpeed: 77, hyperSpeed: 240,
+      shotCost: 2.9, shotCooldown: 0.105, shotSize: 2.6, shotReach: 4.7, shotDamage: 2.1, rollTime: 0.49, rollKick: 23.5,
     },
   },
 ];

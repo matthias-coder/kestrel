@@ -6,15 +6,15 @@ const MORE = ['flySpeed', 'boostSpeed', 'climbSpeed', 'accel', 'launchSpeed', 'r
 const LESS = ['boostDrain', 'shotCost', 'shotCooldown', 'rollTime'];
 const number = suit => Number(suit.id.replace('mark', ''));
 
-test('Nur Marks, nach Nummer sortiert, der Nano-Anzug ist Mark 50', () => {
+test('Nur Marks, nach Nummer sortiert, Nano-Anzüge sind Mark 50 und Mark 85', () => {
   for (const suit of SUITS) assert.equal(suit.name, `Mark ${number(suit)}`);
   assert.deepEqual(SUITS.map(number), SUITS.map(number).sort((a, b) => a - b));
-  assert.deepEqual(SUITS.filter(suit => suit.nano).map(suit => suit.id), ['mark50']);
+  assert.deepEqual(SUITS.filter(suit => suit.nano).map(suit => suit.id), ['mark50', 'mark85']);
 });
 
-test('Mark 50 ist in jedem Wert der stärkste', () => {
-  const best = SUITS.find(suit => suit.nano);
-  for (const suit of SUITS.filter(suit => suit !== best)) {
+test('Mark 85 ist in jedem Wert der stärkste, Mark 50 der zweitstärkste', () => {
+  const [second, first] = SUITS.filter(suit => suit.nano);
+  for (const best of [first, second]) for (const suit of SUITS.filter(suit => suit !== first && suit !== best)) {
     for (const key of MORE) assert.ok(best.tuning[key] > suit.tuning[key], `${suit.name}: ${key}`);
     for (const key of LESS) assert.ok(best.tuning[key] < suit.tuning[key], `${suit.name}: ${key}`);
   }

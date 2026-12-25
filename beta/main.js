@@ -130,7 +130,11 @@ for (const stand of allStands) {
 const isWorn = stand => (player.suited || !!player.suitUp || player.portable) && stand.suit === player.suitIndex;
 const isPosted = stand => !!player.sentrySpot && stand.suit === player.suitIndex; // steht als Wächter draußen
 function updateStands() {
-  for (const stand of allStands) stand.figure.visible = !isWorn(stand) && !isPosted(stand);
+  for (const stand of allStands) {
+    stand.figure.visible = !isWorn(stand) && !isPosted(stand);
+    stand.grip?.(stand.figure.visible ? 0 : 1);
+    stand.light.material.color.setHex(SUITS[stand.suit].glow);
+  }
 }
 player.undress();
 updateStands();
@@ -477,6 +481,9 @@ function toggleHelmet() {
 // ---------- Anlegen: am Terminal mit Roboterarmen, am Nano-Reaktor direkt aus dem Kern ----------
 
 const dresser = new Dresser(rig, player, scene, sound, {
+  effects,
+  shake: amount => { shake = Math.max(shake, amount); },
+  calm: () => calm.matches,
   apply(stand) {
     player.setSuit(stand.suit);
     player.showPieces(false);
@@ -491,13 +498,13 @@ const dresser = new Dresser(rig, player, scene, sound, {
   },
 });
 
-function dress(stand) {
+function dress(stand, leaving = false) {
   if (sentry.out) sentry.clear(); // der abgestellte Anzug kehrt ins Regal zurück
   updateStands();
   if (player.helmetView) toggleHelmet();
   keys.clear();
   firing = false;
-  dresser.start(stand, camera);
+  dresser.start(stand, camera, leaving);
 }
 
 // ---------- Wächter-Modus: aus normalen Anzügen aussteigen ----------
@@ -531,14 +538,24 @@ function useCore(core) {
   else openStation(core.spot, core.heading);
 }
 
+// Hulkbuster: vor seinem Sockel einsteigen, dort auch wieder aussteigen
+const racks = stands.filter(stand => !SUITS[stand.suit].huge); // was das Terminal anbietet
+const giants = stands.filter(stand => SUITS[stand.suit].huge);
+const nearGiant = () => (onFoot() ? giants.find(stand => !isPosted(stand) && (isWorn(stand) ? player.suited && isNear(stand.position, 3.9) : isNear(stand.spot, 1.8))) ?? null : null);
+function useGiant(stand) {
+  if (isWorn(stand)) dress(stand, true);
+  else if (player.suited && player.suit.huge) toast(`Erst an seinem Platz aus ${player.suit.name} aussteigen`);
+  else dress(stand);
+}
+
 const bars = tuning => {
   const { flySpeed, boostSpeed, accel, launchSpeed, boostDrain } = tuning;
   return [
     { label: 'Flug', value: flySpeed / 45, text: `${Math.round(flySpeed * 3.6)} km/h` },
-    { label: 'Schub', value: boostSpeed / 100, text: `${Math.round(boostSpeed * 3.6)} km/h` },
-    { label: 'Wendigkeit', value: accel / 3.6, text: accel.toFixed(1) },
-    { label: 'Startwucht', value: launchSpeed / 34, text: launchSpeed.toFixed(0) },
-    { label: 'Ausdauer', value: 100 / boostDrain / 7, text: `${(100 / boostDrain).toFixed(1)} s` },
+    { label: 'Schub', value: boostSpeed / 102, text: `${Math.round(boostSpeed * 3.6)} km/h` },
+    { label: 'Wendigkeit', value: accel / 3.7, text: accel.toFixed(1) },
+    { label: 'Startwucht', value: launchSpeed / 35, text: launchSpeed.toFixed(0) },
+    { label: 'Ausdauer', value: 100 / boostDrain / 7.2, text: `${(100 / boostDrain).toFixed(1)} s` },
   ];
 };
 
@@ -549,11 +566,11 @@ const leaveTerminal = () => {
 };
 const terminal = new Terminal($('terminal'), {
   onSelect(i) {
-    const stand = stands[i];
+    const stand = racks[i];
     rig.present(stand.figure, stand.light.material.color.getHex());
     sound.play('lock');
   },
-  onWear(i) { leaveTerminal(); dress(stands[i]); },
+  onWear(i) { leaveTerminal(); dress(racks[i]); },
   onStrip() { leaveTerminal(); dress(null); },
   onClose() {
     leaveTerminal();
@@ -572,7 +589,7 @@ function openTerminal() {
   player.heading = TOWER.yaw + Math.PI;
   rig.spin.angle = 0.35;
   $('hud').hidden = true;
-  terminal.show(stands.map(stand => {
+  terminal.show(racks.map(stand => {
     const suit = { ...SUITS[stand.suit], ...player.mods[stand.suit] };
     const tuning = player.tune(SUITS[stand.suit].tuning);
     return {
@@ -584,7 +601,7 @@ function openTerminal() {
         ['Triebwerk', tuning.hyperSpeed ? `Überschall, ${Math.round(shownSpeed(tuning.hyperSpeed) * 3.6)} km/h` : 'ohne Überschall'],
       ],
     };
-  }), stands.findIndex(isWorn), player.suited);
+  }), racks.findIndex(isWorn), player.suited);
 }
 
 // Hand, Kern und Sohle der gedrehten Vorschau auf dem Bildschirm
@@ -848,6 +865,8 @@ addEventListener('keydown', e => {
     if (atMirror()) { openWardrobe(mirrorSpot); return; }
     const core = nearCore();
     if (core) { useCore(core); return; }
+    const giant = nearGiant();
+    if (giant) { useGiant(giant); return; }
     const { action } = missions;
     if (action) { action.use(); return; }
     if (lift.ready) { keys.clear(); lift.start(); return; }
@@ -1241,7 +1260,8 @@ function updateHud() {
   const way = lift.ready;
   const pad = launch.ready;
   const near = nearCore();
-  $('prompt').hidden = !near && !way && !pad && !atStation() && !atMirror() && !atTerminal();
+  const giant = nearGiant();
+  $('prompt').hidden = !near && !giant && !way && !pad && !atStation() && !atMirror() && !atTerminal();
   if (atTerminal()) $('promptText').textContent = player.suited ? 'Anzug-Terminal öffnen' : 'Anzug am Terminal auswählen';
   if (pad) $('promptText').textContent = 'Startstrecke zünden';
   if (way) $('promptText').textContent = way === 'down' ? 'Andocken und zur Anzughalle fahren' : 'Zum Landedeck hochfahren';
@@ -1260,6 +1280,7 @@ function updateHud() {
   drawBoss();
   $('death').hidden = dead <= 0;
   if (dead > 0) $('deathTime').textContent = Math.ceil(dead);
+  if (giant) $('promptText').textContent = isWorn(giant) ? `Aus ${SUITS[giant.suit].name} aussteigen` : `In ${SUITS[giant.suit].name} einsteigen`;
   if (near) $('promptText').textContent = isWorn(near) ? (player.suited ? 'Fähigkeiten wählen' : 'Nano-Anzug anlegen') : 'Nano-Kern nehmen';
   const { action } = missions;
   if (action && !near && !pad) {

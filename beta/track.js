@@ -1,7 +1,7 @@
 // track.js – was links und rechts der Startbahn steht: Ladespulen, Leitstände, Tanks und der Platz der Hulkbuster
 import * as THREE from 'three';
 import { SUITS } from './suits.js';
-import { VAULT } from './tower.js';
+import { TOWER, VAULT } from './tower.js';
 
 const COILS = [-13, -18.4, -29.6, -34]; // in der Mitte bleibt der Blick auf Reaktor und Hulkbuster frei
 const BAY = { x: 17.4, z: -24, length: 13.5, step: 3.25, up: 0.55 };
@@ -125,15 +125,22 @@ export function buildTrack({ root, box, can, beam, add, block, toWorld, sign, mo
     can(black, 1.8, 0.03, X, up, z);
     block(X, z, 1.75, 1.75, -0.5, up);
     const light = add(new THREE.RingGeometry(1.62, 1.76, 56).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial(), X, up + 0.03, z);
+    const grips = [];
     // Leuchtfelder und Bildschirm an der Wand
     for (const e of [-1, 1]) {
       box(black, 0.12, 4.4, 0.7, X + 3.95, 2.9, z + e * 2.15);
       for (let n = 0; n < 7; n++) box(n % 3 ? blue : lamp, 0.05, 0.34, 0.46, X + 3.88, 1.05 + n * 0.62, z + e * 2.15);
       // Haltearme greifen seitlich an die Schultern, zusammengeklappt hinter dem Rücken
       beam(metal, [X + 3.8, 3.9, z + e * 1.5], [X + 2.3, 4.15, z + e * 1.7], 0.22, 0.26);
-      beam(orange, [X + 2.35, 4.15, z + e * 1.7], [X + 1.05, 3.3, z + e * 1.35], 0.16, 0.2);
+      const grip = new THREE.Group(); // schwenkt beim Einsteigen zur Seite
+      grip.position.set(X + 2.32, 4.15, z + e * 1.7);
+      root.add(grip);
+      const reach = new THREE.Vector3(-1.27, -0.85, e * -0.35);
+      const rod = add(new THREE.BoxGeometry(0.16, reach.length(), 0.2), orange, reach.x / 2, reach.y / 2, reach.z / 2, grip);
+      rod.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), reach.clone().normalize());
+      add(new THREE.SphereGeometry(0.15, 18, 12), metal, reach.x, reach.y, reach.z, grip);
+      grips.push([grip, e]);
       add(new THREE.SphereGeometry(0.2, 18, 12), black, X + 2.32, 4.15, z + e * 1.7);
-      add(new THREE.SphereGeometry(0.15, 18, 12), metal, X + 1.05, 3.3, z + e * 1.35);
       // Strahler an der Schiene
       can(black, 0.16, 0.34, X - 1.5, high - 0.3, z + e * 1.2);
       add(new THREE.CylinderGeometry(0.13, 0.13, 0.03, 20), lamp, X - 1.5, high - 0.48, z + e * 1.2);
@@ -148,7 +155,12 @@ export function buildTrack({ root, box, can, beam, add, block, toWorld, sign, mo
     parent.rotation.y = Math.PI / 2;
     root.add(parent);
     const [wx, wz] = toWorld(X, z);
-    stands.push({ suit, light, parent, local: new THREE.Vector3(), figure: null, wide: 1.7, position: new THREE.Vector3(wx, VAULT.floor + up, wz) });
+    const [px, pz] = toWorld(X - 3.35, z); // hier steigt man ein
+    add(new THREE.RingGeometry(0.6, 0.7, 6).rotateX(-Math.PI / 2), light.material, X - 3.35, 0.075, z);
+    stands.push({ suit, light, parent, local: new THREE.Vector3(), figure: null, wide: 1.7, position: new THREE.Vector3(wx, VAULT.floor + up, wz),
+      heading: TOWER.yaw + Math.PI / 2, spot: new THREE.Vector3(px, VAULT.floor, pz),
+      grip(k) { for (const [arm, e] of grips) arm.rotation.set(0, e * 1.15 * k, -0.5 * k); },
+    });
   });
   // Werkzeugwagen zwischen den beiden
   box(orange, 0.9, 0.95, 1.1, X + 2.9, 0.6, Z);

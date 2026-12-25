@@ -1,5 +1,7 @@
 // rig.js – Anlegeplatz in der Halle: Terminalpult, Drehteller, vier Roboterarme und der Ablauf beim Anlegen
 import * as THREE from 'three';
+import { Boarding } from './einstieg.js';
+import { SUITS } from './suits.js';
 import { TOWER, VAULT } from './tower.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
@@ -202,16 +204,21 @@ export function buildRig({ root, box, can, beam, add, block, toWorld, materials:
 // Ablauf: hinstellen, alten Anzug abnehmen, neuen anlegen – am Pult mit Armen, am Nano-Reaktor mit fliegendem Kern
 export class Dresser {
   // apply(stand) setzt den gewählten Anzug, done() nach dem Ende
-  constructor(rig, player, scene, sound, { apply, done }) {
-    Object.assign(this, { rig, player, scene, sound, apply, done, active: false, stand: null, time: 0 });
+  constructor(rig, player, scene, sound, { apply, done, effects, shake, calm }) {
+    Object.assign(this, { rig, player, scene, sound, apply, done, effects, shake, calm, boarding: null, active: false, stand: null, time: 0 });
     this.from = new THREE.Vector3();
     this.eye = new THREE.Vector3();
     this.eyeTurn = new THREE.Quaternion();
   }
 
   // stand null: Anzug nur ablegen
-  start(stand, camera) {
+  start(stand, camera, leaving = false) {
     const { player, rig } = this;
+    if (stand && SUITS[stand.suit].huge) { // Hulkbuster: einsteigen statt anlegen
+      Object.assign(this, { active: true, stand, atRig: false });
+      this.boarding = new Boarding({ ...this, done: () => { this.active = false; this.boarding = null; this.done(); } }, stand, leaving, camera);
+      return;
+    }
     Object.assign(this, { active: true, stand, phase: 'move', time: 0, clock: 0, applied: false, atRig: !stand?.core });
     this.spot = this.atRig ? rig.spot : stand.spot;
     this.heading = this.atRig ? rig.heading : stand.heading;
@@ -276,6 +283,7 @@ export class Dresser {
 
   update(dt) {
     if (!this.active) return;
+    if (this.boarding) { this.boarding.update(dt); return; }
     const { player } = this;
     this.time += dt;
     this.clock += dt;
@@ -303,6 +311,7 @@ export class Dresser {
   // Alles sofort abschließen
   skip() {
     if (!this.active) return;
+    if (this.boarding) { this.boarding.skip(); return; }
     this.player.position.copy(this.spot);
     this.player.heading = this.heading;
     if (!this.stand) this.player.undress();
@@ -321,6 +330,7 @@ export class Dresser {
 
   // Zieht vom letzten Blickpunkt vor die Figur und umkreist sie langsam
   placeCamera(camera, pivot) {
+    if (this.boarding) { this.boarding.placeCamera(camera, pivot); return; }
     const { player } = this;
     const k = clamp(this.clock / (this.atRig ? 9 : 6), 0, 1);
     const angle = this.heading + Math.PI + 0.75 - k * 1.35;

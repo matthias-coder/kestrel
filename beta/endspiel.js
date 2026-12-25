@@ -32,8 +32,8 @@ export const ENDSPIEL = {
       const { body, petrol, bone } = k;
       girdle(k, petrol, false);
       // Silbernes V, darunter die glatte blaue Spitze
-      k.armorOn(PELVIS, bone, body, 0, 0.03, both([[0, 0.02], [0.05, 0.03], [0.1, 0.07], [0.12, 0.07], [0.1, 0.02], [0.05, -0.02], [0, -0.03]]), { ...MID, lift: 0.022 });
-      k.armorOn(PELVIS, petrol, body, 0, -0.02, both([[0, 0.066], [0.045, 0.072], [0.08, 0.05], [0.07, 0.0], [0.04, -0.07], [0, -0.085]]), { ...MID, lift: 0.025, bevel: 0.009 });
+      k.armorOn(PELVIS, bone, body, 0, 0.03, soft(both([[0, 0.016], [0.05, 0.03], [0.1, 0.068], [0.128, 0.074], [0.105, 0.026], [0.05, -0.018], [0, -0.032]]), 48), { ...MID, lift: 0.022 });
+      k.armorOn(PELVIS, petrol, body, 0, -0.02, soft(both([[0, 0.064], [0.045, 0.072], [0.084, 0.05], [0.07, 0.0], [0.034, -0.068], [0, -0.09]]), 44), { ...MID, lift: 0.025, bevel: 0.009 });
       k.creases(PELVIS, body, 0, -0.02, bow([[0.03, 0.06], [0.044, 0.0], [0.024, -0.06]]), seam(0.025, 0.012));
       k.pair(PELVIS, petrol, body, 0, 0.04, soft([[0.13, 0.05], [0.2, 0.06], [0.24, 0.03], [0.2, -0.03], [0.15, -0.04]]), MID);
       k.pair(PELVIS, bone, body, 0, 0.012, k.strip(bow([[0.13, 0.0], [0.18, 0.018], [0.25, 0.05]]), 0.007), { ...MID, lift: 0.027 });
@@ -43,7 +43,7 @@ export const ENDSPIEL = {
       const { waist, petrol, bone } = k;
       k.cover(TORSO, petrol, waist, -0.01, 0.6, 0.011);
       // Zwei Brustschalen, die unter dem Reaktor zusammenlaufen
-      k.pair(TORSO, petrol, waist, 0, 0.44, [[0.006, 0.03], [0.05, 0.09], [0.1, 0.12], [0.16, 0.1], [0.2, 0.05], [0.205, -0.01], [0.17, -0.055], [0.12, -0.066], [0.06, -0.04], [0.03, -0.012], [0.006, -0.008]], { ...TALL, thick: 0.022, bevel: 0.015 });
+      k.pair(TORSO, petrol, waist, 0, 0.44, soft([[0.008, 0.03], [0.05, 0.09], [0.1, 0.12], [0.16, 0.1], [0.2, 0.05], [0.205, -0.01], [0.17, -0.06], [0.12, -0.078], [0.065, -0.056], [0.03, -0.018], [0.008, -0.006]], 44), { ...TALL, thick: 0.022, bevel: 0.015 });
       k.armorOn(TORSO, petrol, waist, 0, 0.54, both([[0, 0.05], [0.05, 0.05], [0.09, 0.02], [0.05, -0.022], [0.03, -0.05], [0, -0.055]]), { ...MID, lift: 0.024 });
       // Silberne Streifen von der Mitte zur Achsel
       for (const [line, w] of [[[[0.062, 0.05], [0.09, 0.075], [0.15, 0.1]], 0.005], [[[0.1, -0.012], [0.13, 0.03], [0.185, 0.056]], 0.006]]) {
@@ -54,10 +54,10 @@ export const ENDSPIEL = {
       const drop = q => [[-0.038 * q, 0.02 * q], [-0.03 * q, 0.026 * q], [0.03 * q, 0.026 * q], [0.038 * q, 0.02 * q], [0.008 * q, -0.032 * q], [-0.008 * q, -0.032 * q]];
       for (const [q, material, lift] of [[1.35, bone, 0.05], [1.12, k.ink, 0.0715], [0.95, k.glow, 0.0745]]) k.armorOn(TORSO, material, waist, 0, 0.478, drop(q), { lift, thick: 0.003, bevel: 0.002, tier: 0 });
       // Mittelbahn: oben breit, darunter drei blaue Schilde auf silbernen Spangen
-      k.armorOn(TORSO, petrol, waist, 0, 0.36, both([[0, 0.066], [0.022, 0.06], [0.04, 0.03], [0.084, 0.0], [0.074, -0.03], [0.05, -0.04], [0, -0.042]]), { ...MID, lift: 0.024 });
+      k.armorOn(TORSO, petrol, waist, 0, 0.36, soft(both([[0, 0.066], [0.022, 0.058], [0.044, 0.024], [0.088, -0.002], [0.076, -0.03], [0.044, -0.046], [0, -0.052]]), 44), { ...MID, lift: 0.024 });
       for (const [y, w, h] of [[0.27, 0.078, 0.048], [0.185, 0.07, 0.044], [0.1, 0.064, 0.05]]) {
-        k.armorOn(TORSO, bone, waist, 0, y, both([[0, h - 0.02], [w + 0.012, h + 0.012], [w + 0.02, h - 0.008], [w * 0.6, -h + 0.002], [w * 0.3, -h - 0.013], [0, -h - 0.013]]), MID);
-        k.armorOn(TORSO, petrol, waist, 0, y, both([[0, h], [w, h], [w, h * 0.3], [w * 0.55, -h + 0.008], [w * 0.28, -h], [0, -h]]), { ...MID, lift: 0.025 });
+        k.armorOn(TORSO, bone, waist, 0, y, soft(both([[0, h - 0.03], [w * 0.7, h - 0.014], [w + 0.018, h + 0.014], [w + 0.012, h * 0.2], [w * 0.6, -h * 0.66], [0, -h - 0.018]]), 44), MID);
+        k.armorOn(TORSO, petrol, waist, 0, y, soft(both([[0, h - 0.012], [w * 0.7, h - 0.004], [w, h + 0.004], [w * 0.96, h * 0.25], [w * 0.52, -h * 0.66], [0, -h - 0.006]]), 44), { ...MID, lift: 0.025 });
         k.creases(TORSO, waist, 0, y, bow([[w * 0.62, h * 0.9], [w * 0.7, 0.0], [w * 0.4, -h * 0.75]]), seam(0.025, 0.012));
       }
       // Flanke: blaue Rippen, dazwischen Silber bis unter die Achsel
