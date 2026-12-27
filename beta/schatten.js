@@ -216,9 +216,12 @@ export class Grips {
 
 // ---------- Ewige Nacht: Kuppel, die Himmel und Licht verschluckt ----------
 
+const DUSK = new THREE.Color(0x2a1a5e);
+
 export class Night {
   constructor(scene, world) {
-    Object.assign(this, { scene, world, amount: 0, wanted: 0, radius: 200 });
+    Object.assign(this, { world, amount: 0, wanted: 0, radius: 200, near: 1 }); // near: wie sehr es für den Betrachter dunkel wird
+    world.nights.push(this);
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), energy(`
       varying vec3 vP;
       void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`, `varying vec3 vP;
@@ -244,44 +247,45 @@ export class Night {
   stop() { this.wanted = 0; }
 
   update(dt, slow = 2.4) {
-    const { world, scene, mesh } = this;
+    const { mesh } = this;
     this.amount = this.wanted ? Math.min(1, this.amount + dt / 1.1) : damp(this.amount, 0, slow, dt);
     if (!this.wanted && this.amount < 0.01) this.amount = 0;
     mesh.visible = this.amount > 0;
-    if (!this.amount) { if (this.day) this.restore(); return; }
-    mesh.scale.setScalar(this.radius * (this.wanted ? 1 - (1 - this.amount) ** 2 : 1));
-    mesh.material.uniforms.power.value = this.wanted ? 1 : this.amount;
-    if (world.underground) return;
-    const { fog } = scene;
-    this.day ??= { sun: world.sun.intensity, fill: world.fill.intensity, sheen: scene.environmentIntensity, color: fog.color.clone(), near: fog.near, far: fog.far };
-    const { day, amount: k } = this;
-    world.sun.intensity = day.sun * (1 - k);
-    world.fill.intensity = day.fill * (1 - 0.3 * k);
-    scene.environmentIntensity = day.sheen * (1 - 0.75 * k);
-    fog.color.copy(day.color).lerp(this.tone ??= new THREE.Color(0x2a1a5e), k);
-    fog.near = day.near + (12 - day.near) * k;
-    fog.far = day.far + (330 - day.far) * k;
-  }
-
-  // Tageslicht genau wie vorher
-  restore() {
-    const { world, scene, day } = this;
-    const { fog } = scene;
-    this.day = null;
-    if (world.underground) return; // die Halle hat inzwischen ihr eigenes Licht gesetzt
-    world.sun.intensity = day.sun;
-    world.fill.intensity = day.fill;
-    scene.environmentIntensity = day.sheen;
-    fog.color.copy(day.color);
-    fog.near = day.near;
-    fog.far = day.far;
+    if (this.amount) {
+      mesh.scale.setScalar(this.radius * (this.wanted ? 1 - (1 - this.amount) ** 2 : 1));
+      mesh.material.uniforms.power.value = this.wanted ? 1 : this.amount;
+    }
+    dim(this.world);
   }
 
   clear() {
     this.wanted = this.amount = 0;
     this.mesh.visible = false;
-    if (this.day) this.restore();
+    dim(this.world);
   }
+
+  dispose() {
+    this.clear();
+    this.world.nights.splice(this.world.nights.indexOf(this), 1);
+  }
+}
+
+// Mehrere Nächte, auch die der Mitspieler, teilen sich ein Licht: Die dunkelste zählt, danach ist der Tag genau wie vorher
+function dim(world) {
+  const { scene, sun, fill, nights } = world;
+  const { fog } = scene;
+  const k = Math.max(0, ...nights.map(n => n.amount * n.near));
+  nights.depth = k;
+  if (world.underground) { if (!k) nights.day = null; return; } // die Halle setzt ihr eigenes Licht
+  if (!k && !nights.day) return;
+  const day = nights.day ??= { sun: sun.intensity, fill: fill.intensity, sheen: scene.environmentIntensity, color: fog.color.clone(), near: fog.near, far: fog.far };
+  sun.intensity = day.sun * (1 - k);
+  fill.intensity = day.fill * (1 - 0.3 * k);
+  scene.environmentIntensity = day.sheen * (1 - 0.75 * k);
+  fog.color.copy(day.color).lerp(DUSK, k);
+  fog.near = day.near + (12 - day.near) * k;
+  fog.far = day.far + (330 - day.far) * k;
+  if (!k) nights.day = null;
 }
 
 // ---------- Sonnenkugel ----------

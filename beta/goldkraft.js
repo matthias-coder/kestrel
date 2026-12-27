@@ -5,6 +5,7 @@ import { Held } from './held.js';
 import { ZONE } from './player.js';
 import { Cooldowns, FORMS, OTHER, TURN_WAIT, nearLine } from './sentrywerte.js';
 import { Grips, Night, Pool, Sun, Tendrils } from './schatten.js';
+import { HERO_FOES } from './net.js';
 import { Doubles, Spears } from './lichtkraft.js';
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils;
@@ -19,9 +20,10 @@ const vec = (x, y, z) => new THREE.Vector3(x, y, z);
 
 export class Goldkraft {
   // aim(): Zielpunkt, prey(): erfasstes Ziel, free(punkt): passt die Figur dorthin, sheltered(): Halle, Aufzug und so weiter
-  // began(titel) und ended() rahmen Cutscenes ein, worn() stellt nach dem Ablegen den Anzug wieder her
-  constructor(scene, { player, world, effects, sound, say, shake, punch, aim, prey, free, sheltered, began, ended, worn }) {
-    Object.assign(this, { scene, player, world, effects, sound, say, shakeView: shake, punchView: punch, aim, prey, free, sheltered, began, ended, worn });
+  // share(liste): Kraft an die Mitspieler, turned(): Form hat gewechselt. In spiegel.js läuft dieselbe Klasse an der Figur eines Freundes
+  // began(titel) und ended() rahmen Cutscenes ein, worn(leise) nach dem Ablegen: ohne Anzug dastehen, leise = gleich kommt ein anderer
+  constructor(scene, { player, world, effects, sound, say, shake, punch, aim, prey, free, sheltered, began, ended, worn, share = () => {}, turned = () => {} }) {
+    Object.assign(this, { scene, player, world, effects, sound, say, shakeView: shake, punchView: punch, aim, prey, free, sheltered, began, ended, worn, share, turned });
     this.form = null;
     this.clock = new Cooldowns();
     this.jobs = [];      // laufende Wirkungen: { id, time, end, tick(t, dt), stop() }
@@ -70,7 +72,7 @@ export class Goldkraft {
 
   persona() {
     const { name, glow, tuning, hover, integrity, hit } = this.spec;
-    return { name, glow, tuning, hover, integrity, hit };
+    return { form: this.form, name, glow, tuning, hover, integrity, hit };
   }
 
   enter(form = 'gold') {
@@ -87,9 +89,10 @@ export class Goldkraft {
     held.show(true);
     held.paint(form === 'void' ? 1 : 0, FORMS.void.glow);
     this.unlockBlast();
+    this.turned();
   }
 
-  // Zurück in den normalen Anzug
+  // Sentry ist ein eigener Anzug: Wer ihn ablegt, trägt keinen mehr
   leave(quiet = false) {
     if (!this.on) return;
     const { glow } = this.spec;
@@ -104,7 +107,8 @@ export class Goldkraft {
     this.form = null;
     this.held.show(false);
     this.player.setPersona(null);
-    this.worn();
+    this.worn(quiet);
+    this.turned();
   }
 
   unlockBlast() {
@@ -128,6 +132,7 @@ export class Goldkraft {
 
   // Alles Laufende beenden, Licht zurück. Form und Abklingzeiten bleiben
   quit() {
+    if (this.drives || this.jobs.length) this.tell('halt');
     if (this.cine) this.cut(false);
     this.endDash(false);
     for (const job of this.jobs.splice(0)) job.stop?.();
@@ -169,8 +174,26 @@ export class Goldkraft {
     const power = this.spec.powers[slot];
     if (this.drives) return;
     if (!this.allowed(power)) return;
+    const note = this.note();
     if (this[power.id](power) === false) return;
     this.clock.start(power.id, power.wait);
+    this.tell(power.id, note);
+  }
+
+  // Was die Mitspieler brauchen, um eine Kraft nachzuspielen: Ort, Zielpunkt und die Gegner ringsum. targets[0] ist das erfasste Ziel
+  note(targets = null) {
+    const { player } = this;
+    const prey = this.prey();
+    const far = t => (t === prey ? -1 : t.group.position.distanceTo(player.position));
+    targets ??= this.foes(player.position, 300).sort((a, b) => far(a) - far(b)).slice(0, HERO_FOES);
+    return {
+      from: player.position.clone(), aim: this.aim().clone(), locked: prey && targets[0] === prey ? 1 : 0,
+      foes: targets.flatMap(t => [...t.group.position.toArray(), t.radius, Math.min(t.hp ?? 100, 1e6), t.velocity ? 1 : 0]),
+    };
+  }
+
+  tell(id, { from, aim, locked, foes } = this.note([]), extra = 0) {
+    this.share([id, performance.now(), ...[...from.toArray(), ...this.player.position.toArray(), ...aim.toArray(), extra, locked, ...foes].map(n => Math.round(n * 100) / 100)]);
   }
 
   ult() {
@@ -178,7 +201,9 @@ export class Goldkraft {
     if (this.drives || !this.allowed(ult)) return;
     this.clock.start(ult.id, ult.wait);
     for (const job of this.jobs.splice(0)) job.stop?.();
+    const note = this.note();
     this[ult.id](ult);
+    this.tell(ult.id, note);
   }
 
   allowed({ id, name }) {
@@ -322,6 +347,7 @@ export class Goldkraft {
   skip() {
     const { cine } = this;
     if (!cine) return;
+    this.tell('weiter');
     const { at } = cine.hero(cine.time);
     this.player.position.copy(at);
     while (cine.cue < cine.cues.length) cine.cues[cine.cue++][1]();
@@ -355,6 +381,7 @@ export class Goldkraft {
     const left = this.clock.seconds('form');
     if (left > 0) return;
     this.clock.start('form', TURN_WAIT);
+    this.tell('form', this.note(), OTHER[this.form] === 'void' ? 1 : 0);
     for (const job of this.jobs.filter(j => j.id !== 'nacht')) this.end(job);
     const { player, held, effects } = this;
     const { fx, arcs } = effects;
@@ -372,6 +399,7 @@ export class Goldkraft {
       player.setPersona(this.persona());
       player.vigor.value = share * player.vigor.max;
       if (this.has('nacht') && dark) this.haste(FORMS.void.ult.haste);
+      this.turned();
     };
     this.sound.play(dark ? 'toVoid' : 'toGold');
     this.play({
@@ -460,7 +488,7 @@ export class Goldkraft {
   }
 
   runDash(dt) {
-    const { dash, player, world, effects } = this;
+    const { dash, player, world } = this;
     const { power, dir, prey } = dash;
     player.heading += Math.atan2(Math.sin(Math.atan2(-dir.x, -dir.z) - player.heading), Math.cos(Math.atan2(-dir.x, -dir.z) - player.heading)) * Math.min(1, dt * 22);
     if (dash.wait > 0) {
@@ -468,12 +496,7 @@ export class Goldkraft {
       player.velocity.set(0, 0, 0);
       player.perform(dt);
       if ((dash.wait -= dt) > 0) return;
-      effects.dash(player, dir, this.spec.glow);
-      effects.sonic(player.position, dir.clone().multiplyScalar(60));
-      this.sound.play('sonic');
-      this.shakeView(0.9);
-      this.punchView(20);
-      Object.assign(player.act, { pose: 'punch', lean: 1.35, thrust: 1, snap: 50, fist: false });
+      this.dashOff(dir);
     }
     if (prey && !(prey.respawn > 0)) dir.lerp(this.a.copy(prey.group.position).sub(this.chest()).normalize(), Math.min(1, dt * 12)).normalize();
     player.act.lean = clamp(1.35 - Math.asin(clamp(dir.y, -1, 1)), 0.1, 2.9);
@@ -492,13 +515,30 @@ export class Goldkraft {
     player.velocity.copy(dir).multiplyScalar(Math.min(120, power.speed));
     player.perform(dt);
     const now = power.time - dash.left;
+    this.dashTrail(to, dir, now);
+    if ((dash.left -= dt) <= 0 || hit) {
+      this.endDash(true);
+      if (!hit) return;
+      this.tell('aufprall', { ...this.note(), aim: to.clone().addScaledVector(dir, 50) });
+      this.crash(power, dir);
+    }
+  }
+
+  dashOff(dir) {
+    const { player, effects } = this;
+    effects.dash(player, dir, this.spec.glow);
+    effects.sonic(player.position, dir.clone().multiplyScalar(60));
+    this.sound.play('sonic');
+    this.shakeView(0.9);
+    this.punchView(20);
+    Object.assign(player.act, { pose: 'punch', lean: 1.35, thrust: 1, snap: 50, fist: false });
+  }
+
+  dashTrail(to, dir, now) {
+    const { player, effects } = this;
     if (this.often('ghost', 0.03, now)) effects.ghosts.add(player, this.spec.glow, { life: 0.32, power: 0.9 });
     effects.sparks(to, 6, this.spec.glow, { speed: 3, push: dir.clone().multiplyScalar(-30), size: 1.3, life: 0.4, gravity: 0 });
     if (this.often('front', 0.07, now)) effects.fx.spawn('ring', to, { color: 0xffffff, edge: this.spec.glow, from: 0.6, to: 6, life: 0.35, normal: dir });
-    if ((dash.left -= dt) <= 0 || hit) {
-      this.endDash(true);
-      if (hit) this.crash(power, dir);
-    }
   }
 
   endDash(glide) {
@@ -939,11 +979,19 @@ export class Goldkraft {
     player.velocity.multiplyScalar(0.2);
     this.combo = ((this.combo ?? 0) + 1) % 4;
     const heavy = this.combo === 0;
-    player.act = { pose: heavy ? 'uppercut' : this.side > 0 ? 'punch' : 'punchLeft', lean: player.flying ? 0.35 : 0, bank: 0, thrust: 0, snap: 60 };
-    this.blow = 0.22;
-    const spot = at.clone().addScaledVector(way, -target.radius * 0.7);
+    this.tell('faust', this.note([target]), (heavy ? 2 : 0) + (this.side > 0 ? 1 : 0));
+    this.punch(at, way, target.radius, heavy);
     world.hurt(target, fist.damage * (heavy ? 2 : 1));
     if (heavy && !(target.respawn > 0)) this.fling(target, chest, fist.fling);
+    if (heavy) { this.slow = 0.1; this.white = 0.35; }
+    return true;
+  }
+
+  punch(at, way, radius, heavy) {
+    const { player, effects, spec: { glow } } = this;
+    player.act = { pose: heavy ? 'uppercut' : this.side > 0 ? 'punch' : 'punchLeft', lean: player.flying ? 0.35 : 0, bank: 0, thrust: 0, snap: 60 };
+    this.blow = 0.22;
+    const spot = at.clone().addScaledVector(way, -radius * 0.7);
     const power = heavy ? 1.8 : 1.1;
     effects.fx.spawn('flare', spot, { color: glow, from: 1.4 * power, to: 4.4 * power, life: 0.16 });
     effects.fx.spawn('ring', spot, { color: 0xffffff, edge: glow, from: 0.3, to: 7 * power, life: 0.32, normal: way });
@@ -951,9 +999,8 @@ export class Goldkraft {
     effects.sparks(spot, Math.round(24 * power), glow, { speed: 13, push: way.clone().multiplyScalar(20), size: 1, life: 0.5 });
     effects.flash(spot, 260 * power, glow, 0);
     this.sound.play('impact', 1);
-    if (heavy) { this.sound.play('bump', 1); this.slow = 0.1; this.white = 0.35; }
+    if (heavy) this.sound.play('bump', 1);
     this.shakeView(0.35 + power * 0.3);
-    return true;
   }
 
   // Void schießt nicht: Unter dem Ziel reißt der Boden auf, Tentakel packen es und ziehen es hinunter
@@ -966,11 +1013,13 @@ export class Goldkraft {
     player.aimTime = 0.35;
     this.sound.play('grip');
     this.shakeView(0.25);
-    if (target) { this.grips.seize(target, grip); return true; }
+    if (target) { this.tell('griff', this.note([target])); this.grips.seize(target, grip); return true; }
     // Niemand da: Sie peitschen dort aus dem Boden, wohin er schaut
     const spot = chest.clone();
     for (let d = 3; d < 130; d += 2) { spot.copy(chest).addScaledVector(way, d); if (this.world.solid(spot)) { spot.addScaledVector(way, -2); break; } }
-    this.grips.lash(spot.setY(this.world.floorAt(spot.x, spot.z, spot.y + 2)), grip);
+    spot.setY(this.world.floorAt(spot.x, spot.z, spot.y + 2));
+    this.tell('griff', { ...this.note([]), aim: spot });
+    this.grips.lash(spot, grip);
     return true;
   }
 

@@ -54,7 +54,7 @@ export class DevTools {
       vergessen: { hint: 'Name', options: () => Object.keys(this.spots), info: 'gemerkte Stelle löschen', run: (...words) => this.forget(words.join(' ')) },
       wo: { info: 'deine Position als fertiger tp-Befehl', run: () => `tp ${this.player.position.toArray().map(Math.round).join(' ')}` },
       anzug: { hint: SUITS.map(suit => suit.id).join('|'), info: 'Anzug sofort anziehen', run: id => this.wear(id) },
-      sentry: { hint: 'gold|void|aus', info: 'Sentry freischalten, noch einmal bringt dich in den Anzug zurück', run: form => this.might(form) },
+      sentry: { hint: 'gold|void|aus', info: 'Sentry freischalten, noch einmal legt ihn ab', run: form => this.might(form) },
       einsatz: { hint: 'Wort aus dem Namen', options: () => Object.values(TYPES).map(t => t.name.toLowerCase()), info: 'Einsatz starten', run: (...words) => this.mission(words.join(' ')) },
       sieg: { info: 'laufenden Einsatz gewinnen', run: () => { if (!this.missions.active) throw new Error('Gerade läuft kein Einsatz'); this.missions.win(); return 'Geschafft'; } },
       abbruch: { info: 'laufenden Einsatz abbrechen', run: () => { if (!this.missions.active) throw new Error('Gerade läuft kein Einsatz'); this.missions.cancel(); return 'Abgebrochen'; } },
@@ -236,19 +236,19 @@ export class DevTools {
     return `Gestartet: ${offer.name}. „tp einsatz“ bringt dich hin`;
   }
 
-  // Sentry und Void: ein zweites „sentry“ führt zurück in den Anzug
+  // Sentry und Void: ein zweites „sentry“ legt ihn ab, danach trägt man keinen Anzug
   might(form = '') {
     if (!['', 'gold', 'void', 'aus'].includes(form)) throw new Error('gold, void oder aus');
     this.free();
     const { hero, player } = this;
-    if (form === 'aus' && !hero.on) throw new Error('Du trägst schon deinen Anzug');
+    if (form === 'aus' && !hero.on) throw new Error('Du bist gerade nicht Sentry');
     if (hero.on && (form === '' || form === 'aus')) {
       hero.leave();
-      return `Zurück im Anzug: ${player.suit.name}`;
+      return 'Abgelegt, du trägst jetzt keinen Anzug';
     }
     if (!player.suited) this.dress();
     this.unlockHero(form || 'gold');
-    return `Sentry freigeschaltet, du bist jetzt ${hero.spec.name}. 1, 2, 3 Fähigkeiten, X Ultimate, Tab wechselt die Form, Linksklick schlägt zu. „sentry“ bringt dich zurück`;
+    return `Sentry freigeschaltet, du bist jetzt ${hero.spec.name}. 1, 2, 3 Fähigkeiten, X Ultimate, Tab wechselt die Form, Linksklick schlägt zu. „sentry“ legt ihn wieder ab`;
   }
 
   drones(kind) {
