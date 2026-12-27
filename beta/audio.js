@@ -255,6 +255,70 @@ export class Sound {
         this.hiss('bandpass', 1700, 500, 0.22, 0.55 * strength);
         this.sweep('square', 620, 240, 0.09, 0.07 * strength, 0.02);
         break;
+      // Sentry und Void
+      case 'unlock':
+        this.sweep('sine', 60, 900, 0.5, 0.5);
+        this.sweep('sine', 190, 24, 1.6, 1.4, 0.32);
+        this.hiss('lowpass', 5200, 70, 1.8, 1, 0.3);
+        for (const [i, f] of [392, 494, 587, 784].entries()) this.sweep('triangle', f, f * 1.01, 1.6, 0.16, 0.36 + i * 0.05);
+        break;
+      case 'formBack':
+        this.sweep('sine', 900, 120, 0.7, 0.35);
+        this.hiss('bandpass', 3200, 400, 0.7, 0.3);
+        break;
+      case 'chargeUp':
+        this.sweep('sawtooth', 70, 880, 0.3, 0.14);
+        this.sweep('sine', 140, 1500, 0.32, 0.24);
+        break;
+      case 'gather':
+        this.sweep('sine', 60, 720, 1.2, 0.6);
+        this.sweep('sawtooth', 90, 1100, 1.2, 0.1);
+        this.hiss('bandpass', 400, 6000, 1.2, 0.45);
+        break;
+      case 'cataclysm':
+        this.sweep('sine', 160, 18, 2.6, 1.6);
+        this.sweep('sine', 90, 20, 3, 1.2, 0.15);
+        this.hiss('highpass', 1600, 300, 0.2, 1);
+        this.hiss('lowpass', 5200, 50, 3, 1.1);
+        for (let i = 0; i < 10; i++) this.hiss('bandpass', 1400 - i * 90, 200, 0.12, 0.3, 0.3 + Math.random() * 1.6);
+        break;
+      case 'toGold':
+        this.sweep('sine', 110, 1300, 0.85, 0.45);
+        for (const [i, f] of [523, 659, 784, 1047].entries()) this.sweep('triangle', f, f * 1.01, 1.1, 0.14, 0.8 + i * 0.04);
+        this.hiss('highpass', 1200, 7000, 0.85, 0.25);
+        this.sweep('sine', 180, 26, 1, 1.1, 0.86);
+        break;
+      case 'toVoid':
+        this.sweep('sawtooth', 220, 34, 1.1, 0.22);
+        this.sweep('sine', 96, 26, 1.7, 1);
+        this.sweep('sine', 101, 27, 1.7, 0.8);
+        this.hiss('bandpass', 2600, 160, 1.1, 0.5);
+        this.sweep('sine', 150, 20, 1.2, 1.2, 0.86);
+        break;
+      case 'roots':
+        this.sweep('sine', 70, 30, 1.1, 1.1);
+        for (let i = 0; i < 9; i++) this.hiss('bandpass', 900 - i * 60, 160, 0.16, 0.5, i * 0.06);
+        this.sweep('sawtooth', 58, 88, 0.9, 0.16);
+        break;
+      case 'mist':
+        this.hiss('bandpass', 5200, 260, 0.35, 0.7);
+        this.sweep('sine', 420, 50, 0.3, 0.5);
+        this.hiss('lowpass', 300, 1800, 0.25, 0.5, 0.06);
+        break;
+      case 'drain':
+        for (let i = 0; i < 12; i++) this.sweep('sine', 130 + (i % 3) * 22, 52, 0.26, 0.42, i * 0.24);
+        this.sweep('sawtooth', 46, 72, 2.9, 0.1);
+        this.hiss('bandpass', 500, 1700, 2.9, 0.22);
+        break;
+      case 'voidCall':
+        this.sweep('sine', 34, 92, 1.3, 1.1);
+        this.sweep('sawtooth', 51, 140, 1.3, 0.14);
+        this.hiss('bandpass', 160, 2600, 1.3, 0.5);
+        break;
+      case 'dawn':
+        this.sweep('sine', 90, 420, 1.2, 0.3);
+        this.hiss('highpass', 900, 5200, 1.1, 0.16);
+        break;
       case 'honk':
         for (const [f, d] of [[392, 0], [494, 0], [392, 0.26], [494, 0.26]]) this.sweep('sawtooth', f, f * 0.99, 0.19, 0.07, d);
         break;

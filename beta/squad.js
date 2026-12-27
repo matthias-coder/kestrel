@@ -61,6 +61,8 @@ export class Squad {
     drone.mode = 'patrol';
     drone.reload = FIRST_SHOT;
     drone.velocity.set(0, 0, 0);
+    drone.numb = drone.blind = drone.flung = 0; // gefesselt, geblendet, weggeschleudert: siehe goldkraft.js
+    drone.pace = 1;
     drone.group.visible = true;
     drone.bar.visible = false;
   }
@@ -92,6 +94,16 @@ export class Squad {
         this.renew(drone);
         group.position.copy(this.spot);
       }
+      if (drone.flung > 0 || drone.numb > 0) {
+        if (drone.mode === 'attack') attackers--;
+        drone.mode = 'return';
+        this.suffer(drone, dt);
+        this.drawBar(drone, spec);
+        continue;
+      }
+      const own = dt * drone.pace; // Voids Nähe macht langsam
+      if (drone.pace < 1 && (drone.mode === 'patrol' || drone.mode === 'join')) drone.mode = 'return';
+      drone.pace = 1;
       const distance = group.position.distanceTo(position);
       if (drone.mode === 'attack' && (peace || distance > LEASH)) { drone.mode = 'return'; attackers--; }
       else if (drone.mode !== 'attack' && spec.sight && !peace && attackers < MAX_ATTACKERS && distance < spec.sight) {
@@ -99,9 +111,9 @@ export class Squad {
         drone.reload = FIRST_SHOT;
         attackers++;
       }
-      if (drone.mode === 'attack') this.attack(drone, spec, dt);
+      if (drone.mode === 'attack') this.attack(drone, spec, own);
       else if (drone.mode === 'return') {
-        this.fly(drone, this.spot, HOME_SPEED, dt);
+        this.fly(drone, this.spot, HOME_SPEED, own);
         if (group.position.distanceTo(this.spot) < 5) {
           drone.mode = 'join';
           drone.offset.copy(group.position).sub(this.spot);
@@ -119,9 +131,29 @@ export class Squad {
       // Kurz vor dem Schuss flammt das Auge als Warnung auf
       const charge = drone.mode === 'attack' ? clamp(1 - drone.reload / 0.5, 0, 1) : 0;
       drone.eye.scale.setScalar(1 + charge * 2);
-      for (const blade of drone.rotors) blade.rotation.y += dt * 28;
+      for (const blade of drone.rotors) blade.rotation.y += own * 28;
       this.drawBar(drone, spec);
     }
+  }
+
+  // Weggeschleudert: taumelt, bis sie sich fängt oder aufschlägt. Gefesselt: hängt zitternd fest
+  suffer(drone, dt) {
+    const { group: { position, rotation }, velocity } = drone;
+    if (drone.flung > 0) {
+      drone.flung -= dt;
+      velocity.multiplyScalar(Math.exp(-1.2 * dt)).y -= 14 * dt;
+      rotation.x += dt * 9;
+      rotation.z += dt * 7;
+      const next = this.probe.copy(position).addScaledVector(velocity, dt);
+      if (!this.world.solid(next)) { position.copy(next); return; }
+      drone.flung = 0;
+      velocity.set(0, 0, 0);
+      this.world.hurt(drone, 4);
+      return;
+    }
+    velocity.set(0, 0, 0);
+    rotation.z = Math.sin(this.world.time * 31 + drone.phase) * 0.12;
+    rotation.x = Math.sin(this.world.time * 27 + drone.phase * 2) * 0.12;
   }
 
   // Platz auf ihrer Kreisbahn, Rückgabe: Drehung dort
@@ -149,6 +181,7 @@ export class Squad {
     const aim = this.probe.copy(position).sub(group.position);
     group.rotation.set(-Math.atan2(aim.y, Math.hypot(aim.x, aim.z)), Math.atan2(aim.x, aim.z), 0, 'YXZ');
 
+    if (drone.blind > 0) { drone.reload = FIRST_SHOT; return; }
     if ((drone.reload -= dt) > 0) return;
     if (group.position.distanceTo(position) > FIRE_RANGE || !this.clear(group.position, position)) { drone.reload = 0.3; return; }
     drone.reload = spec.reload;

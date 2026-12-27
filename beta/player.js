@@ -142,7 +142,7 @@ const wobble = (t, seed) =>
   (Math.sin(t * 1.13 + seed * 7.1) + Math.sin(t * 1.93 + seed * 3.7) * 0.6 + Math.sin(t * 3.17 + seed) * 0.35) / 1.95;
 
 // Zonen in der Reihenfolge, in der sich der Anzug schließt
-const ZONE = { shin: 0, thigh: 1, hip: 2, chest: 3, arm: 4, forearm: 5, helmet: 6, visor: 7 };
+export const ZONE = { shin: 0, thigh: 1, hip: 2, chest: 3, arm: 4, forearm: 5, helmet: 6, visor: 7 };
 const EMPTY = new THREE.BufferGeometry();
 const FORMS = new Map(); // fertige Formen nach Platz in der Teileliste, alle Figuren teilen sie sich
 // Breite eines Anzugs je Körperzone; build überschreibt bulk für einzelne Zonen
@@ -1965,6 +1965,24 @@ export class Player {
     // Raketenstufe und Flammen passen zum Umfang
     this.rocket.scale.set(suit.huge ? 1.45 : 1, 1, suit.huge ? 1.3 : 1);
     this.showPieces(this.suited);
+    if (this.persona) this.wearPersona();
+  }
+
+  // Sentry und Void (siehe goldkraft.js): eigene Werte statt des Anzugs, unberührt von Skilltree und Umbauten. null = wieder der Anzug
+  setPersona(persona) {
+    this.persona = persona;
+    if (persona) this.wearPersona();
+    else this.setSuit(this.suitIndex);
+  }
+
+  wearPersona() {
+    const { name, glow, tuning, hover, integrity } = this.persona;
+    this.suit = { ...this.mods[this.suitIndex], id: SUITS[this.suitIndex].id, name, glow, tuning, hover, spread: [0.13, 0.03], bulk: 1 };
+    this.tuning = { ...TUNING, ...tuning };
+    this.pulse.set(glow);
+    this.breadth = 0.91;
+    this.stance = 1.04;
+    this.vigor.max = integrity;
   }
 
   // Alle Teile an ihrem Platz zeigen oder ausblenden
@@ -2005,6 +2023,14 @@ export class Player {
   // Kleidung und Unteranzug wechseln sich Zone für Zone ab
   showOutfit(dt) {
     const { outfit } = this;
+    if (this.persona) {
+      this.slim = 0;
+      this.group.scale.setScalar(1);
+      this.head.position.set(0, 0.645, 0);
+      this.head.scale.set(1, 1, 1);
+      this.arms.forEach(({ shoulder }, i) => shoulder.position.set((i ? 1 : -1) * SHOULDER[0] * this.breadth, SHOULDER[1], 0));
+      return;
+    }
     const hidden = Object.values(ZONE).map(zone => this.covered(zone));
     for (const { group, zone } of outfit.groups) group.visible = !hidden[zone];
     for (const layer of this.under) layer.mesh.visible = hidden[layer.zone] && this.fits(layer);
@@ -2340,7 +2366,7 @@ export class Player {
     return shot;
   }
 
-  takeHit() { this.vigor.hit(); }
+  takeHit() { if (!this.persona?.guard) this.vigor.hit(this.persona?.hit); }
 
   startRoll(direction) {
     if (!this.flying || this.roll > 0 || !this.suited) return;
@@ -2814,7 +2840,7 @@ export class Player {
     this.showOutfit(dt);
     this.legs.forEach(({ hip }, i) => {
       hip.position.x = (i ? 1 : -1) * lerp(lerp(HIP * this.stance, this.outfit.hip, this.slim), 0.075, this.fuse);
-      hip.visible = this.fuse < 0.85;
+      hip.visible = this.fuse < 0.85 || !!this.persona;
     });
     this.animateStruts();
     this.head.visible = !(this.helmetView && this.suited);

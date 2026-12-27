@@ -2208,6 +2208,144 @@ await check('Konsole: neue Befehle wirken, „normal“ räumt auf', async () =>
 await page.keyboard.press('Escape');
 await check('Esc schließt die Konsole', () => !game.konsole.open && document.querySelector('#konsole').hidden);
 
+// ---------- Sentry und Void ----------
+
+await page.evaluate(() => {
+  fresh();
+  window.aloft = () => {
+    const { player, world, look } = game;
+    if (!player.suited) player.finishSuitUp();
+    world.setUnderground(false);
+    player.flying = true;
+    player.position.set(0, 160, 60);
+    player.velocity.set(0, 0, 0);
+    look.yaw = look.pitch = 0;
+    game.step(0.02);
+  };
+  window.press = code => { dispatchEvent(new KeyboardEvent('keydown', { code, cancelable: true })); dispatchEvent(new KeyboardEvent('keyup', { code })); };
+  window.pass = seconds => { for (let t = 0; t < seconds; t += 0.04) game.step(0.04); };
+  window.gather = (far = 26) => game.world.drones.forEach((drone, i) => {
+    const { position } = game.player;
+    game.squad.renew(drone);
+    drone.group.position.set(position.x + Math.sin(i * 0.63) * far, position.y + 2, position.z + Math.cos(i * 0.63) * far);
+    drone.mode = 'return';
+  });
+  window.fallen = () => game.world.drones.filter(drone => drone.respawn > 0).length;
+});
+await check('Sentry: ohne Befehl nichts, „/sentry“ schaltet frei, noch einmal führt in den Anzug zurück', async () => {
+  const { hero, player, konsole } = game;
+  aloft();
+  const answer = async line => { konsole.run(line); await new Promise(done => setTimeout(done)); return konsole.log.lastChild; };
+  const before = [player.suit.id, player.tuning.flySpeed, player.vigor.max];
+  press('Tab');
+  const closed = hero.on;
+  const first = await answer('/sentry');
+  game.step(0.02);
+  const inside = [hero.form, player.suit.name, player.vigor.max > 1000, !document.querySelector('#powers').hidden];
+  const second = await answer('/sentry');
+  game.step(0.02);
+  const after = [player.suit.id, player.tuning.flySpeed, player.vigor.max];
+  const bad = await answer('sentry quatsch');
+  return same([closed, first.className, inside, second.className, hero.on, after, document.querySelector('#powers').hidden, bad.className], [false, 'good', ['gold', 'Sentry', true, true], 'good', false, before, true, 'bad']);
+});
+await check('Sentry: Werte bleiben bei jedem Skillstand gleich', () => {
+  const { hero, player, progress, dev } = game;
+  aloft();
+  dev.might();
+  const read = () => JSON.stringify([player.tuning, player.vigor.max, hero.status().powers.map(p => p.name)]);
+  const poor = read();
+  dev.everything();
+  const rich = read();
+  dev.restore();
+  dev.might('aus');
+  return poor === rich && !!progress;
+});
+await check('Sentry: Ansturm, Schild und Strahl räumen auf', () => {
+  const { hero, dev, player, missions } = game;
+  aloft();
+  dev.might();
+  const out = [];
+  gather();
+  press('Digit1'); pass(1.6);
+  out.push(fallen() > 0 && !hero.drives && player.act === null);
+  gather();
+  press('Digit2'); game.step(0.02);
+  const life = player.vigor.value;
+  missions.bolt(player.position.clone().setZ(player.position.z + 30), { speed: 90 });
+  pass(0.6);
+  out.push(!!hero.shieldAt && player.vigor.value >= life && missions.bolts.every(b => b.life <= 0));
+  press('Digit2'); pass(0.3);
+  out.push(!hero.shieldAt && fallen() > 0);
+  gather(40);
+  press('Digit3'); pass(3);
+  out.push(fallen() > 0 && !hero.beam.group.visible);
+  return same(out, [true, true, true, true]);
+});
+await check('Sentry: Supernova fegt alles weg, die Figur bleibt heil und steht wieder', () => {
+  const { hero, player, camera } = game;
+  aloft();
+  gather(60);
+  press('KeyX');
+  const cine = !!hero.cine && document.body.classList.contains('cine');
+  pass(8);
+  return same([cine, !!hero.cine, fallen(), player.dead, player.vigor.value > 1000, document.body.classList.contains('cine'), camera.position.distanceTo(player.position) < 25], [true, false, 10, false, true, false, true]);
+});
+await check('Void: Tab wechselt, Abklingzeiten der Formen laufen getrennt', () => {
+  const { hero, player } = game;
+  aloft();
+  hero.reset();
+  press('Digit2'); pass(0.2);
+  press('Tab'); pass(3.5);
+  const waits = [hero.form, player.suit.name, hero.clock.seconds('schild') > 0, hero.status().powers.every(p => p.left === 0)];
+  pass(8);
+  return same([waits, hero.clock.seconds('schild')], [['void', 'Void', true, true], 0]);
+});
+await check('Void: Ranken fesseln und blenden, Nebel versetzt hinter den Gegner, Entzug heilt', () => {
+  const { hero, player, world, missions } = game;
+  aloft();
+  gather();
+  for (const drone of world.drones) drone.hp = 1e5;
+  press('Digit1'); game.step(0.04);
+  const caught = world.drones.every(d => d.numb > 0 && d.blind > 0);
+  const spots = world.drones.map(d => d.group.position.clone());
+  pass(1);
+  const still = world.drones.every((d, i) => d.group.position.distanceTo(spots[i]) < 0.1) && missions.bolts.every(b => b.life <= 0);
+  const from = player.position.clone();
+  press('Digit2');
+  const moved = player.position.distanceTo(from) > 5;
+  player.vigor.value = 100;
+  gather();
+  for (const drone of world.drones) drone.hp = 1e5;
+  press('Digit3'); pass(1);
+  const healed = player.vigor.value > 350;
+  pass(3);
+  return same([caught, still, moved, healed, world.drones.some(d => d.hp < 1e5 - 100)], [true, true, true, true, true]);
+});
+await check('Void: Ewige Nacht verdunkelt, danach ist das Licht genau wie vorher', () => {
+  const { hero, player, world } = game;
+  aloft();
+  gather(80);
+  const { fog } = world.sun.parent;
+  const light = () => [world.sun.intensity, world.fill.intensity, fog.near, fog.far, fog.color.getHex()];
+  const before = light();
+  const speed = player.tuning.flySpeed;
+  press('KeyX'); pass(5);
+  const dark = [world.sun.intensity < 0.2, player.tuning.flySpeed > speed, fallen()];
+  for (let i = 0; i < 900 && (hero.has('nacht') || hero.night.amount); i++) game.step(0.05);
+  return same([dark, light(), player.tuning.flySpeed], [[true, true, 10], before, speed]);
+});
+await check('Void: Neustart mitten in der Nacht räumt auf, „normal“ legt ihn ab', () => {
+  const { hero, player, dev, world } = game;
+  aloft();
+  hero.clock.reset();
+  press('KeyX'); pass(2);
+  press('KeyR');
+  const clean = [hero.form, !!hero.cine, hero.night.amount, hero.jobs.length, player.act];
+  dev.stop();
+  fresh();
+  return same([clean, hero.on, player.persona, world.sun.intensity > 0], [['void', false, 0, 0, null], false, null, true]);
+});
+
 // ---------- Himmel ----------
 
 await check('Himmel: Wolken und freie Stellen, im Timestop stehen sie', () => {

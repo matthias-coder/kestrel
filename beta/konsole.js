@@ -97,7 +97,7 @@ export class Konsole {
     this.history = [...this.history.filter(old => old !== line), line].slice(-40);
     this.at = this.history.length;
     this.print(`> ${line}`, 'said');
-    const [name, ...words] = line.toLowerCase().split(/\s+/);
+    const [name, ...words] = line.toLowerCase().replace(/^\//, '').split(/\s+/); // „/sentry“ geht so gut wie „sentry“
     if (name === 'hilfe') {
       const word = words.join(' ');
       const found = Object.entries(this.commands).filter(([id, { info }]) => `${id} ${info}`.toLowerCase().includes(word));
@@ -113,7 +113,7 @@ export class Konsole {
   key(event) {
     if (event.key === 'Tab') {
       event.preventDefault();
-      const start = this.input.value.toLowerCase().trimStart();
+      const start = this.input.value.toLowerCase().trimStart().replace(/^\//, '');
       const [name] = start.split(' ');
       // Nach dem Befehl geht es mit seinen Möglichkeiten weiter
       const command = start.includes(' ') && Object.hasOwn(this.commands, name) ? this.commands[name] : null;

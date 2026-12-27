@@ -8,6 +8,8 @@ import { DRONES, droneKinds } from './combat.js';
 import { Squad } from './squad.js';
 import { Ults } from './ults.js';
 import { Finisher } from './finisher.js';
+import { Goldkraft } from './goldkraft.js';
+import { Kraftanzeige } from './kraftanzeige.js';
 import { HelmetHud } from './hud.js';
 import { SuitHud } from './suithud.js';
 import { SpeedLines } from './rush.js';
@@ -151,7 +153,7 @@ const map = new CityMap($('minimap'), $('map'), { world, player, onClose: () => 
 
 // ---------- Einsätze in der Stadt ----------
 
-const missions = new Missions(scene, { world, player, effects, sound, say: text => toast(text), shake: amount => { shake = Math.max(shake, amount); }, onWin: offer => { gainXp(XP.mission[offer.level]); ults.gain(ULT_CHARGE.mission); }, safe: () => sheltered() || menuOpen() || dev.peace, onHit: () => { hurt = 1; }, domes: () => [...(ults.shielded ? [player.position.clone().setY(player.position.y + 1)] : []), ...crew.domes], counter: () => progress.has('counter') });
+const missions = new Missions(scene, { world, player, effects, sound, say: text => toast(text), shake: amount => { shake = Math.max(shake, amount); }, onWin: offer => { gainXp(XP.mission[offer.level]); ults.gain(ULT_CHARGE.mission); }, safe: () => sheltered() || menuOpen() || dev.peace, onHit: () => { hurt = 1; }, domes: () => [...(hero.shieldAt ? [hero.shieldAt] : []), ...(ults.shielded ? [player.position.clone().setY(player.position.y + 1)] : []), ...crew.domes], counter: () => progress.has('counter') });
 ults = new Ults(scene, { player, world, effects, sound, say: text => toast(text), progress, sheltered, changed: () => saveMods(player.mods), share: (type, way, strength) => crew.sendEvent(type, player.position, way, strength) });
 const finisher = new Finisher(scene, {
   player, world, effects, sound, beam: ults.beam,
@@ -382,6 +384,51 @@ const keys = new Set();
 const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyC', 'KeyF', 'ShiftLeft', 'ShiftRight']);
 let firing = false;
 
+// ---------- Sentry und Void: nur über die Konsole, siehe goldkraft.js ----------
+
+const hero = new Goldkraft(scene, {
+  player, world, effects, sound,
+  say: text => toast(text),
+  shake: amount => { shake = Math.max(shake, amount); },
+  punch: amount => { punch = Math.max(punch, amount); },
+  aim: () => aimPoint,
+  prey: () => (lock.drone && !(lock.drone.respawn > 0) ? lock.drone : null),
+  free: point => deck.free(point),
+  sheltered: () => sheltered(),
+  began(title) {
+    $('cineName').textContent = title;
+    $('cine').hidden = false;
+    document.body.classList.add('cine');
+  },
+  ended() {
+    cameraLag.set(0, 0, 0);
+    $('cine').hidden = true;
+    document.body.classList.remove('cine');
+  },
+  worn: () => applyProgress(),
+});
+hero.instant = () => dev.instant;
+const powers = new Kraftanzeige($('powers'), $('hud'));
+
+// Vor dem Freischalten endet alles, was der Anzug gerade tut
+function unlockHero(form) {
+  if (player.helmetView) toggleHelmet();
+  finisher.stop();
+  ults.stop();
+  deck.reset();
+  hero.enter(form);
+}
+
+// Tasten der beiden Formen. true = Taste ist vergeben
+function heroKey(code) {
+  const slot = ['Digit1', 'Digit2', 'Digit3'].indexOf(code);
+  if (code === 'Tab' || code === 'KeyL') { if (!lift.active && !launch.active) hero.shift(); } else if (slot >= 0) hero.press(slot);
+  else if (code === 'KeyX') hero.ult();
+  else if (['KeyN', 'KeyG', 'KeyB', 'KeyH', 'KeyV'].includes(code)) toast(`${hero.spec.name} trägt keinen Anzug. „sentry“ in der Konsole bringt ihn zurück`);
+  else return false;
+  return true;
+}
+
 function start() {
   started = true;
   sound.start();
@@ -415,6 +462,7 @@ function die(cause = 'shot') {
   dead = DEATH_TIME;
   missions.finish(false, `${DEATHS[cause]}, Einsatz gescheitert`);
   finisher.stop();
+  hero.quit();
   ults.stop();
   deck.reset();
   firing = false;
@@ -453,6 +501,7 @@ function restart() {
   missions.reset();
   squad.reset();
   ults.stop(); // die Ladung bleibt
+  hero.reset();
   world.scored = 0;
   world.fallen.length = 0;
   shake = punch = hurt = 0;
@@ -499,6 +548,7 @@ const dresser = new Dresser(rig, player, scene, sound, {
 });
 
 function dress(stand, leaving = false) {
+  hero.leave(true);
   if (sentry.out) sentry.clear(); // der abgestellte Anzug kehrt ins Regal zurück
   updateStands();
   if (player.helmetView) toggleHelmet();
@@ -526,7 +576,7 @@ function toggleSentry() {
   if (refusal) toast(refusal);
 }
 
-const onFoot = () => started && !player.flying && player.peak === null && !player.carried && !player.suitUp && !sentry.busy;
+const onFoot = () => started && !hero.on && !player.flying && player.peak === null && !player.carried && !player.suitUp && !sentry.busy;
 const isNear = (spot, reach) => Math.hypot(spot.x - player.position.x, spot.z - player.position.z) < reach && Math.abs(spot.y - player.position.y) < 1.5;
 const atTerminal = () => onFoot() && isNear(rig.spot, 2.3);
 
@@ -803,6 +853,11 @@ addEventListener('keydown', e => {
     if (e.code === 'Enter' && !e.repeat) finisher.skip();
     return;
   }
+  if (hero.cine && !['KeyR', 'KeyM'].includes(e.code)) {
+    if (GAME_KEYS.has(e.code) || e.code === 'Tab') { e.preventDefault(); keys.add(e.code); }
+    if (e.code === 'Enter' && !e.repeat) hero.skip();
+    return;
+  }
   if (dresser.active && !['KeyR', 'KeyM'].includes(e.code)) {
     if (GAME_KEYS.has(e.code)) e.preventDefault();
     if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) dresser.skip();
@@ -818,6 +873,10 @@ addEventListener('keydown', e => {
     return;
   }
   if (e.code === 'KeyK' && !e.repeat) { openMap(); return; }
+  if (hero.on && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (e.code === 'Tab') e.preventDefault();
+    if (e.repeat ? e.code === 'Tab' : heroKey(e.code)) return;
+  }
   if (e.code === 'KeyG' && !e.repeat && !e.ctrlKey && !e.metaKey) {
     if (onFoot() && dead <= 0 && !launch.active && !lift.active) openWardrobe();
     else if (player.flying) toast('Zum Umziehen erst landen');
@@ -945,7 +1004,7 @@ addEventListener('mousemove', e => {
     if (e.target === canvas) player.heading += e.movementX * 0.01;
     return;
   }
-  if (finisher.active) return;
+  if (finisher.active || hero.cine) return;
   const turn = ults.active === 'unibeam' ? 0.001 : 0.0024; // der Strahl ist träge
   look.yaw -= e.movementX * turn;
   look.pitch = clamp(look.pitch - e.movementY * turn, -1.3, 1.3);
@@ -1059,7 +1118,7 @@ function updateCamera(dt) {
   pivot.copy(player.position).add(cameraLag);
   pivot.y += 2.5 * player.tall; // Figur sitzt unter dem Fadenkreuz
   // Beim Unibeam über die rechte Schulter, sonst verdeckt die Figur ihren eigenen Strahl
-  beamView = damp(beamView, ults.active === 'unibeam' ? 1 : 0, 6, dt);
+  beamView = damp(beamView, ults.active === 'unibeam' || hero.has('strahl') ? 1 : 0, 6, dt);
   probe.copy(pivot);
   probe.x += Math.cos(look.yaw) * 3 * beamView;
   probe.z -= Math.sin(look.yaw) * 3 * beamView;
@@ -1095,6 +1154,8 @@ function updateCamera(dt) {
     camera.quaternion.slerp(blendTurn, k);
   }
 
+  const film = hero.placeCamera(camera); // Kamerafahrten der Fähigkeiten blenden weich hinüber
+
   // Wackeln wächst quadratisch: leichte Stöße bleiben leicht, der Startknall sitzt
   shake = Math.max(0, shake - dt * 1.5);
   punch = damp(punch, 0, 6, dt);
@@ -1102,11 +1163,11 @@ function updateCamera(dt) {
   const t = performance.now() / 1000;
   camera.position.x += Math.sin(t * 71) * jolt * 0.45;
   camera.position.y += Math.sin(t * 83 + 1) * jolt * 0.45;
-  camera.rotateZ(Math.sin(t * 59 + 2) * jolt * 0.05 - (calm.matches || finisher.active ? 0 : player.bank.x * (player.helmetView ? 0.35 : 0.1)));
+  camera.rotateZ(Math.sin(t * 59 + 2) * jolt * 0.05 - (calm.matches || finisher.active || hero.cine ? 0 : player.bank.x * (player.helmetView ? 0.35 : 0.1)));
 
   baseFov = damp(baseFov, player.hyper && !calm.matches ? 84 + 16 * player.fuse : launch.active ? 68 : player.boosting ? 84 : 65, 4, dt);
   if (finisher.active) baseFov = finisher.fov;
-  const fov = baseFov + (calm.matches ? 0 : punch);
+  const fov = (film ? THREE.MathUtils.lerp(baseFov, film.fov, film.w) : baseFov) + (calm.matches ? 0 : punch);
   if (Math.abs(fov - camera.fov) > 0.001) {
     camera.fov = fov;
     camera.updateProjectionMatrix();
@@ -1277,6 +1338,7 @@ function updateHud() {
   }
   drawUlt();
   drawFinish();
+  powers.draw(hero.on ? hero.status() : null);
   drawBoss();
   $('death').hidden = dead <= 0;
   if (dead > 0) $('deathTime').textContent = Math.ceil(dead);
@@ -1448,12 +1510,12 @@ function handleEvents() {
 }
 
 function step(real) {
-  const cine = finisher.active;
+  const cine = finisher.active || !!hero.cine;
   const frozen = ults.frozen || dev.halt || cine; // Timestop, Cutscene oder aus der Konsole angehalten
-  const pace = frozen ? 0 : deck.timeScale;
+  const pace = frozen ? 0 : deck.timeScale * hero.pace;
   const dt = real * pace; // Zeit der Welt
   const own = frozen || deck.ownPace ? real : dt; // Zeit für Figur und Kamera
-  const others = cine ? real * finisher.rate : frozen ? real : dt; // Freunde und Abläufe am Anzug bleiben im Timestop nicht hängen
+  const others = cine ? real * (hero.cine ? hero.rate : finisher.rate) : frozen ? real : dt; // Freunde und Abläufe am Anzug bleiben im Timestop nicht hängen
   if (editing()) look.yaw = player.heading;
   if (terminal.open && !calm.matches) rig.spin.angle += real * 0.35;
   if (world.underground) rig.update(real, performance.now() / 1000, dresser.atRig && player.suitUp?.groups ? player.suitUp : null, dresser.active && dresser.atRig);
@@ -1476,17 +1538,20 @@ function step(real) {
       lift.reset(); // Fahrkorb wartet wieder oben auf dem Deck
     }
     if (dead > 0 && (dead -= real) <= 0) revive();
-    if (cine) finisher.update(real);
+    if (finisher.active) finisher.update(real);
+    else if (hero.drives && dead <= 0) hero.drive(real, own);
     else if (dead <= 0) player.update(own, readInput(), look);
     if (!cine) deck.update(real, others);
     // Der Strahl zieht zum erfassten Ziel, sonst zum Fadenkreuz
     if (lock.drone && lock.amount === 1) aimPoint.copy(lock.last);
     else aimPoint.copy(camera.position).addScaledVector(direction, 150);
     if (!cine) ults.update(real, aimPoint);
+    hero.update(real, dead > 0 ? 0 : dt);
     deck.auras.update(others, { ...deck.active, aid: deck.aid }, ults.frozen);
     const fallen = world.fallen.splice(0);
     if (!cine) missions.update(dt);
     dev.hold();
+    hero.hold();
     if (!player.vigor.value) die();
     else if (player.fatal) die(player.fatal);
     if (!cine) sentry.collide();
@@ -1497,9 +1562,9 @@ function step(real) {
     }
     const event = cine ? null : world.checkRing(player.position);
     if (event) { sound.play('ring'); gainXp(XP[event.type]); ults.gain(ULT_CHARGE.ring); }
-    ults.gain(world.scored);
+    if (!hero.on) ults.gain(world.scored);
     world.scored = 0;
-    finisher.gain(world.dealt);
+    if (!hero.on) finisher.gain(world.dealt);
     world.dealt = 0;
     if (event && progress.has('magnetfuel')) player.energy = Math.min(100, player.energy + RING_ENERGY);
     if (event?.type === 'ring') toast(`Ring ${world.nextRing} von ${world.rings.length}`);
@@ -1531,18 +1596,18 @@ function step(real) {
   camera.updateMatrixWorld();
   if (terminal.open) placeTags();
   if (started) {
-    if (!finisher.active && player.suited && !player.suitUp && !dresser.active && !lift.active && !launch.active && !editing() && !world.underground && player.heroTime <= 0.9) updateLock(own, frozen);
+    if (!cine && player.suited && !player.suitUp && !dresser.active && !lift.active && !launch.active && !editing() && !world.underground && player.heroTime <= 0.9) updateLock(own, frozen);
     else lock.drone = null;
     const speed = player.flying && !calm.matches ? player.speed : 0;
     rush.update(own, THREE.MathUtils.smoothstep(speed, 42, 105) * 0.55 + THREE.MathUtils.smoothstep(speed, 105, 200) * 0.45);
-    if (!finisher.active && !lift.active && !launch.active && !dresser.active && !sentry.busy && dead <= 0 && (firing || keys.has('KeyF'))) {
+    if (!cine && !lift.active && !launch.active && !dresser.active && !sentry.busy && dead <= 0 && (firing || keys.has('KeyF'))) {
       aimPoint.copy(camera.position).addScaledVector(direction, 130);
       if (lock.drone && lock.amount === 1) {
         // Erfasstes Ziel: auf den Punkt zielen, an dem die Drohne beim Einschlag ist
         const flight = lock.last.distanceTo(camera.position) / player.tuning.shotSpeed * (own === dt ? 1 : pace);
         aimPoint.copy(lock.last).addScaledVector(lock.velocity, flight);
       }
-      const shot = player.shoot(aimPoint);
+      const shot = hero.on && hero.attack() ? null : player.shoot(aimPoint);
       if (shot) {
         crew.sendEvent('shot', shot.mesh.position, probe.copy(shot.velocity).normalize());
         effects.muzzle(shot.mesh.position, probe, player.suit.glow, Math.min(1.6, player.tuning.shotSize));
@@ -1550,6 +1615,8 @@ function step(real) {
     }
     updateHud();
     $('cineFlash').style.opacity = calm.matches ? 0 : finisher.white * 0.45;
+    $('glare').style.opacity = calm.matches ? 0 : Math.min(0.85, hero.white * 0.6);
+    $('gloom').style.opacity = hero.night ? hero.night.amount * 0.75 : 0;
     map.drawMini();
     if (player.helmetView && !player.suitUp) drawHelmet(dt);
     else helmet.clear();
@@ -1582,7 +1649,7 @@ renderer.compileAsync(scene, camera);
 
 const hitboxes = new HitboxView(scene, world);
 const dev = new DevTools({
-  player, deck, ults, finisher, progress, missions, world, squad, room, crew, spawns, gainXp,
+  player, deck, ults, finisher, hero, unlockHero, progress, missions, world, squad, room, crew, spawns, gainXp,
   show({ boxes, bare }) {
     hitboxes.update(boxes, player.position);
     document.body.classList.toggle('bare', bare);
@@ -1598,7 +1665,7 @@ const dev = new DevTools({
     return 'Bild liegt in deinen Downloads';
   },
   calls: () => renderer.info.render.calls,
-  busy: () => (dead > 0 || finisher.active || lift.active || launch.active || dresser.active || sentry.busy || player.suitUp ? 'Warte kurz, bis der laufende Ablauf vorbei ist' : null),
+  busy: () => (dead > 0 || finisher.active || hero.drives || lift.active || launch.active || dresser.active || sentry.busy || player.suitUp ? 'Warte kurz, bis der laufende Ablauf vorbei ist' : null),
   changed() {
     saveProgress();
     applyProgress();
@@ -1607,6 +1674,7 @@ const dev = new DevTools({
   },
   // Anzug sofort an, ohne Angabe der gewählte
   dress(index = player.suitIndex) {
+    hero.leave(true);
     if (sentry.out) sentry.clear();
     if (index !== player.suitIndex) player.setSuit(index);
     player.finishSuitUp();
@@ -1616,7 +1684,7 @@ const dev = new DevTools({
 });
 // Zugriff für die Browser-Konsole, z. B. game.player.energy = 100; nur mit Freigabe oder beim Testen auf dem eigenen Rechner
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
-const access = { dev, renderer, ults, finisher, squad, skilltree, progress, applyProgress, gainXp, missions, board, sentry, terminal, dresser, rig, stands, cores, room, crew, map, lift, launch, player, deck, station, wardrobe, effects, sound, world, look, camera, keys, step, render: draw };
+const access = { dev, hero, renderer, ults, finisher, squad, skilltree, progress, applyProgress, gainXp, missions, board, sentry, terminal, dresser, rig, stands, cores, room, crew, map, lift, launch, player, deck, station, wardrobe, effects, sound, world, look, camera, keys, step, render: draw };
 const pass = new Pass({
   send: message => room.send(message),
   changed() {
