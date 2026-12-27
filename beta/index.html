@@ -194,6 +194,8 @@
   #toast { position: absolute; top: 18%; left: 50%; transform: translateX(-50%); padding: 10px 22px; border-radius: 8px; background: var(--ink); font-size: 22px; font-weight: 700; opacity: 0; transition: opacity .2s; }
   #toast.show { opacity: 1; }
   .launchrow { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 30px; }
+  #graphics { padding: 9px 16px; border: 1px solid rgb(244 239 228 / .4); background: none; color: var(--bone); font: inherit; font-weight: 700; cursor: pointer; }
+  #graphics:hover, #graphics:focus-visible { border-color: var(--glow); }
   .volume { display: flex; align-items: center; gap: 14px; font-weight: 700; }
   .volume input { --fill: 70%; width: 210px; height: 24px; margin: 0; padding: 0; background: none; appearance: none; cursor: pointer; }
   .volume input::-webkit-slider-runnable-track { height: 8px; background: linear-gradient(90deg, var(--glow) var(--fill), rgb(244 239 228 / .25) var(--fill)); }
@@ -449,7 +451,7 @@
   "./audio.js": "./audio.js?v=ebdbe560e1",
   "./auras.js": "./auras.js?v=f1ee02f8a5",
   "./ausweis.js": "./ausweis.js?v=2ddf65f364",
-  "./befehle.js": "./befehle.js?v=4d480638bc",
+  "./befehle.js": "./befehle.js?v=2116ccb6c8",
   "./bewegung.js": "./bewegung.js?v=d3ba569fec",
   "./board.js": "./board.js?v=d1c9323c5a",
   "./buster.js": "./buster.js?v=001e50a6c2",
@@ -460,7 +462,7 @@
   "./city.js": "./city.js?v=be0b00f939",
   "./combat.js": "./combat.js?v=7162a22d84",
   "./dronemodels.js": "./dronemodels.js?v=beb0b1be80",
-  "./effects.js": "./effects.js?v=a844d4bb59",
+  "./effects.js": "./effects.js?v=f2d6d16039",
   "./einrichtung.js": "./einrichtung.js?v=23533cb1fa",
   "./einstieg.js": "./einstieg.js?v=5247545a89",
   "./endspiel.js": "./endspiel.js?v=ae5bdd7a1f",
@@ -471,6 +473,7 @@
   "./gadgets.js": "./gadgets.js?v=e8fd6d1868",
   "./garderobe.js": "./garderobe.js?v=e879757704",
   "./goldkraft.js": "./goldkraft.js?v=8231523bac",
+  "./grafik.js": "./grafik.js?v=69920bfe8e",
   "./hall.js": "./hall.js?v=86cd60aaa6",
   "./hammer.js": "./hammer.js?v=a2cc80ab66",
   "./held.js": "./held.js?v=b40a9b1096",
@@ -484,7 +487,7 @@
   "./lab.js": "./lab.js?v=577385c8ae",
   "./launch.js": "./launch.js?v=5be7b7c1ae",
   "./legion.js": "./legion.js?v=8a95511122",
-  "./main.js": "./main.js?v=d4a58b5609",
+  "./main.js": "./main.js?v=e48f120bbe",
   "./map.js": "./map.js?v=4ff76f71e6",
   "./masken.js": "./masken.js?v=d3c68384d2",
   "./mates.js": "./mates.js?v=d539500f45",
@@ -495,7 +498,7 @@
   "./pruefbild.js": "./pruefbild.js?v=499a0b04e5",
   "./rig.js": "./rig.js?v=4a8a7b28f1",
   "./rush.js": "./rush.js?v=604492731c",
-  "./schatten.js": "./schatten.js?v=e167a2bbfb",
+  "./schatten.js": "./schatten.js?v=6b505b472c",
   "./sentry.js": "./sentry.js?v=67c55392d5",
   "./sentrywerte.js": "./sentrywerte.js?v=7883757e50",
   "./skills.js": "./skills.js?v=f9ef5ea7d5",
@@ -508,7 +511,7 @@
   "./streets.js": "./streets.js?v=f22049826b",
   "./suithud.js": "./suithud.js?v=3d8303a507",
   "./suits.js": "./suits.js?v=2087cd9bad",
-  "./surfaces.js": "./surfaces.js?v=ca2c794909",
+  "./surfaces.js": "./surfaces.js?v=247661eaa6",
   "./terminal.js": "./terminal.js?v=400e362553",
   "./tower.js": "./tower.js?v=133e163498",
   "./track.js": "./track.js?v=487b9a1cdc",
@@ -516,7 +519,7 @@
   "./ultlooks.js": "./ultlooks.js?v=af80a56fc7",
   "./ults.js": "./ults.js?v=067867b796",
   "./villa.js": "./villa.js?v=cc17747a08",
-  "./world.js": "./world.js?v=b86ea102bb"
+  "./world.js": "./world.js?v=045cda8619"
  }
 }
 </script>
@@ -596,7 +599,7 @@
   <div id="cine" hidden><i id="cineFlash"></i><b id="cineName"></b><small><kbd>Enter</kbd>Überspringen</small></div>
   <main id="start">
     <h1>Kestrel BETA</h1>
-    <small id="stand">Stand 27.12.26, 21:18</small>
+    <small id="stand">Stand 27.12.26, 21:29</small>
     <p>Wähl in der Halle unter dem Turm deinen Anzug, flieg durch New York und hilf, wo du gebraucht wirst.</p>
     <dl>
       <dt>Maus</dt><dd>Blick- und Flugrichtung</dd>
@@ -620,7 +623,7 @@
       <dt>M, + / -</dt><dd>Ton an / aus, lauter / leiser</dd>
       <dt>R / Esc</dt><dd>Neustart / Maus freigeben</dd>
     </dl>
-    <div class="launchrow"><button id="startButton">Halle betreten</button><label class="volume">Lautstärke<input id="volumeStart" type="range" min="0" max="100" step="5"><output></output></label></div>
+    <div class="launchrow"><button id="startButton">Halle betreten</button><button id="graphics" type="button" title="Automatisch wählt die Stufe nach der Bildrate">Grafik: Automatisch</button><label class="volume">Lautstärke<input id="volumeStart" type="range" min="0" max="100" step="5"><output></output></label></div>
     <section id="room" aria-labelledby="roomTitle">
       <h2 id="roomTitle">Mit Freunden fliegen</h2>
       <label>Dein Name<input id="pilotName" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Pilot"></label>

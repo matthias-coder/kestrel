@@ -64,6 +64,7 @@ export class DevTools {
       hitbox: { info: 'Hitboxen als Linien zeigen an / aus', run: flip('boxes', 'Hitboxen') },
       anzeige: { info: 'Anzeige ausblenden und wieder einblenden', run: () => { this.bare = !this.bare; return `Anzeige: ${this.bare ? 'aus' : 'an'}`; } },
       foto: { info: 'Bild ohne Anzeige herunterladen', run: () => this.photo() },
+      grafik: { hint: 'Stufe', options: () => ['auto', 'hoch', 'mittel', 'einfach'], info: 'Grafikstufe zeigen oder ändern', run: name => { if (name && !['auto', 'hoch', 'mittel', 'einfach'].includes(name)) throw new Error('Stufen: auto, hoch, mittel, einfach'); return `Grafik: ${this.looks(name)}`; } },
       werte: { info: 'Bildrate und Position an / aus', run: flip('stats', 'Werte') },
       status: { info: 'was gerade eingeschaltet ist', run: () => [...Object.keys(names).filter(key => this[key]).map(key => names[key]), ...(this.tempo === 1 ? [] : [`Tempo ${this.tempo}`]), ...(this.thrust === 1 ? [] : [`Flugtempo mal ${this.thrust}`])].join(', ') || 'Alles normal' },
       normal: { info: 'alle Schummel ausschalten, der Skillstand bleibt', run: () => { this.stop(); return 'Alles wieder normal'; } },

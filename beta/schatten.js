@@ -170,10 +170,11 @@ export class Night {
     mesh.material.uniforms.power.value = this.wanted ? 1 : this.amount;
     if (world.underground) return;
     const { fog } = scene;
-    this.day ??= { sun: world.sun.intensity, fill: world.fill.intensity, color: fog.color.clone(), near: fog.near, far: fog.far };
+    this.day ??= { sun: world.sun.intensity, fill: world.fill.intensity, sheen: scene.environmentIntensity, color: fog.color.clone(), near: fog.near, far: fog.far };
     const { day, amount: k } = this;
     world.sun.intensity = day.sun * (1 - k);
-    world.fill.intensity = day.fill * (1 - 0.5 * k);
+    world.fill.intensity = day.fill * (1 - 0.3 * k);
+    scene.environmentIntensity = day.sheen * (1 - 0.75 * k);
     fog.color.copy(day.color).lerp(this.tone ??= new THREE.Color(0x2a1a5e), k);
     fog.near = day.near + (12 - day.near) * k;
     fog.far = day.far + (330 - day.far) * k;
@@ -181,11 +182,13 @@ export class Night {
 
   // Tageslicht genau wie vorher
   restore() {
-    const { world, scene: { fog }, day } = this;
+    const { world, scene, day } = this;
+    const { fog } = scene;
     this.day = null;
     if (world.underground) return; // die Halle hat inzwischen ihr eigenes Licht gesetzt
     world.sun.intensity = day.sun;
     world.fill.intensity = day.fill;
+    scene.environmentIntensity = day.sheen;
     fog.color.copy(day.color);
     fog.near = day.near;
     fog.far = day.far;

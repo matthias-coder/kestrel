@@ -82,7 +82,7 @@ class Particles {
           }
           a *= vTint.a;
           if (a < 0.004) discard;
-          gl_FragColor = vec4(linearToOutputTexel(vec4(color, 1.0)).rgb * a, min(1.0, a) * mix(1.0, 0.35, vLook.w));
+          gl_FragColor = vec4(linearToOutputTexel(vec4(color * (1.0 + 0.9 * vLook.w), 1.0)).rgb * a, min(1.0, a) * mix(1.0, 0.35, vLook.w));
         }`,
     });
     this.points = new THREE.Points(geometry, this.material);
