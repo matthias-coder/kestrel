@@ -99,7 +99,7 @@ export class Dome {
   }
 
   // fade 1 bis 0 kündigt das Ende an
-  show(player, fade, dt) {
+  show(player, fade, dt, edge = 0x1f7fe0) {
     const { group } = this;
     const [{ material }] = group.children;
     if (!group.visible) this.grown = 0;
@@ -107,7 +107,7 @@ export class Dome {
     group.visible = true;
     group.position.copy(player.position).y += 1;
     group.rotation.y += dt * 0.12;
-    const { uniforms } = paint(material, player.suit.glow, 0x1f7fe0);
+    const { uniforms } = paint(material, player.suit.glow, edge);
     uniforms.extra.value.x = this.grown;
     // Kurz vor Schluss flackert die Kuppel
     uniforms.power.value = fade * (fade < 1 ? 0.7 + 0.3 * Math.sin(CLOCK.value * 40) : 1);

@@ -933,7 +933,7 @@ export class Missions {
   // turn = so stark zieht der Schuss nach, im Bogenmaß pro Sekunde
   bolt(from, { speed = 45, side = 0, lead = 0.5, reach = 1.1, turn = 0, silent = false, owner = null } = {}) {
     const b = this.bolts.find(o => o.life <= 0);
-    if (!b) return;
+    if (!b || owner?.blind > 0) return; // geblendet oder gefesselt, siehe goldkraft.js
     const { position, velocity } = this.player;
     b.mesh.position.copy(from);
     const chest = vec(position.x, position.y + 1.1, position.z);
@@ -972,7 +972,7 @@ export class Missions {
       for (let i = 0; i < steps && b.life > 0; i++) {
         b.mesh.position.addScaledVector(b.velocity, dt / steps);
         const distance = b.mesh.position.distanceTo(body);
-        const dome = domes.find(center => center.distanceTo(b.mesh.position) < SHIELD_RADIUS);
+        const dome = domes.find(center => center.distanceTo(b.mesh.position) < (center.reach ?? SHIELD_RADIUS));
         if (dome) {
           this.effects.shieldHit(b.mesh.position, dome);
           b.life = 0;

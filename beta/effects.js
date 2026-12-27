@@ -59,7 +59,7 @@ class Particles {
           else if (shape < 1.5) { // Rauchballen mit Licht von oben, franst beim Verblassen aus
             vec4 n = texture2D(noiseMap, p * 0.17 + vLook.z);
             float body = 1.0 - d + (n.r - 0.5) * 1.1 + (n.a - 0.5) * 0.35;
-            a = smoothstep(0.12, 0.62, body);
+            a = smoothstep(0.12, 0.62, body) * smoothstep(1.0, 0.75, d); // Ballen endet vor dem Rand der Fläche
             vec2 up = vec2(s, c);
             color *= 0.62 + 0.55 * n.r + 0.3 * dot(p, up);
           } else if (shape < 2.5) {

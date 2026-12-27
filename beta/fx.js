@@ -792,7 +792,7 @@ export class Ghosts {
     let used = 0;
     const visit = object => {
       if (!object.visible) return;
-      if (object.isMesh && !object.isInstancedMesh && !object.material.transparent) {
+      if (object.isMesh && object.layers.mask & 1 && !object.isInstancedMesh && !object.material.transparent) {
         const mesh = meshes[used] ??= Object.assign(new THREE.Mesh(object.geometry, material), { matrixAutoUpdate: false });
         mesh.geometry = object.geometry;
         mesh.matrixWorld.copy(object.matrixWorld);
