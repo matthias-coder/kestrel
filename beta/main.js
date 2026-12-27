@@ -33,14 +33,14 @@ import { Board, metres, questIcon } from './board.js';
 import { Lift, TOWER } from './tower.js';
 import { Launch } from './launch.js';
 import { CityMap } from './map.js';
+import { Grafik, LEVELS } from './grafik.js';
 import { Room, cleanCode, cleanName } from './net.js';
 import { Crew, lookOf } from './mates.js';
 
 const $ = id => document.getElementById(id);
 const { clamp, damp } = THREE.MathUtils;
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }); // Kanten glättet das HDR-Bild in grafik.js
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.prepend(renderer.domElement);
@@ -48,6 +48,7 @@ const canvas = renderer.domElement;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 2000);
+const grafik = new Grafik(renderer, scene, camera);
 const world = new World(scene);
 const player = new Player(scene, world);
 const effects = new Effects(scene);
@@ -1631,6 +1632,8 @@ function step(real) {
 }
 
 function resize() {
+  renderer.setPixelRatio(grafik.ratio);
+  grafik.resize(innerWidth, innerHeight);
   renderer.setSize(innerWidth, innerHeight);
   helmet.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, 2));
   suitHud.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, 2));
@@ -1641,6 +1644,28 @@ function resize() {
 }
 addEventListener('resize', resize);
 resize();
+
+// ---------- Grafikstufe ----------
+
+const GRAPHICS_STORE = 'kestrel-beta-grafik';
+const graphicsButton = $('graphics');
+grafik.onLevel = () => { world.shade.resolve(grafik.spec.shadow); resize(); showGraphics(); };
+function showGraphics() { graphicsButton.textContent = `Grafik: ${grafik.auto ? 'Automatisch' : grafik.spec.name}`; }
+function chooseGraphics(name) {
+  grafik.choose(name);
+  grafik.onLevel();
+  try { localStorage.setItem(GRAPHICS_STORE, name); } catch { /* gilt dann bis zum Neuladen */ }
+}
+graphicsButton.addEventListener('click', () => {
+  const order = ['auto', ...Object.keys(LEVELS)];
+  chooseGraphics(order[(order.indexOf(grafik.auto ? 'auto' : grafik.level) + 1) % order.length]);
+});
+{
+  let stored = null;
+  try { stored = localStorage.getItem(GRAPHICS_STORE); } catch { /* ohne Speicher entscheidet die Automatik */ }
+  if (Object.hasOwn(LEVELS, stored ?? '')) grafik.choose(stored);
+  grafik.onLevel();
+}
 
 // Effekte schon beim Laden übersetzen, sonst ruckelt die erste Nova
 renderer.compileAsync(scene, camera);
@@ -1664,7 +1689,8 @@ const dev = new DevTools({
     setTimeout(() => URL.revokeObjectURL(link.href), 10000);
     return 'Bild liegt in deinen Downloads';
   },
-  calls: () => renderer.info.render.calls,
+  calls: () => grafik.calls,
+  looks: name => { if (name) chooseGraphics(name); return `${grafik.auto ? 'Automatisch, zurzeit ' : ''}${grafik.spec.name}`; },
   busy: () => (dead > 0 || finisher.active || hero.drives || lift.active || launch.active || dresser.active || sentry.busy || player.suitUp ? 'Warte kurz, bis der laufende Ablauf vorbei ist' : null),
   changed() {
     saveProgress();
@@ -1684,7 +1710,7 @@ const dev = new DevTools({
 });
 // Zugriff für die Browser-Konsole, z. B. game.player.energy = 100; nur mit Freigabe oder beim Testen auf dem eigenen Rechner
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
-const access = { dev, hero, renderer, ults, finisher, squad, skilltree, progress, applyProgress, gainXp, missions, board, sentry, terminal, dresser, rig, stands, cores, room, crew, map, lift, launch, player, deck, station, wardrobe, effects, sound, world, look, camera, keys, step, render: draw };
+const access = { dev, hero, renderer, grafik, ults, finisher, squad, skilltree, progress, applyProgress, gainXp, missions, board, sentry, terminal, dresser, rig, stands, cores, room, crew, map, lift, launch, player, deck, station, wardrobe, effects, sound, world, look, camera, keys, step, render: draw };
 const pass = new Pass({
   send: message => room.send(message),
   changed() {
@@ -1710,7 +1736,7 @@ function openKonsole() {
 // Wolken weiterrechnen, dann das Bild. Die ersten entstehen schon, während man noch in der Halle steht
 function draw() {
   if (!world.underground || world.sky.ready < 2) world.sky.update(renderer, world.time);
-  renderer.render(scene, camera);
+  grafik.render(world.time, { night: hero.night?.amount ?? 0, indoor: world.underground });
 }
 
 let mapWait = 0;
@@ -1724,6 +1750,7 @@ renderer.setAnimationLoop(() => {
   const count = Math.ceil(tempo);
   for (let i = 0; i < count; i++) step(dt * tempo / count);
   dev.measure(raw, $('devStats'));
+  if (started && document.hasFocus()) grafik.measure(raw);
   if (map.open) { // Mitspieler warten nicht: Karte zeigt sie live
     if ((mapWait += dt) > 0.2) { mapWait = 0; map.drawBig(); }
     return;

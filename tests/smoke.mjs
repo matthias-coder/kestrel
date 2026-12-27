@@ -2326,7 +2326,7 @@ await check('Void: Ewige Nacht verdunkelt, danach ist das Licht genau wie vorher
   aloft();
   gather(80);
   const { fog } = world.sun.parent;
-  const light = () => [world.sun.intensity, world.fill.intensity, fog.near, fog.far, fog.color.getHex()];
+  const light = () => [world.sun.intensity, world.fill.intensity, world.sun.parent.environmentIntensity, fog.near, fog.far, fog.color.getHex()];
   const before = light();
   const speed = player.tuning.flySpeed;
   press('KeyX'); pass(5);
@@ -2344,6 +2344,53 @@ await check('Void: Neustart mitten in der Nacht räumt auf, „normal“ legt ih
   dev.stop();
   fresh();
   return same([clean, hero.on, player.persona, world.sun.intensity > 0], [['void', false, 0, 0, null], false, null, true]);
+});
+
+// ---------- Grafik ----------
+
+await check('Grafik: jede Stufe zeichnet ein Bild ohne Shaderfehler, die Wahl bleibt gespeichert', async () => {
+  const { grafik, konsole, renderer, render, world } = game;
+  fresh();
+  game.step(0.02);
+  const gl = renderer.getContext();
+  const out = [];
+  for (const name of ['einfach', 'mittel', 'hoch']) {
+    konsole.run(`grafik ${name}`);
+    await new Promise(done => setTimeout(done));
+    render();
+    const pixels = new Uint8Array(4 * 64);
+    gl.readPixels(gl.drawingBufferWidth >> 1, gl.drawingBufferHeight >> 1, 8, 8, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    out.push([grafik.level, grafik.auto, localStorage.getItem('kestrel-beta-grafik'), pixels.some((v, i) => i % 4 < 3 && v > 20), world.sun.shadow.mapSize.x === grafik.spec.shadow]);
+  }
+  konsole.run('grafik quatsch');
+  await new Promise(done => setTimeout(done));
+  const bad = konsole.log.lastChild.className;
+  konsole.run('grafik auto');
+  await new Promise(done => setTimeout(done));
+  return same([out, bad, grafik.auto, gl.getError()], [['einfach', 'mittel', 'hoch'].map(n => [n, false, n, true, true]), 'bad', true, 0]);
+});
+await check('Grafik: Automatik geht nur bei anhaltend langsamen Bildern eine Stufe herunter', () => {
+  const { grafik } = game;
+  const run = dt => { for (let i = 0; i < 700; i++) grafik.measure(dt); return grafik.level; };
+  grafik.choose('auto');
+  const quick = run(1 / 60);
+  grafik.choose('hoch');
+  const fixed = run(1 / 15);
+  grafik.choose('auto');
+  const slow = run(1 / 15);
+  grafik.choose('auto');
+  grafik.onLevel();
+  return same([quick, fixed, slow], ['hoch', 'hoch', 'einfach']);
+});
+await check('Grafik: große Schattenkarte entsteht nur neu, wenn die Figur weiterzieht', () => {
+  const { world: { shade }, player } = game;
+  const center = shade.center.clone();
+  shade.update(1, center);
+  shade.wide.shadow.needsUpdate = false;
+  shade.update(1, center.clone().setX(center.x + 10));
+  const still = shade.wide.shadow.needsUpdate;
+  shade.update(1, center.clone().setX(center.x + 100));
+  return same([still, shade.wide.shadow.needsUpdate, shade.wide.intensity], [false, true, 0]);
 });
 
 // ---------- Himmel ----------

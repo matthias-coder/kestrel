@@ -11,8 +11,10 @@ import { buildCoast } from './kueste.js';
 import { buildVilla } from './villa.js';
 import { buildCarrier } from './carrier.js';
 import { HORIZON, Sky } from './sky.js';
+import { Sonnenschatten, roughen } from './grafik.js';
 
-
+const FILL = 0.8;  // Grundlicht, dazu kommt das Licht des Himmels aus der Umgebungskarte
+const SHEEN = 0.36;
 const RING_RADIUS = 7;
 const RING_COUNT = COURSE.length;
 const CELL = 40;
@@ -97,18 +99,14 @@ export class World {
     this.sunOffset = new THREE.Vector3(80, 75, 5);
     this.sky = new Sky(this.scene, this.sunOffset);
 
-    this.fill = new THREE.HemisphereLight(0xcfd6ff, 0x5a5048, 1.5);
+    this.fill = new THREE.HemisphereLight(0xcfd6ff, 0x5a5048, FILL);
     this.scene.add(this.fill);
     this.sun = new THREE.DirectionalLight(0xffdfc0, 2.6);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
-    const cam = this.sun.shadow.camera;
-    cam.left = cam.bottom = -60;
-    cam.right = cam.top = 60;
-    cam.far = 260;
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.05;
     this.scene.add(this.sun, this.sun.target);
+    this.shade = new Sonnenschatten(this.scene, this.sun, this.sunOffset);
   }
 
   buildTerrain() {
@@ -183,6 +181,9 @@ export class World {
   reflect(texture) {
     for (const { material } of this.city.traffic.fleets) Object.assign(material, { envMap: texture, envMapIntensity: 0.8, needsUpdate: true });
     this.carrier.reflect(texture);
+    this.scene.environment = texture; // auch Häuser, Straßen und Fels bekommen Licht und Spiegelung vom Himmel
+    this.scene.environmentIntensity = this.underground ? 0 : SHEEN;
+    roughen([...this.landscape, this.hall.group], new Set(this.city.traffic.fleets));
   }
 
   near(x, z) {
@@ -258,7 +259,8 @@ export class World {
     if (this.underground === on) return;
     this.underground = on;
     this.sun.intensity = on ? 0 : 2.6;
-    this.fill.intensity = on ? 0.75 : 1.5;
+    this.fill.intensity = on ? 0.75 : FILL;
+    this.scene.environmentIntensity = on ? 0 : SHEEN;
     const { fog } = this.scene; // dunkler Dunst in der Halle
     fog.color.setHex(on ? 0x0d1119 : HORIZON);
     fog.near = on ? 18 : 260;
@@ -580,7 +582,6 @@ export class World {
 
     // Himmel und Schattenbereich wandern mit der Figur
     this.sky.mesh.position.copy(focus);
-    this.sun.target.position.copy(focus);
-    this.sun.position.copy(focus).add(this.sunOffset);
+    if (!this.underground) this.shade.update(dt, focus);
   }
 }

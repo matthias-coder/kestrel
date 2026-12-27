@@ -76,7 +76,7 @@ export function groundMaterial(map, kinds, downtown) {
   const s = Math.sin(downtown.angle).toFixed(5);
   return extend(material, 'ground', {
     uniforms: { kinds: { value: kinds } },
-    head: 'uniform sampler2D kinds; float wet = 0.0;',
+    head: 'uniform sampler2D kinds; float wet = 0.0, slick = 0.0;',
     color: `{
       vec2 p = vSpot.xz;
       vec3 kind = texture2D(kinds, vMapUv).rgb;
@@ -98,8 +98,11 @@ export function groundMaterial(map, kinds, downtown) {
       vec3 dry = mix(vec3(1.0), vec3(1.5, 1.18, 0.75), smoothstep(0.5, 0.85, noise(p * 0.09 + 4.0)));
       diffuseColor.rgb *= tar * road + paved * tile + kind.g * blade * mix(vec3(1.0), dry, kind.g) + kind.b * (0.85 + 0.3 * noise(p * vec2(0.8, 2.2)));
       wet = kind.b;
+      // Blank gefahrener Asphalt und feuchte Stellen spiegeln den Himmel
+      slick = tar * smoothstep(0.5, 0.72, layers(p * 0.09 + 31.0));
+      diffuseColor.rgb *= 1.0 - 0.3 * slick;
     }`,
-    rough: 'roughnessFactor = mix(roughnessFactor, 0.15, wet);',
+    rough: 'roughnessFactor = mix(roughnessFactor, 0.15, wet) * (1.0 - 0.62 * slick);',
     glow: `if (wet > 0.01) {
       vec3 look = normalize(vSpot - cameraPosition);
       float n = noise(vSpot.xz * 1.7) - 0.5;
@@ -374,7 +377,7 @@ export function facadeMaterial() {
       }
     }`,
     rough: 'roughnessFactor = mix(roughnessFactor, 0.14, glassy);',
-    glow: `totalEmissiveRadiance += lit * lamp * 0.62;
+    glow: `totalEmissiveRadiance += lit * lamp * 1.15;
       if (glassy > 0.01) {
         vec3 look = normalize(vSpot - cameraPosition);
         vec3 out_ = normalize(vOut);
@@ -413,7 +416,7 @@ export function windowed(material, glass = false) {
     glow: `if (glassy > 0.01) {
       vec3 look = normalize(vSpot - cameraPosition);
       vec3 way = reflect(look, face);
-      totalEmissiveRadiance += glassy * skyTone(way) * (0.2 + 0.8 * pow(1.0 - abs(dot(look, face)), 3.0)) * 0.8 + lit * vec3(1.0, 0.66, 0.34) * 0.6;
+      totalEmissiveRadiance += glassy * skyTone(way) * (0.2 + 0.8 * pow(1.0 - abs(dot(look, face)), 3.0)) * 0.8 + lit * vec3(1.0, 0.66, 0.34) * 1.15;
     }`,
   });
 }
@@ -433,7 +436,7 @@ export function tileMaterial() {
 
 // Laub: helle und dunkle Büschel, unten im Schatten
 export function leafMaterial() {
-  return extend(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }), 'leaves', {
+  return extend(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, userData: { smooth: true } }), 'leaves', {
     color: `{
       float close = 1.0 - smoothstep(25.0, 110.0, far);
       float tuft = noise3(vSpot * 2.1);
