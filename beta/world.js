@@ -305,15 +305,16 @@ export class World {
   get cars() { return this.underground ? NO_CARS : this.city?.traffic.boxes ?? NO_CARS; }
 
   // Schiebt die Figur aus Türmen heraus und hält sie im Spielfeld
-  collide(position, velocity, bodyRadius) {
+  // tall = Höhe des Körpers: im Flug und in großen Anzügen reicht der Kopf höher
+  collide(position, velocity, bodyRadius, tall = 1.9) {
     const vault = this.inVault(position.x, position.y, position.z);
     if (vault) this.collideHall(position, velocity, bodyRadius);    const { boxes, towers } = this.near(position.x, position.z);
     for (const t of towers) {
-      if (position.y >= t.top - 1 || position.y + 1.9 <= t.base) continue;
+      if (position.y >= t.top - 1 || position.y + tall <= t.base) continue;
       const dx = position.x - t.x;
       const dz = position.z - t.z;
       const distance = Math.hypot(dx, dz) || 0.001;
-      const min = Math.max(radiusAt(t, position.y), radiusAt(t, position.y + 1.9)) + bodyRadius;
+      const min = Math.max(radiusAt(t, position.y), radiusAt(t, position.y + tall)) + bodyRadius;
       if (distance >= min) continue;
       const nx = dx / distance;
       const nz = dz / distance;
@@ -325,10 +326,10 @@ export class World {
         velocity.z -= nz * into;
       }
     }
-    for (const s of this.near(position.x, position.z).solids) this.collideSolid(s, position, velocity, bodyRadius);
+    for (const s of this.near(position.x, position.z).solids) this.collideSolid(s, position, velocity, bodyRadius, tall);
     const { cars } = this;
     for (const b of cars.length ? [...boxes, ...cars] : boxes) {
-      const head = position.y + 1.9;
+      const head = position.y + tall;
       if (position.y >= b.top - 1 || head <= b.bottom) continue;
       const p = this.toBox(b, position.x, position.z);
       const overX = b.hx + bodyRadius - Math.abs(p.x);
@@ -336,9 +337,9 @@ export class World {
       if (overX <= 0 || overZ <= 0) continue;
       if (b.car && velocity.lengthSq() > 200 && velocity.x * (b.x - position.x) + velocity.z * (b.z - position.z) > 0) this.city.traffic.ram(b.car, position, velocity);
       // Von unten gegen die Decke: nach unten abweisen statt zur Seite
-      if (head - b.bottom < 1.7 && velocity.y > 0) {
-        position.y = b.bottom - 1.9;
-        velocity.y = 0;
+      if (head - b.bottom < (velocity.y > 0 ? tall - 0.2 : Math.min(tall - 0.2, overX, overZ))) {
+        position.y = b.bottom - tall;
+        velocity.y = Math.min(velocity.y, 0);
         continue;
       }
       let nx = overX < overZ ? Math.sign(p.x) || 1 : 0;
@@ -363,16 +364,16 @@ export class World {
   }
 
   // Körper mit genauem Umriss: auf dem kürzesten Weg hinaus, zur Seite oder nach unten
-  collideSolid(solid, position, velocity, bodyRadius) {
-    const head = position.y + 1.9;
+  collideSolid(solid, position, velocity, bodyRadius, tall = 1.9) {
+    const head = position.y + tall;
     if (position.y >= solid.top - 1 || head <= solid.bottom) return;
     const touch = y => outline(solid, position.x, position.z, THREE.MathUtils.clamp(y, solid.bottom, solid.top), bodyRadius);
     const [a, b] = [touch(position.y), touch(head)];
     const hit = !a || (b && b.d < a.d) ? b : a;
     if (!hit) return;
     const push = bodyRadius - hit.d;
-    if (head - solid.bottom < (velocity.y > 0 ? 1.7 : Math.min(1.7, push))) {
-      position.y = solid.bottom - 1.9;
+    if (head - solid.bottom < (velocity.y > 0 ? tall - 0.2 : Math.min(tall - 0.2, push))) {
+      position.y = solid.bottom - tall;
       velocity.y = Math.min(velocity.y, 0);
       return;
     }

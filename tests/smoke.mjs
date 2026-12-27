@@ -932,9 +932,73 @@ await check('Flugzeugträger: kein Anflug endet im Schiff oder springt, Fangnetz
   const floor = (x, y, z) => { const q = at(x, y, z); return +((world.floorAt(q.x, q.z, q.y) - root.position.y) / 1.5).toFixed(1); };
   // Flügel der Maschine bei (-7, -34) auf dem unteren Deck: darauf stehen, darunter frei; Netz neben dem Deck
   const wing = [floor(-4.6, -4, -31.2), floor(-4.6, -6.5, -31.2), world.blocked(at(-4.6, -6.2, -31.2))];
-  // unteres Deck am Bug, Tragflügel vorn und hinten
+  // unteres Deck am Bug, Tragflügel vorn, hinten eine Panzerplatte darauf
   const levels = [floor(0, -5, -70), floor(75, -4, -68), floor(75, -1, 62)];
-  return same([bad.slice(0, 6), wing, floor(31, 1, 30), levels], [[], [-5.5, -7, false], -1.5, [-7, -7.5, -3.7]]);
+  return same([bad.slice(0, 6), wing, floor(31, 1, 30), levels], [[], [-5.5, -7, false], -1.5, [-7, -7.5, -3.3]]);
+});
+
+await check('Villa und Flugzeugträger: was man sieht, ist auch fest', () => {
+  fresh();
+  const { world, player } = game;
+  let seed = 7;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const open = root => { // Anteil der sichtbaren Fläche ohne Hitbox, gemessen an zufälligen Punkten
+    const [a, b, c, q] = Array.from({ length: 4 }, () => player.position.clone());
+    let [all, bare] = [0, 0];
+    const firm = p => [0.08, 0.2, 0.35].some(r => [[r, 0, 0], [-r, 0, 0], [0, r, 0], [0, -r, 0], [0, 0, r], [0, 0, -r]].some(d => world.blocked(q.set(p.x + d[0], p.y + d[1], p.z + d[2]))));
+    root.updateMatrixWorld(true);
+    const moving = new Set(world.carrier.rotors.map(r => r.rotor));
+    root.traverse(mesh => {
+      if (!mesh.isMesh || mesh.isInstancedMesh || mesh.material.transparent || mesh.material.isShaderMaterial || moving.has(mesh)) return;
+      const { position } = mesh.geometry.attributes;
+      const { index } = mesh.geometry;
+      for (let i = 0; i < (index?.count ?? position.count); i += 3) {
+        [a, b, c].forEach((v, k) => v.fromBufferAttribute(position, index ? index.getX(i + k) : i + k).applyMatrix4(mesh.matrixWorld));
+        b.sub(a);
+        c.sub(a);
+        const amount = q.crossVectors(b, c).length() / 4;
+        for (let n = Math.floor(amount) + (random() < amount % 1); n > 0; n--) {
+          let [u, v] = [random(), random()];
+          if (u + v > 1) [u, v] = [1 - u, 1 - v];
+          all++;
+          if (!firm(a.clone().addScaledVector(b, u).addScaledVector(c, v))) bare++;
+        }
+      }
+    });
+    return bare / all;
+  };
+  const [villa, carrier] = [open(world.villa.group), open(world.carrier.group)];
+  return (villa < 0.02 && carrier < 0.02) || { villa, carrier };
+});
+
+await check('Unter Decken: weder Kamera noch Kopf stecken im Festen, auch bei schrägem Blick', async () => {
+  const { VILLA } = await import('./kueste.js');
+  const { CARRIER, carrierTurbines } = await import('./carrier.js');
+  const { player, world, camera, look, dev } = game;
+  const bad = [];
+  const under = carrierTurbines()[0];
+  for (const [place, x, y, z] of [['Wohnraum', VILLA.x + 14, VILLA.floor + 0.5, VILLA.z + 10], ['Werkstatt', VILLA.x - 4, VILLA.shop + 0.5, VILLA.z + 5], ['Träger', CARRIER.x, CARRIER.deck - 50, CARRIER.z], ['Turbine', under[0], CARRIER.deck - 40, under[1]]]) for (const pitch of [-0.9, -0.3, 0, 0.5]) {
+    fresh();
+    dev.peace = true;
+    if (!player.suited) player.finishSuitUp();
+    player.flying = true;
+    player.velocity.set(0, 0, 0);
+    player.position.set(x, y, z);
+    look.yaw = 1;
+    look.pitch = pitch;
+    game.keys.add('Space');
+    for (let i = 0; i < 70; i++) {
+      game.step(0.033);
+      if (i < 30) continue;
+      const head = player.head.getWorldPosition(player.position.clone());
+      head.y += 0.12;
+      if (world.blocked(camera.position)) { bad.push([place, pitch, 'Kamera']); break; }
+      if (world.blocked(head)) { bad.push([place, pitch, 'Kopf']); break; }
+    }
+    game.keys.delete('Space');
+  }
+  dev.peace = false;
+  return same(bad, []);
 });
 
 await check('Garderobe: Wahl wirkt sofort, wird gespeichert, Anzug kommt zurück', () => {
