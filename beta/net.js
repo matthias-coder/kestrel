@@ -6,7 +6,7 @@ const LIBRARY = {
   integrity: 'sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR',
 };
 const PREFIX = 'kestrel-beta-flug-';
-const VERSION = 2;          // erhöhen, wenn sich die Nachrichten ändern
+const VERSION = 3;          // erhöhen, wenn sich die Nachrichten ändern
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // ohne leicht verwechselbare Zeichen
 const CODE_LENGTH = 6;
 const MAX_PLAYERS = 6;
@@ -14,11 +14,17 @@ const SILENCE = 20000;      // so lange darf ein Mitspieler stumm sein
 const STATE_LENGTH = 13;
 const EVENTS = new Set(['launch', 'sonic', 'mach', 'hero', 'land', 'crash', 'roll', 'rocket', 'shot', 'hatch', 'wreck', 'nanites', 'unibeam', 'timestop', 'shield']);
 
+// Kräfte von Sentry und Void: Name, Zeit, elf Zahlen, dann je Gegner sechs, siehe goldkraft.js und spiegel.js
+export const HERO = new Set(['ansturm', 'aufprall', 'doppel', 'speere', 'supernova', 'ranken', 'nebel', 'entzug', 'nacht', 'faust', 'griff', 'form', 'weiter', 'halt']);
+export const HERO_HEAD = 13;
+export const HERO_FOES = 12;
+
 export const cleanCode = text => String(text).toUpperCase().split('').filter(c => LETTERS.includes(c)).join('').slice(0, CODE_LENGTH);
 export const cleanName = text => String(text ?? '').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 14) || 'Pilot';
 
 // Alles, was von außen kommt, wird geprüft, bevor das Spiel es benutzt
 const numbers = (list, length) => Array.isArray(list) && list.length === length && list.every(n => Number.isFinite(n) && Math.abs(n) < 1e14);
+const isHero = h => Array.isArray(h) && HERO.has(h[0]) && h.length >= HERO_HEAD && h.length <= HERO_HEAD + HERO_FOES * 6 && (h.length - HERO_HEAD) % 6 === 0 && numbers(h.slice(1), h.length - 1);
 const isEvent = e => Array.isArray(e) && EVENTS.has(e[0]) && numbers(e.slice(1), 8);
 
 let library;
@@ -146,7 +152,7 @@ export class Room {
       if (!guest || guest.link !== link) return;
       guest.seen = performance.now();
       if (data.k === 'look') guest.look = data.look;
-      if (!['s', 'e', 'look', 'card', 'grant'].includes(data.k)) return;
+      if (!['s', 'e', 'h', 'look', 'card', 'grant'].includes(data.k)) return;
       if (this.receive(id, data)) this.relay({ ...data, id }, id);
     });
     const gone = () => { if (id !== null && this.guests.get(id)?.link === link) this.drop(id); };
@@ -204,6 +210,7 @@ export class Room {
     if (data.k === 'bye') this.remove(id);
     else if (data.k === 's' && numbers(data.s, STATE_LENGTH)) this.on.state(id, data.s);
     else if (data.k === 'e' && isEvent(data.e)) this.on.event(id, data.e);
+    else if (data.k === 'h' && isHero(data.h)) this.on.event(id, data.h);
     else if (data.k === 'look' && data.look && typeof data.look === 'object') this.on.look(id, data.look);
     else if (data.k === 'card' || data.k === 'grant') this.on.card(id, data); // prüft ausweis.js
     else return false;

@@ -7,6 +7,9 @@ import { cleanCharacter } from './charakter.js';
 import { Trail } from './effects.js';
 import { Beam, Dome } from './ultlooks.js';
 import { Nanites } from './auras.js';
+import { HERO } from './net.js';
+import { FORMS } from './sentrywerte.js';
+import { Spiegel } from './spiegel.js';
 
 const { clamp, smoothstep } = THREE.MathUtils;
 
@@ -22,7 +25,7 @@ const AID_RANGE = 20;    // Meter, in denen fremde Naniten auch dich reparieren
 const round = (n, digits = 100) => Math.round(n * digits) / digits;
 
 // Aussehen des getragenen Anzugs, so wie es die anderen sehen sollen
-export const lookOf = player => ({ suit: player.suitIndex, character: player.character, sentry: player.sentrySpot?.map(n => round(n)) ?? null });
+export const lookOf = player => ({ suit: player.suitIndex, character: player.character, hero: player.persona?.form ?? null, sentry: player.sentrySpot?.map(n => round(n)) ?? null });
 
 const cleanLook = look => ({ suit: Number.isInteger(look?.suit) && SUITS[look.suit] ? look.suit : 0, character: cleanCharacter(look?.character) });
 
@@ -56,9 +59,9 @@ function nameTag(name, color) {
 }
 
 class Mate extends Player {
-  constructor(scene, world, { id, name, look, environment }) {
+  constructor(scene, world, { id, name, look, environment, tools }) {
     super(scene, world);
-    Object.assign(this, { scene, id, name, color: COLORS[id % COLORS.length] });
+    Object.assign(this, { scene, id, name, tools, color: COLORS[id % COLORS.length] });
     this.setEnvironment(environment);
     this.group.traverse(o => { o.castShadow = false; }); // spart viel Rechenzeit
     this.tag = nameTag(name, this.color);
@@ -77,9 +80,15 @@ class Mate extends Player {
 
   setLook(look) {
     const { suit, character } = cleanLook(look);
-    this.setCharacter(character);
-    this.group.traverse(o => { o.castShadow = false; });
-    this.setSuit(suit);
+    this.form = Object.hasOwn(FORMS, look?.hero ?? '') ? look.hero : null; // Sentry oder Void, follow() zieht nach
+    const worn = JSON.stringify([suit, character]);
+    if (worn !== this.worn) {
+      this.worn = worn;
+      this.setCharacter(character);
+      this.group.traverse(o => { o.castShadow = false; });
+      this.setSuit(suit);
+      if (this.hero?.on) this.cover(true);
+    }
     // Abgestellter Anzug im Wächter-Modus
     this.sentry?.dispose();
     this.sentry = null;
@@ -89,6 +98,22 @@ class Mate extends Player {
     this.sentry.figure.position.set(spot[0], spot[1], spot[2]);
     this.sentry.figure.rotation.y = spot[3];
     this.scene.add(this.sentry.figure);
+  }
+
+  // Rüstung unter der Gestalt von Sentry verbergen, das Namensschild bleibt
+  cover(again = false) {
+    const { held } = this.hero;
+    if (again) held.shown = false;
+    held.show(this.hero.on);
+    this.tag.layers.set(0);
+  }
+
+  // Trägt er jetzt eine andere Form als hier zu sehen ist? Eine laufende Verwandlung darf zu Ende spielen
+  settle() {
+    if ((this.hero?.form ?? null) === this.form || this.hero?.cine || this.queue.some(e => e[0] === 'form')) return;
+    this.hero ??= new Spiegel(this, this.tools);
+    this.hero.turn(this.form, this.time < 1 || !this.group.visible);
+    this.cover();
   }
 
   // Zeit des Mitspielers auf die eigene Uhr umrechnen; die schnellste Nachricht zählt
@@ -142,6 +167,7 @@ class Mate extends Player {
   runs(id) { return performance.now() < (this.until[id] ?? 0); }
 
   play(e, tools, volume) {
+    if (HERO.has(e[0])) { this.hero?.replay(e); return; }
     const { effects, sound, launch, camera, world } = tools;
     const [type, , x, y, z, a, b, c, strength] = e;
     const at = new THREE.Vector3(x, y, z);
@@ -277,11 +303,19 @@ class Mate extends Player {
       return false;
     });
     this.altitude = this.flying ? this.position.y - world.floorAt(this.position.x, this.position.z, this.position.y) : 0;
-    if (this.body.visible) this.animate(dt, { forward: state.forward, right: state.right, up: 0, boost: this.boosting }, { yaw: state.yaw, pitch: state.pitch });
+    this.settle();
+    const { hero } = this;
+    if (hero) hero.volume = volume;
+    if (hero?.drives || this.act) {
+      this.heading = state.heading;
+      if (hero.drives) hero.drive(dt);
+      else this.perform(dt);
+    } else if (this.body.visible) this.animate(dt, { forward: state.forward, right: state.right, up: 0, boost: this.boosting }, { yaw: state.yaw, pitch: state.pitch });
     this.moveShots(dt, effects);
 
     this.showPowers(dt, effects);
     this.group.updateMatrixWorld(true);
+    hero?.follow(dt, camera, under === world.underground, volume);
     if (this.group.visible && distance < 150) {
       effects.downwash(dt, this, world);
       effects.contrail(dt, this);
@@ -292,6 +326,7 @@ class Mate extends Player {
 
   dispose() {
     this.sentry?.dispose();
+    this.hero?.dispose();
     this.beam?.dispose();
     this.dome?.dispose();
     this.nanites?.dispose();
@@ -309,7 +344,7 @@ class Mate extends Player {
 }
 
 export class Crew {
-  // tools: { scene, world, player, effects, sound, camera, launch, environment, onAid(mate) }
+  // tools: { scene, world, player, effects, sound, camera, launch, environment, shake(stärke), free(punkt), onAid(mate) }
   constructor(room, tools) {
     Object.assign(this, { room, tools, mates: new Map(), wait: 0 });
   }
@@ -321,7 +356,7 @@ export class Crew {
 
   add(id, name, look) {
     const { scene, world, environment } = this.tools;
-    this.mates.set(id, new Mate(scene, world, { id, name, look, environment }));
+    this.mates.set(id, new Mate(scene, world, { id, name, look, environment, tools: this.tools }));
   }
 
   remove(id) {
@@ -349,6 +384,9 @@ export class Crew {
     if (!this.room.online) return;
     this.room.send({ k: 'e', e: [type, round(performance.now(), 10), round(at.x), round(at.y), round(at.z), round(way.x, 1000), round(way.y, 1000), round(way.z, 1000), round(strength)] });
   }
+
+  // Kraft von Sentry oder Void, siehe Goldkraft.tell
+  sendHero(list) { if (this.room.online) this.room.send({ k: 'h', h: list }); }
 
   update(dt) {
     for (const mate of this.mates.values()) mate.follow(dt, this.tools);

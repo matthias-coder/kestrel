@@ -58,6 +58,7 @@ function insideRound(t, p) {
 export class World {
   constructor(scene) {
     this.scene = scene;
+    this.nights = []; // laufende Ewige Nächte, siehe schatten.js
     this.random = seededRandom(20);
     this.ceiling = 330;
     this.time = 0;

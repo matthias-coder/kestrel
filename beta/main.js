@@ -130,7 +130,7 @@ for (const stand of allStands) {
   stand.light.material.color.setHex(SUITS[stand.suit].glow);
   stand.parent.add(stand.figure);
 }
-const isWorn = stand => (player.suited || !!player.suitUp || player.portable) && stand.suit === player.suitIndex;
+const isWorn = stand => !player.persona && (player.suited || !!player.suitUp || player.portable) && stand.suit === player.suitIndex;
 const isPosted = stand => !!player.sentrySpot && stand.suit === player.suitIndex; // steht als Wächter draußen
 function updateStands() {
   for (const stand of allStands) {
@@ -293,7 +293,7 @@ const room = new Room({
   card(id, data) { pass.receive(id, room.names.get(id), data); },
   close(text) { showCrew(); if (started) toast(text); },
 });
-const crew = new Crew(room, { scene, world, player, effects, sound, camera, launch, environment, onAid: receiveAid });
+const crew = new Crew(room, { scene, world, player, effects, sound, camera, launch, environment, shake: amount => { shake = Math.max(shake, amount); }, free: point => deck.free(point), onAid: receiveAid });
 map.crew = () => crew.list;
 
 function receiveAid(mate) {
@@ -406,17 +406,40 @@ const hero = new Goldkraft(scene, {
     $('cine').hidden = true;
     document.body.classList.remove('cine');
   },
-  worn: () => applyProgress(),
+  worn(quiet) {
+    applyProgress();
+    if (quiet) return;
+    player.undress();
+    setDown();
+  },
+  share: list => crew.sendHero(list),
+  turned() { updateStands(); room.sendLook(lookOf(player)); },
 });
 hero.instant = () => dev.instant;
 const powers = new Kraftanzeige($('powers'), $('hud'));
 
-// Vor dem Freischalten endet alles, was der Anzug gerade tut
+// Ohne Anzug fliegt niemand: sanft auf die Fläche darunter, über Wasser zurück ins Terminal
+function setDown() {
+  const { position: p } = player;
+  const floor = world.floorAt(p.x, p.z, p.y + 1);
+  if (world.isWater(p.x, p.z) && floor < 2 && !world.inVault(p.x, p.y, p.z)) {
+    world.spawn = spawns.terminal;
+    player.reset();
+    look.yaw = player.heading;
+  } else p.y = floor;
+  player.flying = player.hyper = player.boosting = false;
+  player.peak = null;
+  player.velocity.set(0, 0, 0);
+  player.lastVelocity.set(0, 0, 0);
+}
+
+// Vor dem Freischalten endet alles, was der Anzug gerade tut; er steht danach wieder an seinem Platz
 function unlockHero(form) {
   if (player.helmetView) toggleHelmet();
   finisher.stop();
   ults.stop();
   deck.reset();
+  if (player.portable) player.setSuit(0); // sonst bliebe der Nano-Kern auf der Brust
   hero.enter(form);
 }
 
@@ -425,7 +448,7 @@ function heroKey(code) {
   const slot = ['Digit1', 'Digit2', 'Digit3'].indexOf(code);
   if (code === 'Tab' || code === 'KeyL') { if (!lift.active && !launch.active) hero.shift(); } else if (slot >= 0) hero.press(slot);
   else if (code === 'KeyX') hero.ult();
-  else if (['KeyN', 'KeyG', 'KeyB', 'KeyH', 'KeyV'].includes(code)) toast(`${hero.spec.name} trägt keinen Anzug. „sentry“ in der Konsole bringt ihn zurück`);
+  else if (['KeyN', 'KeyG', 'KeyB', 'KeyH', 'KeyV'].includes(code)) toast(`${hero.spec.name} hat keine Anzugtasten. „sentry“ in der Konsole legt ihn ab`);
   else return false;
   return true;
 }
@@ -1617,7 +1640,7 @@ function step(real) {
     updateHud();
     $('cineFlash').style.opacity = calm.matches ? 0 : finisher.white * 0.45;
     $('glare').style.opacity = calm.matches ? 0 : Math.min(0.85, hero.white * 0.6);
-    $('gloom').style.opacity = hero.night ? hero.night.amount * 0.75 : 0;
+    $('gloom').style.opacity = (world.nights.depth ?? 0) * 0.75;
     map.drawMini();
     if (player.helmetView && !player.suitUp) drawHelmet(dt);
     else helmet.clear();
@@ -1736,7 +1759,7 @@ function openKonsole() {
 // Wolken weiterrechnen, dann das Bild. Die ersten entstehen schon, während man noch in der Halle steht
 function draw() {
   if (!world.underground || world.sky.ready < 2) world.sky.update(renderer, world.time);
-  grafik.render(world.time, { night: hero.night?.amount ?? 0, indoor: world.underground });
+  grafik.render(world.time, { night: world.nights.depth ?? 0, indoor: world.underground });
 }
 
 let mapWait = 0;

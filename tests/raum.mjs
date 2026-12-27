@@ -107,6 +107,7 @@ const enter = async name => {
     window.wait = ms => new Promise(done => setTimeout(done, ms));
     window.until = async (test, ms = 4000) => { for (let t = 0; t < ms; t += 40) { if (test()) return true; await wait(40); } return false; };
     window.mate = () => crew.list[0];
+    window.same2 = (a, b) => JSON.stringify(a) === JSON.stringify(b) || a;
     // hoch über der Stadt, stehend in der Luft
     window.place = (x, ...skills) => {
       if (skills.length) { progress.reset(); progress.xp = 16500; for (const id of skills) if (!progress.buy(id)) throw new Error(id); applyProgress(); }
@@ -148,6 +149,7 @@ const check = async (name, fn) => {
   if (!ok) failed++;
   console.log(`${ok ? 'ok  ' : 'FEHLT'} ${name}${ok ? '' : ` → ${JSON.stringify(result)} ${trouble.join(' | ')}`}`);
 };
+const wait2 = ms => new Promise(done => setTimeout(done, ms));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b) || a;
 
 const [ada, ben] = await Promise.all([enter('Ada'), enter('Ben')]);
@@ -298,6 +300,78 @@ await check('Konsole: Spieler registrieren, freischalten, entziehen', async () =
   await ada.evaluate(() => game.konsole.close());
   return same([listed, row, before, given, blocked, forged, taken, replay], [[['Ben', false]], [1, 1, 0, 1], false, true, [true, true], false, true, false]);
 });
+
+// ---------- Sentry und Void beim Freund ----------
+
+const might = form => ada.evaluate(f => { game.dev.might(f); game.squad.reset(); game.world.drones.forEach((d, i) => { game.squad.renew(d); d.hp = 60; d.mode = 'return'; d.group.position.copy(game.player.position).add({ x: i * 4 - 18, y: 2, z: -35 }); }); }, form);
+const press = code => ada.evaluate(c => { game.hero.clock.reset(); dispatchEvent(new KeyboardEvent('keydown', { code: c, cancelable: true })); dispatchEvent(new KeyboardEvent('keyup', { code: c })); }, code);
+
+await check('Sentry: Freund sieht Gestalt, Umhang und Namensschild statt eines Anzugs', async () => {
+  await meet();
+  await might('gold');
+  return ben.evaluate(async () => {
+    const seen = await until(() => mate().hero?.on);
+    const m = mate();
+    let armor = 0;
+    m.waist.traverse(o => { if (o.isMesh && o.visible && o.layers.mask & 1 && o.material === m.armor) armor++; });
+    return same2([seen, m.hero.form, m.suit.name, m.hero.held.shown, m.hero.held.cape.group.visible, m.tag.layers.mask, armor], [true, 'gold', 'Sentry', true, true, 1, 0]);
+  });
+});
+
+await check('Sentry: Freund sieht Lichtdoppel, Speere, Ansturm und Supernova', async () => {
+  const out = [];
+  await press('Digit2');
+  out.push(await ben.evaluate(() => until(() => mate().hero.doubles.list.length === 6 && mate().hero.doubles.ghosts.ghosts.some(g => g.group.visible))));
+  await press('Digit3');
+  out.push(await ben.evaluate(() => until(() => mate().hero.spears.items.some(i => i.group.visible))));
+  await press('Digit1');
+  out.push(await ben.evaluate(() => until(() => mate().hero.dash)));
+  await wait2(1500);
+  await press('KeyX');
+  out.push(await ben.evaluate(() => until(() => mate().hero.cine && mate().hero.sun.mesh.visible)));
+  out.push(await ben.evaluate(() => until(() => !mate().hero.cine && !mate().act, 9000)));
+  return same(out, [true, true, true, true, true]);
+});
+
+await check('Void: Freund sieht Verwandlung, Griff, Ranken, Nebel, Entzug und die Nacht, danach ist es hell wie vorher', async () => {
+  await ada.evaluate(() => game.hero.leave(true));
+  await meet();
+  const day = await ben.evaluate(() => { const { sun, scene } = game.world; window.day = () => [sun.intensity, scene.fog.near, scene.fog.far]; window.bright = JSON.stringify(day()); return true; });
+  await might('gold');
+  await ben.evaluate(() => until(() => mate().hero.on));
+  await press('Tab');
+  const out = [day, await ben.evaluate(() => until(() => mate().hero.cine)), await ben.evaluate(() => until(() => mate().hero.form === 'void' && !mate().hero.cine, 6000))];
+  await ada.evaluate(() => { game.hero.attack(); });
+  out.push(await ben.evaluate(() => until(() => mate().hero.tendrils.items.some(i => i.life > 0) && mate().hero.grips.pools.some(p => p.mesh.visible))));
+  await press('Digit1');
+  out.push(await ben.evaluate(() => until(() => mate().hero.has('ranken'))));
+  await press('Digit2');
+  out.push(await ben.evaluate(() => until(() => mate().hero.has('nebel'))));
+  await might('void');
+  await ben.evaluate(() => until(() => !mate().hero.jobs.length));
+  await press('Digit3');
+  out.push(await ben.evaluate(() => until(() => mate().hero.has('entzug'))));
+  await press('KeyX');
+  out.push(await ben.evaluate(() => until(() => game.world.nights.depth > 0.5 && game.world.sun.intensity < JSON.parse(bright)[0], 6000)));
+  await ada.evaluate(() => game.hero.quit());
+  out.push(await ben.evaluate(() => until(() => JSON.stringify(day()) === bright && !mate().hero.jobs.length, 5000)));
+  return same(out, Array(9).fill(true));
+});
+
+await check('Sentry abgelegt: Freund sieht den Charakter ohne Anzug', async () => {
+  await ada.evaluate(() => game.dev.might('aus'));
+  const seen = await ben.evaluate(async () => [await until(() => !mate().hero.on && !mate().suited), mate().persona, mate().hero.held.shown]);
+  return same([seen, await ada.evaluate(() => [game.player.suited, game.player.flying])], [[true, null, false], [false, false]]);
+});
+
+await check('Falsche Kräfte bewirken nichts', () => ada.evaluate(() => {
+  const { room, crew } = game;
+  const [id] = crew.mates.keys();
+  const head = Array(12).fill(0);
+  const bad = [['doppel'], ['quatsch', ...head], ['doppel', ...head, 1], ['doppel', ...head, 1, 2, 3, 4, NaN, 1], ['doppel', ...head, ...Array(78).fill(1)]];
+  const results = bad.map(h => room.receive(id, { k: 'h', h }));
+  return results.every(r => r === false) || results;
+}));
 
 await check('Gegangen: Kuppel und Strahl bleiben nicht zurück', async () => {
   await meet();

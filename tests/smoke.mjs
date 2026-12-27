@@ -2232,21 +2232,23 @@ await page.evaluate(() => {
   });
   window.fallen = () => game.world.drones.filter(drone => drone.respawn > 0).length;
 });
-await check('Sentry: ohne Befehl nichts, „/sentry“ schaltet frei, noch einmal führt in den Anzug zurück', async () => {
+await check('Sentry: ohne Befehl nichts, „/sentry“ schaltet frei, noch einmal legt ihn ab, ganz ohne Anzug', async () => {
   const { hero, player, konsole } = game;
   aloft();
   const answer = async line => { konsole.run(line); await new Promise(done => setTimeout(done)); return konsole.log.lastChild; };
-  const before = [player.suit.id, player.tuning.flySpeed, player.vigor.max];
+  const { stands, world } = game;
+  const empty = () => stands.filter(s => !s.figure.visible).length;
   press('Tab');
   const closed = hero.on;
   const first = await answer('/sentry');
   game.step(0.02);
-  const inside = [hero.form, player.suit.name, player.vigor.max > 1000, !document.querySelector('#powers').hidden];
+  const inside = [hero.form, player.suit.name, player.vigor.max > 1000, !document.querySelector('#powers').hidden, empty()];
   const second = await answer('/sentry');
   game.step(0.02);
-  const after = [player.suit.id, player.tuning.flySpeed, player.vigor.max];
+  pass(1);
+  const after = [player.suited, player.flying, player.dead ?? false, player.vigor.max < 1000, empty(), Math.abs(player.position.y - world.floorAt(player.position.x, player.position.z, player.position.y + 1)) < 0.1];
   const bad = await answer('sentry quatsch');
-  return same([closed, first.className, inside, second.className, hero.on, after, document.querySelector('#powers').hidden, bad.className], [false, 'good', ['gold', 'Sentry', true, true], 'good', false, before, true, 'bad']);
+  return same([closed, first.className, inside, second.className, hero.on, after, document.querySelector('#powers').hidden, bad.className], [false, 'good', ['gold', 'Sentry', true, true, 0], 'good', false, [false, false, false, true, 0, true], true, 'bad']);
 });
 await check('Sentry: Werte bleiben bei jedem Skillstand gleich', () => {
   const { hero, player, progress, dev } = game;
@@ -2356,7 +2358,7 @@ await check('Void: Ewige Nacht verdunkelt, danach ist das Licht genau wie vorher
   const speed = player.tuning.flySpeed;
   press('KeyX'); pass(5);
   const dark = [world.sun.intensity < 0.2, player.tuning.flySpeed > speed, fallen()];
-  for (let i = 0; i < 900 && (hero.has('nacht') || hero.night.amount); i++) game.step(0.05);
+  for (let i = 0; i < 900 && (hero.has('nacht') || world.nights.depth); i++) game.step(0.05);
   return same([dark, light(), player.tuning.flySpeed], [[true, true, 10], before, speed]);
 });
 await check('Void: Neustart mitten in der Nacht räumt auf, „normal“ legt ihn ab', () => {
