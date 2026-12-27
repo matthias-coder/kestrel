@@ -9,7 +9,7 @@ const speeds = k => ({
 
 export const FORMS = {
   gold: {
-    name: 'Sentry', glow: 0xffc85a, edge: 0xff7a1a, hover: 'glide',
+    name: 'Sentry', glow: 0xffc85a, edge: 0xff7a1a, hover: 'erhaben',
     integrity: 1500, hit: 0.6, regen: 90,     // hit = so viel kostet ein Treffer, ein Anzug verliert 6,25
     fist: { damage: 14, reach: 17, wait: 0.24, fling: 60 },
     tuning: speeds(1),
@@ -21,7 +21,7 @@ export const FORMS = {
     ult: { id: 'supernova', name: 'Supernova', wait: 24, damage: 400, radius: 170 },
   },
   void: {
-    name: 'Void', glow: 0x8f6bff, edge: 0x2a0f66, hover: 'glide',
+    name: 'Void', glow: 0x8f6bff, edge: 0x2a0f66, hover: 'lauernd',
     integrity: 2500, hit: 0.25, regen: 160,
     grip: { damage: 46, reach: 240, wait: 0.34, time: 0.62, radius: 9, heal: 50 }, // Linksklick: Tentakel ziehen das Ziel in den Boden
     aura: { radius: 60, damage: 3, pace: 0.25 }, // Passiv: Schaden pro Sekunde, Resttempo der Gegner
