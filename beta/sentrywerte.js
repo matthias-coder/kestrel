@@ -15,20 +15,20 @@ export const FORMS = {
     tuning: speeds(1),
     powers: [
       { id: 'ansturm', name: 'Ansturm', wait: 4, damage: 18, radius: 30, speed: 210, time: 0.85 },
-      { id: 'schild', name: 'Licht-Schild', wait: 9, damage: 26, radius: 36, time: 3.2 },
-      { id: 'strahl', name: 'Energiestrahl', wait: 8, damage: 90, time: 2.6 }, // Schaden pro Sekunde
+      { id: 'doppel', name: 'Lichtdoppel', wait: 9, damage: 20, burst: 24, radius: 14, time: 4 }, // damage je Schlag, burst beim Zerspringen
+      { id: 'speere', name: 'Himmelsspeere', wait: 8, damage: 22, burst: 26, blast: 15, radius: 48, range: 130, gap: 0.13, pin: 1.6, time: 3 },
     ],
     ult: { id: 'supernova', name: 'Supernova', wait: 24, damage: 400, radius: 170 },
   },
   void: {
     name: 'Void', glow: 0x8f6bff, edge: 0x2a0f66, hover: 'glide',
     integrity: 2500, hit: 0.25, regen: 160,
-    fist: { damage: 22, reach: 20, wait: 0.2, fling: 40 },
+    grip: { damage: 46, reach: 240, wait: 0.34, time: 0.62, radius: 9, heal: 50 }, // Linksklick: Tentakel ziehen das Ziel in den Boden
     aura: { radius: 60, damage: 3, pace: 0.25 }, // Passiv: Schaden pro Sekunde, Resttempo der Gegner
     tuning: speeds(1.25),
     powers: [
       { id: 'ranken', name: 'Schatten-Ranken', wait: 3.6, damage: 24, radius: 95, time: 4.5, choke: 5 }, // choke = Schaden pro Sekunde in der Fessel
-      { id: 'nebel', name: 'Dunkler Nebel', wait: 1.6, damage: 28, radius: 32, range: 120, behind: 220 },
+      { id: 'nebel', name: 'Dunkler Nebel', wait: 1.6, damage: 30, radius: 32, range: 120, behind: 220 },
       { id: 'entzug', name: 'Energie-Entzug', wait: 6.5, damage: 110, time: 3, heal: 420, range: 130, targets: 4 },
     ],
     ult: { id: 'nacht', name: 'Ewige Nacht', wait: 22, damage: 60, burst: 420, radius: 210, time: 10, haste: 1.6 }, // burst beim Hereinbrechen, danach damage pro Sekunde

@@ -44,6 +44,16 @@ export class Sound {
     this.humGain.gain.value = 0;
     this.hum.connect(soften).connect(this.humGain).connect(this.master);
     this.hum.start();
+    // Flugklang von Sentry und Void: Atem und drei reine Töne
+    this.breath = this.loop('bandpass', 900, 0.7);
+    this.choir = [0, 1, 2].map(() => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      osc.connect(gain).connect(this.master);
+      osc.start();
+      return { osc, gain };
+    });
   }
 
   loop(type, frequency, q) {
@@ -69,10 +79,26 @@ export class Sound {
   }
 
   // Dauerklang folgt Schubkraft und Tempo
-  update(power, speed) {
+  // voice: 'gold' klingt nach leisem Licht, 'void' nach tiefem Raunen, sonst brummt das Triebwerk
+  update(power, speed, voice = null) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     const set = (param, value) => param.setTargetAtTime(value, t, 0.07);
+    const drive = Math.min(1, Math.max(Math.min(power, 1.5) / 1.5, speed / 160));
+    const rush = Math.min(1, speed / 90);
+    const low = voice === 'void';
+    set(this.breath.gain.gain, voice ? (0.012 + rush * 0.075) * (low ? 0.9 : 1) : 0);
+    set(this.breath.filter.frequency, low ? 170 + speed * 1.6 : 900 + speed * 7);
+    this.choir.forEach(({ osc, gain }, i) => {
+      set(osc.frequency, (low ? [41, 43.5, 62] : [196, 294.5, 392])[i] * (1 + drive * (low ? 0.25 : 0.12)));
+      set(gain.gain, voice ? drive * (low ? [0.045, 0.04, 0.015] : [0.02, 0.014, 0.008])[i] : 0);
+    });
+    if (voice) {
+      for (const gain of [this.roar.gain.gain, this.humGain.gain]) set(gain, 0);
+      set(this.wind.gain.gain, Math.min(1, speed / 110) ** 2 * 0.13);
+      set(this.wind.filter.frequency, 300 + speed * 7);
+      return;
+    }
     set(this.roar.gain.gain, Math.min(power, 2.5) * 0.2);
     set(this.roar.filter.frequency, 220 + power * 420);
     set(this.humGain.gain, Math.min(power, 2) * 0.06);
@@ -261,6 +287,28 @@ export class Sound {
         this.sweep('sine', 190, 24, 1.6, 1.4, 0.32);
         this.hiss('lowpass', 5200, 70, 1.8, 1, 0.3);
         for (const [i, f] of [392, 494, 587, 784].entries()) this.sweep('triangle', f, f * 1.01, 1.6, 0.16, 0.36 + i * 0.05);
+        break;
+      case 'doubles':
+        for (const [i, f] of [523, 587, 659, 784, 880, 1047].entries()) this.sweep('triangle', f, f * 1.5, 0.4, 0.13, i * 0.045);
+        this.hiss('highpass', 2400, 7000, 0.6, 0.18);
+        this.sweep('sine', 160, 60, 0.5, 0.5);
+        break;
+      case 'spearfall':
+        for (const [i, f] of [1175, 988, 784].entries()) this.sweep('sine', f, f * 0.99, 1.4, 0.14, i * 0.09);
+        this.hiss('bandpass', 5200, 700, 1, 0.2);
+        break;
+      case 'spear':
+        this.sweep('triangle', 1900, 500, 0.16, 0.22);
+        this.sweep('sine', 150, 48, 0.22, 0.5);
+        this.hiss('highpass', 5200, 1800, 0.14, 0.22);
+        break;
+      case 'grip':
+        this.hiss('lowpass', 260, 900, 0.28, 0.5);
+        this.sweep('sine', 58, 120, 0.3, 0.55);
+        break;
+      case 'swallow':
+        this.sweep('sine', 130, 30, 0.4, 0.75);
+        this.hiss('lowpass', 1100, 90, 0.4, 0.5);
         break;
       case 'formBack':
         this.sweep('sine', 900, 120, 0.7, 0.35);

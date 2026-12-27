@@ -131,6 +131,89 @@ export class Pool {
   }
 }
 
+// ---------- Griff: Voids Linksklick ----------
+
+const CRACK = 16; // höher über dem Boden reißt die Luft unter dem Ziel auf
+const NIGHT = new THREE.Color(0x050309);
+const around = (p, r, y) => { const a = Math.random() * Math.PI * 2; return new THREE.Vector3(p.x + Math.cos(a) * r, y, p.z + Math.sin(a) * r); };
+
+export class Grips {
+  constructor(scene, hero) {
+    this.hero = hero;
+    this.pools = Array.from({ length: 5 }, () => new Pool(scene));
+    this.list = [];
+  }
+
+  holds(target) { return this.list.some(g => g.target === target); }
+
+  hole(at, radius, life) {
+    const pool = this.pools.reduce((a, b) => (b.life < a.life ? b : a));
+    pool.show(at, radius, life, this.hero.spec.glow);
+    this.hero.effects.smoke(at, 10, { speed: 8, size: 1.5, life: 0.9, color: NIGHT, alpha: 0.95, rise: 1 });
+  }
+
+  seize(target, grip) {
+    const { world, tendrils, effects, spec: { glow } } = this.hero;
+    const at = target.group.position;
+    const floor = world.floorAt(at.x, at.z, at.y);
+    const base = Math.max(floor, at.y - CRACK);
+    const spot = at.clone();
+    this.hole(new THREE.Vector3(at.x, base, at.z), 5 + target.radius, grip.time + 0.5);
+    for (let i = 0; i < 6; i++) tendrils.add(around(at, 1.5 + target.radius * 0.6, base - 0.8), () => spot, { wide: 0.42 + target.radius * 0.08, wave: 1.1, life: grip.time + 0.3, rise: 0.13 + i * 0.015, bend: 0.3 });
+    effects.motes(at, glow, 10, { spread: 1.5, rise: -4, size: 0.3 });
+    // Einsatzgegner folgen ihrem eigenen Ablauf und lassen sich nicht versetzen; sie werden nur gewürgt
+    this.list.push({ target, grip, spot, from: at.clone(), base, time: 0, pull: !!target.velocity });
+  }
+
+  // Leerer Griff: Tentakel peitschen aus dem Boden und treffen, was danebensteht
+  lash(at, grip) {
+    const { tendrils, world } = this.hero;
+    this.hole(at, 6, 0.9);
+    for (let i = 0; i < 7; i++) {
+      const foot = around(at, 1 + Math.random() * 3, at.y - 0.6);
+      tendrils.add(foot, around(at, 4 + Math.random() * 5, at.y + 5 + Math.random() * 8), { wide: 0.5, wave: 1.8, life: 0.85, rise: 0.16 + Math.random() * 0.12, bend: 0.35 });
+    }
+    for (const target of this.hero.foes(at, grip.radius)) world.hurt(target, grip.damage * 0.5);
+  }
+
+  update(dt) {
+    for (const pool of this.pools) pool.update(dt);
+    this.list = this.list.filter(g => {
+      const { target, grip, spot, from, base } = g;
+      if (target.respawn > 0) return false; // jemand war schneller
+      g.time += dt;
+      target.numb = target.blind = Math.max(target.numb || 0, 0.15);
+      const k = clamp((g.time - 0.16) / (grip.time - 0.16), 0, 1);
+      if (g.pull) target.group.position.set(from.x, from.y + (base - 1 - from.y) * k * k, from.z);
+      spot.copy(target.group.position);
+      if (k < 1) return true;
+      this.close(g);
+      return false;
+    });
+  }
+
+  // Unten angekommen: Das Loch schluckt. Wer das übersteht, wird wieder ausgespuckt
+  close({ target, grip, base, pull }) {
+    const { hero, hero: { world, effects, sound, spec: { glow, edge } } } = this;
+    const at = target.group.position.clone();
+    if (pull) target.group.position.y = at.y = base + 1.5;
+    world.hurt(target, grip.damage);
+    hero.heal(grip.heal);
+    effects.smoke(at, 16, { speed: 12, size: 1.7, life: 0.9, color: NIGHT, alpha: 0.95, rise: 2 });
+    effects.fx.spawn('ring', at, { color: glow, edge, from: 7, to: 0.4, life: 0.3, normal: new THREE.Vector3(0, 1, 0) });
+    effects.sparks(at, 14, glow, { speed: 10, push: new THREE.Vector3(0, 12, 0), size: 0.9, life: 0.5 });
+    sound.play('swallow');
+    hero.shakeView(0.4);
+    if (!(target.respawn > 0) && target.velocity) { target.numb = 0; target.velocity.set(0, 46, 0); target.flung = 0.8; }
+  }
+
+  clear() {
+    for (const { target, from, pull } of this.list) if (pull && !(target.respawn > 0)) target.group.position.copy(from);
+    this.list = [];
+    for (const pool of this.pools) { pool.life = 0; pool.update(0); }
+  }
+}
+
 // ---------- Ewige Nacht: Kuppel, die Himmel und Licht verschluckt ----------
 
 export class Night {

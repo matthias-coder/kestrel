@@ -154,7 +154,7 @@ const map = new CityMap($('minimap'), $('map'), { world, player, onClose: () => 
 
 // ---------- Einsätze in der Stadt ----------
 
-const missions = new Missions(scene, { world, player, effects, sound, say: text => toast(text), shake: amount => { shake = Math.max(shake, amount); }, onWin: offer => { gainXp(XP.mission[offer.level]); ults.gain(ULT_CHARGE.mission); }, safe: () => sheltered() || menuOpen() || dev.peace, onHit: () => { hurt = 1; }, domes: () => [...(hero.shieldAt ? [hero.shieldAt] : []), ...(ults.shielded ? [player.position.clone().setY(player.position.y + 1)] : []), ...crew.domes], counter: () => progress.has('counter') });
+const missions = new Missions(scene, { world, player, effects, sound, say: text => toast(text), shake: amount => { shake = Math.max(shake, amount); }, onWin: offer => { gainXp(XP.mission[offer.level]); ults.gain(ULT_CHARGE.mission); }, safe: () => sheltered() || menuOpen() || dev.peace, onHit: () => { hurt = 1; }, domes: () => [...(ults.shielded ? [player.position.clone().setY(player.position.y + 1)] : []), ...crew.domes], counter: () => progress.has('counter') });
 ults = new Ults(scene, { player, world, effects, sound, say: text => toast(text), progress, sheltered, changed: () => saveMods(player.mods), share: (type, way, strength) => crew.sendEvent(type, player.position, way, strength) });
 const finisher = new Finisher(scene, {
   player, world, effects, sound, beam: ults.beam,
@@ -1119,7 +1119,7 @@ function updateCamera(dt) {
   pivot.copy(player.position).add(cameraLag);
   pivot.y += 2.5 * player.tall; // Figur sitzt unter dem Fadenkreuz
   // Beim Unibeam über die rechte Schulter, sonst verdeckt die Figur ihren eigenen Strahl
-  beamView = damp(beamView, ults.active === 'unibeam' || hero.has('strahl') ? 1 : 0, 6, dt);
+  beamView = damp(beamView, ults.active === 'unibeam' ? 1 : 0, 6, dt);
   probe.copy(pivot);
   probe.x += Math.cos(look.yaw) * 3 * beamView;
   probe.z -= Math.sin(look.yaw) * 3 * beamView;
@@ -1628,7 +1628,7 @@ function step(real) {
   crew.update(others);
   if (!world.underground) effects.smoulder(dt, world.city.traffic.loose);
   effects.update(others, player, world, camera, canvas.height);
-  sound.update(started ? player.power : 0, started ? player.speed : 0);
+  sound.update(started ? player.power : 0, started ? player.speed : 0, hero.form);
 }
 
 function resize() {
