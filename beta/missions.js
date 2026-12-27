@@ -972,7 +972,7 @@ export class Missions {
       for (let i = 0; i < steps && b.life > 0; i++) {
         b.mesh.position.addScaledVector(b.velocity, dt / steps);
         const distance = b.mesh.position.distanceTo(body);
-        const dome = domes.find(center => center.distanceTo(b.mesh.position) < (center.reach ?? SHIELD_RADIUS));
+        const dome = domes.find(center => center.distanceTo(b.mesh.position) < SHIELD_RADIUS);
         if (dome) {
           this.effects.shieldHit(b.mesh.position, dome);
           b.life = 0;

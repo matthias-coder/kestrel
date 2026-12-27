@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { Held } from './held.js';
 import { ZONE } from './player.js';
 import { Cooldowns, FORMS, OTHER, TURN_WAIT, nearLine } from './sentrywerte.js';
-import { Night, Pool, Sun, Tendrils } from './schatten.js';
-import { Beam, Dome } from './ultlooks.js';
+import { Grips, Night, Pool, Sun, Tendrils } from './schatten.js';
+import { Doubles, Spears } from './lichtkraft.js';
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -13,7 +13,6 @@ const TURN = Math.PI * 2;
 const INK = new THREE.Color(0x050309);
 const MURK = new THREE.Color(0x1a0f33);
 const DUST = new THREE.Color(0xc9b48f);
-const SHIELD = 7;        // Halbmesser des Licht-Schilds
 const ARC = { gold: 0xfff0c0, void: 0xb08cff };
 const rand = THREE.MathUtils.randFloat;
 const vec = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -49,20 +48,17 @@ export class Goldkraft {
     this.pool = new Pool(scene);
     this.night = new Night(scene, world);
     this.sun = new Sun(scene);
-    this.beam = new Beam(scene);
-    this.dome = new Dome(scene);
-    this.dome.group.scale.setScalar(SHIELD / 20);
+    this.doubles = new Doubles(scene, this);
+    this.spears = new Spears(scene, this);
+    this.grips = new Grips(scene, this);
   }
 
   get on() { return !!this.form; }
   get spec() { return FORMS[this.form]; }
   get drives() { return !!(this.cine || this.dash); }   // die Regie bewegt die Figur
   get pace() { return this.slow > 0 ? 0.22 : 1; }
-  get guarded() { return this.drives || this.has('schild') || this.has('nebel'); }
+  get guarded() { return this.drives || this.has('doppel') || this.has('nebel'); }
   has(id) { return this.jobs.some(job => job.id === id); }
-
-  // Mitte des Licht-Schilds für die Geschosse, siehe missions.js
-  get shieldAt() { return this.has('schild') ? Object.assign(this.chest(), { reach: SHIELD }) : null; }
 
   chest() { return this.player.position.clone().setY(this.player.position.y + 1.2); }
   hand(i) { return this.player.arms[i].elbow.localToWorld(vec(0, -0.42, 0)); }
@@ -145,8 +141,9 @@ export class Goldkraft {
     this.pool.update(0);
     this.night.clear();
     this.sun.hide();
-    this.beam.hide();
-    this.dome.hide();
+    this.doubles.stop();
+    this.spears.stop();
+    this.grips.clear();
     for (const target of this.world.targets) target.numb = target.blind = 0;
   }
 
@@ -171,7 +168,6 @@ export class Goldkraft {
   press(slot) {
     const power = this.spec.powers[slot];
     if (this.drives) return;
-    if (power.id === 'schild' && this.has('schild')) { this.burstShield(); return; } // noch einmal drücken: sofort sprengen
     if (!this.allowed(power)) return;
     if (this[power.id](power) === false) return;
     this.clock.start(power.id, power.wait);
@@ -195,6 +191,17 @@ export class Goldkraft {
   // ---------- Schaden und Wirkung auf Gegner ----------
 
   foes(center, reach) { return this.world.targets.filter(t => !(t.respawn > 0) && t.group.position.distanceTo(center) < reach + t.radius); }
+
+  // Erfasstes Ziel, sonst der Gegner, der am nächsten an der Blickrichtung liegt
+  aimed(reach, fits = () => true) {
+    const chest = this.chest();
+    const way = this.aim().clone().sub(chest).normalize();
+    const free = this.foes(chest, reach).filter(fits);
+    const prey = this.prey();
+    if (prey && free.includes(prey)) return prey;
+    const angle = t => this.a.copy(t.group.position).sub(chest).normalize().angleTo(way);
+    return free.filter(t => angle(t) < 0.3).sort((a, b) => angle(a) - angle(b))[0] ?? null;
+  }
 
   fling(target, from, force) {
     if (!target.velocity) return; // Einsatzgegner folgen ihrem eigenen Ablauf
@@ -529,84 +536,45 @@ export class Goldkraft {
     this.film(0.55, { from: [9, 1.2, 1.5], to: [12, 2.8, -2], base: () => at, look: () => at, fov: 66, soft: 14 });
   }
 
-  schild(power) {
-    const { effects } = this;
-    this.sound.play('visor');
-    this.sound.play('chargeUp');
-    effects.nova(this.player.position, 12, this.spec.glow);
-    this.punchView(6);
-    this.run('schild', power.time, {
-      tick: (t, dt) => {
-        this.dome.show(this.player, Math.min(1, (power.time - t) / 0.5), dt, this.spec.edge);
-        this.dome.group.scale.setScalar(SHIELD / 20 * (t > power.time - 0.5 ? 1 - 0.35 * smoothstep(t, power.time - 0.5, power.time) : 1)); // zieht sich vor dem Knall zusammen
-        if (this.often('dome', 0.05, t)) effects.motes(this.chest(), this.spec.glow, 3, { spread: 4.5, rise: 3, size: 0.24, life: 0.8 });
-      },
-      done: () => this.burst(power),
-      stop: () => { this.dome.hide(); this.dome.group.scale.setScalar(SHIELD / 20); },
+  // Sechs Abbilder aus Licht lösen sich und schlagen von selbst auf alles ein. Solange ist er unangreifbar
+  doppel(power) {
+    const { effects, player, doubles } = this;
+    const way = this.aim().clone().sub(this.chest()).normalize();
+    this.sound.play('doubles');
+    effects.nova(player.position, 14, this.spec.glow);
+    this.white = 0.4;
+    this.shakeView(0.5);
+    this.punchView(8);
+    this.film(0.7, { from: [3.5, 2, -9], to: [6, 4, -17], fov: 74, look: () => this.chest().addScaledVector(way, 5), soft: 10 });
+    doubles.start(power, way);
+    this.run('doppel', power.time, {
+      tick: (t, dt) => doubles.update(t, dt),
+      done: () => { doubles.finish(); doubles.stop(); this.sound.play('nova'); this.shakeView(0.8); this.white = 0.35; },
+      stop: complete => { if (!complete) doubles.stop(); },
     });
   }
 
-  burstShield() { this.end(this.jobs.find(job => job.id === 'schild')); }
-
-  burst({ radius, damage }) {
-    const { effects, player } = this;
-    const { fx } = effects;
-    const { glow, edge } = this.spec;
-    const at = this.chest();
-    this.wave(at, radius, damage, 90);
-    effects.nova(player.position, radius, glow);
-    fx.spawn('shock', at, { color: 0xffffff, edge: glow, from: 5, to: radius * 1.15, life: 0.6, power: 1.3 });
-    fx.spawn('fireball', at, { color: glow, edge, from: 2, to: 6, life: 0.4 });
-    for (let i = 0; i < 90; i++) { // Scherben des Schilds
-      const way = vec(rand(-1, 1), rand(-0.6, 1), rand(-1, 1)).normalize();
-      effects.particles.add(at.clone().addScaledVector(way, SHIELD * 0.8), way.clone().multiplyScalar(rand(26, 58)), { color: new THREE.Color(glow), size: rand(0.5, 1.2), life: rand(0.4, 1), alpha: 1, drag: 1.4, shape: 4, heat: 0.8, spin: rand(-8, 8) });
+  // Siegel über dem Ziel: Speere nageln Gegner fest und springen am Ende alle zugleich
+  speere(power) {
+    const { player, spears, world } = this;
+    const chest = this.chest();
+    const prey = this.aimed(power.range + 40);
+    const center = prey ? prey.group.position.clone() : chest.clone().add(this.aim().clone().sub(chest).clampLength(0, power.range));
+    if (!prey) { // auf die erste Fläche in Blickrichtung
+      const way = center.clone().sub(chest);
+      const long = way.length();
+      way.normalize();
+      for (let d = 4; d < long; d += 2) if (world.solid(this.a.copy(chest).addScaledVector(way, d))) { center.copy(this.a); break; }
+      center.y = world.floorAt(center.x, center.z, center.y + 3);
     }
-    if (player.position.y - this.floor(player.position) < 5) effects.hero(vec(at.x, this.floor(player.position), at.z), 1.4, glow, this.world);
-    this.sound.play('nova');
-    this.sound.play('mach');
-    this.shakeView(1);
-    this.punchView(15);
-    this.white = 0.75;
-    this.slow = 0.18;
-    this.film(0.6, { from: [3, 2.5, -10], to: [5, 5, -17], fov: 74, soft: 12 });
-  }
-
-  strahl(power) {
-    const { player, effects, beam } = this;
-    const way = this.aim().clone().sub(this.chest()).normalize();
-    this.sound.play('chargeUp');
-    this.sound.play('rocket');
-    effects.fx.spawn('ring', this.chest(), { color: this.spec.glow, from: 9, to: 0.3, life: 0.3, normal: way, ease: 1 });
-    let owed = 0;
-    let fired = false;
-    this.run('strahl', power.time, {
-      tick: (t, dt) => {
-        way.lerp(this.a.copy(this.aim()).sub(this.chest()).normalize(), Math.min(1, dt * 14)).normalize();
-        player.aimTime = 0.3;
-        if (t < 0.28) { effects.motes(this.chest().addScaledVector(way, 0.8), this.spec.glow, 3, { spread: 1.1, rise: 0, size: 0.3, life: 0.25 }); this.shakeView(0.3); return; }
-        if (!fired) { fired = true; this.white = 0.9; this.shakeView(1); this.punchView(18); this.sound.play('mach'); }
-        const width = 3 * smoothstep(t, 0.28, 0.42) * clamp((power.time - t) / 0.25, 0, 1);
-        const length = beam.show(player, way, width, t);
-        const from = beam.group.position.clone();
-        const end = from.clone().addScaledVector(way, length);
-        this.shakeView(0.55);
-        for (owed += dt; owed >= 0.1; owed -= 0.1) {
-          for (const target of this.foes(from, length + 5)) if (nearLine(target.group.position, from, end, target.radius + 4)) {
-            effects.sparks(target.group.position, 10, this.spec.glow, { speed: 22, push: way.clone().multiplyScalar(20), size: 1.1 });
-            this.world.hurt(target, power.damage * 0.1);
-          }
-          effects.fx.spawn('ring', from.clone().addScaledVector(way, 3), { color: 0xffffff, edge: this.spec.glow, from: 0.8, to: 7, life: 0.3, normal: way, velocity: way.clone().multiplyScalar(90) });
-          const back = end.clone().addScaledVector(way, -0.8);
-          if (length < 200) {
-            effects.fx.spawn('fireball', back, { color: this.spec.glow, edge: this.spec.edge, from: 1, to: 5.5, life: 0.35 });
-            effects.sparks(back, 14, this.spec.glow, { speed: 20, push: way.clone().multiplyScalar(-14), size: 1.2, life: 0.7 });
-            effects.smoke(back, 2, { speed: 6, size: 1.8, life: 1.2 });
-            this.world.hitCar(end, way.clone().multiplyScalar(60), 2);
-          }
-        }
-        effects.flash(end.addScaledVector(way, -2), 260, this.spec.glow, 0);
-      },
-      stop: () => beam.hide(),
+    this.sound.play('spearfall');
+    player.aimTime = 0.5;
+    this.shakeView(0.4);
+    spears.start(power, center);
+    this.run('speere', power.time, {
+      tick: (t, dt) => spears.update(t, dt),
+      done: () => { spears.finish(); spears.stop(); },
+      stop: complete => { if (!complete) spears.stop(); },
     });
   }
 
@@ -945,8 +913,9 @@ export class Goldkraft {
 
   // Ist ein Gegner in Reichweite, wird zugeschlagen statt geschossen. true = Schlag ausgeführt oder gerade dran
   attack() {
-    if (this.drives || this.sheltered() || this.has('strahl') || this.has('entzug')) return true;
+    if (this.drives || this.sheltered() || this.has('entzug')) return true;
     if (this.fist > 0) return true;
+    if (this.spec.grip) return this.grip();
     const { player, effects, world } = this;
     const { fist, glow } = this.spec;
     const chest = this.chest();
@@ -974,7 +943,6 @@ export class Goldkraft {
     this.blow = 0.22;
     const spot = at.clone().addScaledVector(way, -target.radius * 0.7);
     world.hurt(target, fist.damage * (heavy ? 2 : 1));
-    if (this.form === 'void') { this.heal(50); effects.smoke(spot, 8, { speed: 9, size: 1.3, life: 0.6, color: INK, alpha: 0.9 }); }
     if (heavy && !(target.respawn > 0)) this.fling(target, chest, fist.fling);
     const power = heavy ? 1.8 : 1.1;
     effects.fx.spawn('flare', spot, { color: glow, from: 1.4 * power, to: 4.4 * power, life: 0.16 });
@@ -988,6 +956,24 @@ export class Goldkraft {
     return true;
   }
 
+  // Void schießt nicht: Unter dem Ziel reißt der Boden auf, Tentakel packen es und ziehen es hinunter
+  grip() {
+    const { player, spec: { grip } } = this;
+    const chest = this.chest();
+    const way = this.aim().clone().sub(chest).normalize();
+    const target = this.aimed(grip.reach, t => !this.grips.holds(t));
+    this.fist = grip.wait;
+    player.aimTime = 0.35;
+    this.sound.play('grip');
+    this.shakeView(0.25);
+    if (target) { this.grips.seize(target, grip); return true; }
+    // Niemand da: Sie peitschen dort aus dem Boden, wohin er schaut
+    const spot = chest.clone();
+    for (let d = 3; d < 130; d += 2) { spot.copy(chest).addScaledVector(way, d); if (this.world.solid(spot)) { spot.addScaledVector(way, -2); break; } }
+    this.grips.lash(spot.setY(this.world.floorAt(spot.x, spot.z, spot.y + 2)), grip);
+    return true;
+  }
+
   // ---------- Ablauf ----------
 
   run(id, time, { tick, done, stop }) { this.jobs.push({ id, time: 0, end: time, tick, done, stop }); }
@@ -995,7 +981,7 @@ export class Goldkraft {
   end(job) {
     if (!job || !this.jobs.includes(job)) return;
     this.jobs.splice(this.jobs.indexOf(job), 1);
-    job.stop?.();
+    job.stop?.(true);
     job.done?.();
   }
 
@@ -1017,6 +1003,7 @@ export class Goldkraft {
     }
     if (!this.held) return;
     this.tendrils.update(this.cine ? real * this.rate : dt);
+    this.grips.update(dt);
     this.pool.update(this.cine ? real * this.rate : dt);
     this.night.update(real);
     if (!this.on) return;

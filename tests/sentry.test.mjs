@@ -16,7 +16,7 @@ test('Jede Form hat drei Fähigkeiten und eine Ultimate mit eigenen Kennungen', 
 test('Void ist in allem stärker als Sentry', () => {
   for (const key of ['integrity', 'regen']) assert.ok(dark[key] > gold[key], key);
   assert.ok(dark.hit < gold.hit);
-  assert.ok(dark.fist.damage / dark.fist.wait > gold.fist.damage / gold.fist.wait);
+  assert.ok(dark.grip.damage / Math.max(dark.grip.time, dark.grip.wait) > gold.fist.damage / gold.fist.wait && dark.grip.reach > gold.fist.reach);
   for (const key of ['walkSpeed', 'flySpeed', 'boostSpeed', 'hyperSpeed', 'shotDamage']) assert.ok(dark.tuning[key] > gold.tuning[key], key);
   assert.ok(dark.ult.burst > gold.ult.damage && dark.ult.radius > gold.ult.radius && dark.ult.wait < gold.ult.wait);
   dark.powers.forEach((power, i) => assert.ok(power.wait < gold.powers[i].wait && power.damage > gold.powers[i].damage, power.name));
@@ -36,7 +36,7 @@ test('Abklingzeiten laufen getrennt und auch in der ruhenden Form weiter', () =>
   assert.equal(clock.seconds('ranken'), 1);
   assert.equal(clock.share('ansturm'), 0.25);
   clock.update(2);
-  assert.ok(clock.free('ranken') && !clock.free('ansturm') && clock.free('strahl'));
+  assert.ok(clock.free('ranken') && !clock.free('ansturm') && clock.free('speere'));
 });
 
 test('Treffer entlang einer Linie', () => {

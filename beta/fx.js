@@ -786,8 +786,10 @@ export class Ghosts {
 
   add(player, color, { life = 0.5, power = 0.8, delay = 0 } = {}) {
     const ghost = this.ghosts.find(g => g.life <= 0);
-    if (!ghost) return;
+    if (!ghost) return null;
     const { group, material, meshes } = ghost;
+    group.matrix.identity(); // lichtkraft.js verschiebt Kopien
+    group.matrixWorld.identity();
     player.group.updateMatrixWorld(true);
     let used = 0;
     const visit = object => {
@@ -811,6 +813,7 @@ export class Ghosts {
     material.uniforms.seed.value = Math.random();
     Object.assign(ghost, { life, span: life, delay });
     group.visible = delay <= 0;
+    return ghost;
   }
 
   update(dt) {

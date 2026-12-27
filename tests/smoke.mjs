@@ -2260,26 +2260,29 @@ await check('Sentry: Werte bleiben bei jedem Skillstand gleich', () => {
   dev.might('aus');
   return poor === rich && !!progress;
 });
-await check('Sentry: Ansturm, Schild und Strahl räumen auf', () => {
-  const { hero, dev, player, missions } = game;
+await check('Sentry: Ansturm, Lichtdoppel und Himmelsspeere räumen auf und hinterlassen nichts', () => {
+  const { hero, dev, player } = game;
   aloft();
   dev.might();
   const out = [];
   gather();
   press('Digit1'); pass(1.6);
   out.push(fallen() > 0 && !hero.drives && player.act === null);
-  gather();
+  gather(40);
   press('Digit2'); game.step(0.02);
   const life = player.vigor.value;
-  missions.bolt(player.position.clone().setZ(player.position.z + 30), { speed: 90 });
-  pass(0.6);
-  out.push(!!hero.shieldAt && player.vigor.value >= life && missions.bolts.every(b => b.life <= 0));
-  press('Digit2'); pass(0.3);
-  out.push(!hero.shieldAt && fallen() > 0);
-  gather(40);
-  press('Digit3'); pass(3);
-  out.push(fallen() > 0 && !hero.beam.group.visible);
-  return same(out, [true, true, true, true]);
+  player.takeHit();
+  out.push(hero.doubles.list.length === 6 && player.vigor.value >= life);
+  pass(5);
+  out.push(fallen() === 10 && !hero.doubles.list.length && hero.doubles.ghosts.ghosts.every(g => !g.group.visible));
+  gather(30);
+  const { drones } = game.world;
+  for (const drone of drones) drone.hp = 1e5;
+  press('Digit3'); pass(1.4);
+  out.push(drones.some(d => d.numb > 0) && hero.spears.items.some(i => i.state === 'stuck'));
+  pass(3);
+  out.push(drones.some(d => d.hp < 1e5 - 40) && hero.spears.items.every(i => !i.group.visible));
+  return same(out, [true, true, true, true, true]);
 });
 await check('Sentry: Supernova fegt alles weg, die Figur bleibt heil und steht wieder', () => {
   const { hero, player, camera } = game;
@@ -2296,9 +2299,9 @@ await check('Void: Tab wechselt, Abklingzeiten der Formen laufen getrennt', () =
   hero.reset();
   press('Digit2'); pass(0.2);
   press('Tab'); pass(3.5);
-  const waits = [hero.form, player.suit.name, hero.clock.seconds('schild') > 0, hero.status().powers.every(p => p.left === 0)];
+  const waits = [hero.form, player.suit.name, hero.clock.seconds('doppel') > 0, hero.status().powers.every(p => p.left === 0)];
   pass(8);
-  return same([waits, hero.clock.seconds('schild')], [['void', 'Void', true, true], 0]);
+  return same([waits, hero.clock.seconds('doppel')], [['void', 'Void', true, true], 0]);
 });
 await check('Void: Ranken fesseln und blenden, Nebel versetzt hinter den Gegner, Entzug heilt', () => {
   const { hero, player, world, missions } = game;
@@ -2320,6 +2323,28 @@ await check('Void: Ranken fesseln und blenden, Nebel versetzt hinter den Gegner,
   const healed = player.vigor.value > 350;
   pass(3);
   return same([caught, still, moved, healed, world.drones.some(d => d.hp < 1e5 - 100)], [true, true, true, true, true]);
+});
+await check('Void: Linksklick zieht das Ziel in den Boden, Geschosse gibt es keine', () => {
+  const { hero, player, world, keys, look } = game;
+  aloft();
+  game.world.drones.forEach(d => { d.respawn = 50; d.group.visible = false; });
+  const drone = world.drones[0];
+  game.squad.renew(drone);
+  drone.hp = 30;
+  drone.mode = 'return';
+  drone.group.position.copy(player.position).add({ x: 0, y: 2, z: -40 });
+  look.yaw = look.pitch = 0;
+  const high = drone.group.position.y;
+  const shots = () => player.shots.filter(s => s.life > 0).length;
+  keys.add('KeyF');
+  pass(0.44);
+  const pulled = drone.group.position.y < high - 1 && hero.grips.list.length === 1;
+  pass(0.6);
+  const gone = drone.respawn > 0;
+  pass(0.6); // ins Leere: peitscht, schießt aber nicht
+  keys.delete('KeyF');
+  pass(1.6);
+  return same([pulled, gone, shots(), hero.grips.list.length, hero.grips.pools.every(p => !p.mesh.visible)], [true, true, 0, 0, true]);
 });
 await check('Void: Ewige Nacht verdunkelt, danach ist das Licht genau wie vorher', () => {
   const { hero, player, world } = game;
