@@ -2543,7 +2543,7 @@ export class Player {
     const floorAt = () => (ghost ? this.world.groundAt(pos.x, pos.z) : this.world.floorAt(pos.x, pos.z, pos.y));
     for (let i = 0; i < steps; i++) {
       pos.addScaledVector(this.velocity, dt / steps);
-      if (!ghost) this.world.collide(pos, this.velocity, 0.7);
+      if (!ghost) this.world.collide(pos, this.velocity, 0.7 * this.tall, (this.flying ? 2.35 : 1.9) * this.tall);
       if (this.flying || airborne) pos.y = Math.max(pos.y, floorAt());
     }
 

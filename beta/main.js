@@ -1056,12 +1056,48 @@ let hyperHint = true;
 let blend = 0; // Rest der weichen Rückkehr aus der Anlege-Kamera
 
 // Abstand verkürzen, bevor die Kamera in Wand oder Fels steckt
-function freeDistance(wanted) {
+// Hat die Kamera hier Platz? Mit Abstand, sonst schneidet das Bild in Wände und Decken
+const LENS = 0.32;
+function roomy(p) {
+  if (world.blocked(p)) return false;
+  for (const axis of ['x', 'y', 'z']) for (const side of [-LENS, LENS]) {
+    p[axis] += side;
+    const hit = world.blocked(p);
+    p[axis] -= side;
+    if (hit) return false;
+  }
+  return true;
+}
+
+function freeDistance(wanted, way = direction) {
   if (player.ghost && !world.underground) return wanted;
-  for (let d = 0.5; d < wanted; d += 0.25) {
-    if (world.blocked(probe.copy(pivot).addScaledVector(direction, -d))) return Math.max(0.4, d - 0.6);
+  let free = 0;
+  for (let d = 0.25; d < wanted; d += 0.25) {
+    if (!roomy(probe.copy(pivot).addScaledVector(way, -d))) return free;
+    free = d;
   }
   return wanted;
+}
+
+// Drehpunkt über der Figur. Unter Decken rutscht er nur so hoch, wie Platz ist
+function placePivot(dt) {
+  const { tall, position } = player;
+  const [low, high] = [1.3 * tall, 2.5 * tall];
+  pivot.copy(position);
+  pivot.y += low;
+  if (player.ghost && !world.underground) pivotRise = high;
+  else {
+    let rise = low;
+    while (rise < high) {
+      pivot.y = position.y + rise + 0.1;
+      if (!roomy(pivot)) break;
+      rise += 0.1;
+    }
+    pivotRise = rise < pivotRise ? rise : Math.min(rise, damp(pivotRise, high, 5, dt));
+  }
+  pivot.y = position.y + pivotRise;
+  probe.copy(pivot).add(cameraLag);
+  if (roomy(probe) || (player.ghost && !world.underground)) pivot.copy(probe);
 }
 
 // Kamera umkreist den Piloten, während sich der Anzug schließt
@@ -1131,6 +1167,11 @@ function placeHelmetCamera() {
 
 let beamView = 0; // 0 = hinter der Figur, 1 = über der Schulter
 
+let tight = false;
+let pivotRise = 2.5; // Höhe des Drehpunkts über den Füßen
+let tilt = 0;        // flacherer Kamerawinkel unter Decken
+const slope = new THREE.Vector3();
+
 function updateCamera(dt) {
   direction.set(
     -Math.sin(look.yaw) * Math.cos(look.pitch), Math.sin(look.pitch), -Math.cos(look.yaw) * Math.cos(look.pitch)
@@ -1139,17 +1180,29 @@ function updateCamera(dt) {
   // Kamera hängt etwas nach, so werden Beschleunigen und Bremsen spürbar
   offset.copy(player.velocity).multiplyScalar(-0.035).clampLength(0, 1.7);
   cameraLag.lerp(offset, 1 - Math.exp(-5 * dt));
-  pivot.copy(player.position).add(cameraLag);
-  pivot.y += 2.5 * player.tall; // Figur sitzt unter dem Fadenkreuz
+  placePivot(dt); // Figur sitzt unter dem Fadenkreuz
   // Beim Unibeam über die rechte Schulter, sonst verdeckt die Figur ihren eigenen Strahl
   beamView = damp(beamView, ults.active === 'unibeam' ? 1 : 0, 6, dt);
   probe.copy(pivot);
   probe.x += Math.cos(look.yaw) * 3 * beamView;
   probe.z -= Math.sin(look.yaw) * 3 * beamView;
-  if (!world.solid(probe)) pivot.copy(probe);
-  camera.position.copy(pivot).addScaledVector(direction, -freeDistance(cameraDistance));
-  camera.position.y = Math.max(camera.position.y, world.floorAt(camera.position.x, camera.position.z, camera.position.y) + 0.5);
-  camera.lookAt(pivot.addScaledVector(direction, 60));
+  if (beamView > 0.01 && roomy(probe)) pivot.copy(probe);
+  // Stößt die Kamera beim Blick nach unten an die Decke, geht sie flacher hinter die Figur statt in sie hinein
+  const lay = angle => slope.set(-Math.sin(look.yaw) * Math.cos(angle), Math.sin(angle), -Math.cos(look.yaw) * Math.cos(angle));
+  let [best, flat] = [freeDistance(cameraDistance), 0];
+  for (let t = 0.15; t <= 0.46 && best < cameraDistance * 0.8 && look.pitch + t < 0.1; t += 0.15) {
+    const free = freeDistance(cameraDistance, lay(look.pitch + t));
+    if (free > best + 0.4) [best, flat] = [free, t];
+  }
+  tilt = damp(tilt, flat, 8, dt);
+  const distance = tilt > 0.01 ? freeDistance(cameraDistance, lay(look.pitch + tilt)) : best;
+  camera.position.copy(pivot).addScaledVector(tilt > 0.01 ? slope : direction, -distance);
+  // Über dem Boden bleiben, aber nicht durch eine dünne Decke nach oben springen
+  const ground = world.floorAt(camera.position.x, camera.position.z, camera.position.y - 0.9) + 0.5;
+  if (camera.position.y < ground && (ground - camera.position.y > 0.5 || roomy(probe.copy(camera.position).setY(ground)))) camera.position.y = ground;
+  camera.lookAt(probe.copy(camera.position).addScaledVector(direction, 60));
+  pivot.addScaledVector(direction, 60);
+  tight = distance < 0.95 * player.tall && !player.helmetView; // so nah, dass man in der Figur säße
   if (finisher.active) {
     finisher.placeCamera(camera);
     blendPosition.copy(camera.position);
@@ -1179,6 +1232,7 @@ function updateCamera(dt) {
   }
 
   const film = hero.placeCamera(camera); // Kamerafahrten der Fähigkeiten blenden weich hinüber
+  player.body.visible = !(tight && !film && blend === 0); // sonst sähe man die Figur von innen
 
   // Wackeln wächst quadratisch: leichte Stöße bleiben leicht, der Startknall sitzt
   shake = Math.max(0, shake - dt * 1.5);

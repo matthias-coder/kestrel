@@ -275,6 +275,7 @@ export function buildVilla(world) {
   trim('cloth', 0.3, 0.06, 1.7, -9.15, STAGE + 0.85, 11.1);
   for (const [x, z] of [[-8.7, 10.4], [-8.7, 11.9], [-6.4, 10.4]]) trim('black', 0.12, 0.75, 0.12, x, STAGE, z);
   hit(-7.5, 11.1, 3, 2.1, STAGE, STAGE + 1.1);
+  for (const [v, h] of [[-0.6, 1.4], [0, 1.7], [0.6, 2]]) hit(-7.5, 11 + v, 3, 0.6, STAGE + 1.1, STAGE + h + 0.05); // aufgeklappter Deckel
   block('black', 0.5, 0.5, 1.2, -10.1, STAGE, 11.1);
   // Bar, Bilder, Bäume in Kübeln, Leuchtband an der Decke
   block('wood', 0.9, 1.1, 6, -32, MAIN, -3); block('white', 1.2, 0.08, 6.2, -32, MAIN + 1.1, -3);
@@ -282,7 +283,7 @@ export function buildVilla(world) {
   for (const [x, lot] of [[-14, 'red'], [-10, 'holo'], [5, 'wood']]) { trim('black', 2.6, 1.9, 0.08, x, MAIN + 1.4, -15.55); trim(lot, 2.2, 1.5, 0.1, x, MAIN + 1.6, -15.5); }
   for (const [x, z] of [[-3, 1], [22, 0], [-35, -8], [-24, 3]]) {
     tube('white', 0.75, 0.55, 0.8, x, MAIN + 0.4, z); round(x, z, 0.75, MAIN, MAIN + 0.8);
-    tube('wood', 0.06, 0.09, 1.8, x, MAIN + 1.6, z, 6); round(x, z, 0.12, MAIN, MAIN + 2.5);
+    tube('wood', 0.06, 0.09, 1.8, x, MAIN + 1.6, z, 6); round(x, z, 0.12, MAIN, MAIN + 2.5); round(x, z, 0.9, MAIN + 2, MAIN + 3.6);
     for (let i = 0; i < 6; i++) put('leaf', new THREE.SphereGeometry(0.55, 7, 5), x + cos(i * 1.9) * 0.5, MAIN + 2.4 + (i % 3) * 0.4, z + sin(i * 1.9) * 0.5);
   }
   put('lamp', new THREE.TorusGeometry(9, 0.09, 6, 64).rotateX(PI / 2), cx, top - 0.08, cz);
