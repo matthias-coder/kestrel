@@ -163,19 +163,39 @@ export class World {
   // Hindernisse nach Kacheln sortieren, damit nicht jede Abfrage die ganze Stadt prüft
   buildIndex() {
     this.cells = new Map();
-    const put = (kind, item, reach) => {
-      for (let i = Math.floor((item.x - reach) / CELL); i <= Math.floor((item.x + reach) / CELL); i++) {
-        for (let j = Math.floor((item.z - reach) / CELL); j <= Math.floor((item.z + reach) / CELL); j++) {
-          const key = i * 1000 + j;
-          if (!this.cells.has(key)) this.cells.set(key, { boxes: [], towers: [], crowns: [], solids: [] });
-          this.cells.get(key)[kind].push(item);
-        }
-      }
-    };
-    for (const b of this.boxes) put('boxes', b, Math.hypot(b.hx, b.hz) + 2);
-    for (const t of this.towers) put('towers', t, t.radius + 2);
-    for (const s of this.solids) put('solids', s, s.reach + 4);
-    for (const c of this.crowns) put('crowns', c, c.radius);
+    this.sort(this);
+  }
+
+  // Ruft make für jede Kachel auf, die das Hindernis berührt
+  tiles(item, reach, make) {
+    for (let i = Math.floor((item.x - reach) / CELL); i <= Math.floor((item.x + reach) / CELL); i++) {
+      for (let j = Math.floor((item.z - reach) / CELL); j <= Math.floor((item.z + reach) / CELL); j++) make(i * 1000 + j);
+    }
+  }
+
+  sort({ boxes = [], towers = [], solids = [], crowns = [] }) {
+    const put = (kind, item, reach) => this.tiles(item, reach, key => {
+      if (!this.cells.has(key)) this.cells.set(key, { boxes: [], towers: [], crowns: [], solids: [] });
+      this.cells.get(key)[kind].push(item);
+    });
+    for (const b of boxes) put('boxes', b, Math.hypot(b.hx, b.hz) + 2);
+    for (const t of towers) put('towers', t, t.radius + 2);
+    for (const s of solids) put('solids', s, s.reach + 4);
+    for (const c of crowns) put('crowns', c, c.radius);
+  }
+
+  // Hindernisse, die erst im Spiel dazukommen und wieder verschwinden: { towers, solids }
+  place(hits) {
+    for (const kind of Object.keys(hits)) this[kind].push(...hits[kind]);
+    this.sort(hits);
+  }
+
+  remove(hits) {
+    for (const kind of Object.keys(hits)) {
+      const gone = new Set(hits[kind]);
+      this[kind] = this[kind].filter(item => !gone.has(item));
+      for (const cell of this.cells.values()) if (cell[kind].some(item => gone.has(item))) cell[kind] = cell[kind].filter(item => !gone.has(item));
+    }
   }
 
   // Himmel spiegelt sich in Autolack, Scheiben und den Jets auf dem Träger
