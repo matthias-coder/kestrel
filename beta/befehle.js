@@ -55,6 +55,7 @@ export class DevTools {
       wo: { info: 'deine Position als fertiger tp-Befehl', run: () => `tp ${this.player.position.toArray().map(Math.round).join(' ')}` },
       anzug: { hint: SUITS.map(suit => suit.id).join('|'), info: 'Anzug sofort anziehen', run: id => this.wear(id) },
       sentry: { hint: 'gold|void|aus', info: 'Sentry freischalten, noch einmal legt ihn ab', run: form => this.might(form) },
+      für_anton: { info: 'drei Spinnen zum Einsammeln, danach eine riesige. Noch einmal lässt sie verschwinden', run: () => { this.free(); return this.spiders.call(this.look.yaw); } },
       einsatz: { hint: 'Wort aus dem Namen', options: () => Object.values(TYPES).map(t => t.name.toLowerCase()), info: 'Einsatz starten', run: (...words) => this.mission(words.join(' ')) },
       sieg: { info: 'laufenden Einsatz gewinnen', run: () => { if (!this.missions.active) throw new Error('Gerade läuft kein Einsatz'); this.missions.win(); return 'Geschafft'; } },
       abbruch: { info: 'laufenden Einsatz abbrechen', run: () => { if (!this.missions.active) throw new Error('Gerade läuft kein Einsatz'); this.missions.cancel(); return 'Abgebrochen'; } },
@@ -277,6 +278,7 @@ export class DevTools {
 
   stop() {
     if (this.hero.on) this.hero.leave();
+    this.spiders.clear();
     Object.assign(this, OFF);
     this.hold();
   }

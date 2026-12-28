@@ -2262,6 +2262,47 @@ await check('Konsole: neue Befehle wirken, „normal“ räumt auf', async () =>
   for (const line of ['tp atlantis', 'skill quatsch', 'schub 9', 'merken turm', 'vergessen nix', 'abbruch', 'einsatz quatsch', 'hilfe quatsch']) if ((await answer(line)).className !== 'bad') bad.push(line);
   return bad.length === 0 || bad.join(' | ');
 });
+await check('Für_Anton: drei Spinnen, dann die riesige, fest und still, noch einmal räumt alles weg', async () => {
+  const { spiders, player, world, konsole, dev, look } = game;
+  fresh();
+  dev.peace = true;
+  if (!player.suited) player.finishSuitUp();
+  world.setUnderground(false);
+  player.flying = true;
+  player.velocity.set(0, 0, 0);
+  player.position.set(300, 150, 420);
+  look.yaw = 0;
+  game.step(0.02);
+  const answer = async line => { konsole.run(line); await new Promise(done => setTimeout(done)); return konsole.log.lastChild.className; };
+  const run = seconds => { for (let t = 0; t < seconds; t += 0.04) game.step(0.04); };
+  const before = [world.towers.length, world.solids.length, world.scene.children.length];
+  const first = await answer('/Für_Anton');
+  const spots = spiders.small.map(s => s.at.clone());
+  const start = player.position.clone();
+  const ahead = spots.every(s => s.z < start.z - 3 && s.distanceTo(start) < 14 && !world.blocked(s));
+  run(1);
+  const still = spiders.small.every((s, i) => s.group.position.equals(spots[i]));
+  const left = [];
+  for (const spot of spots) { player.velocity.set(0, 0, 0); player.position.copy(spot); game.step(0.02); left.push(spiders.small.length, spiders.active); }
+  player.position.copy(start);
+  run(2);
+  const { group, hits } = spiders.giant;
+  const wide = Math.max(...hits.towers.map(t => t.x)) - Math.min(...hits.towers.map(t => t.x));
+  const back = group.localToWorld(player.position.clone().set(0, 0.59, 0.36));
+  const place = group.matrixWorld.toArray().join();
+  const firm = world.blocked(back) && world.floorAt(back.x, back.z, back.y + 20) > 250;
+  run(1);
+  group.updateMatrixWorld();
+  const calm = group.matrixWorld.toArray().join() === place;
+  const second = await answer('für_anton');
+  const after = [world.towers.length, world.solids.length, world.scene.children.length];
+  const open = !world.blocked(back);
+  await answer('für_anton');
+  const again = [spiders.small.length, spiders.active];
+  await answer('normal');
+  dev.peace = false;
+  return same([first, ahead, still, left, wide > 750 && wide < 1000, firm, calm, second, spiders.active, open, again, spiders.small.length, after], ['good', true, true, [2, false, 1, false, 0, true], true, true, true, 'good', false, true, [3, false], 0, before]);
+});
 {
   const wait = page.waitForEvent('download', { timeout: 15000 }).catch(() => null);
   await page.evaluate(() => { game.konsole.run('foto'); });

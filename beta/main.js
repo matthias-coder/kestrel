@@ -24,6 +24,7 @@ import { Terminal } from './terminal.js';
 import { Dresser } from './rig.js';
 import { Sentry } from './sentry.js';
 import { DevTools } from './befehle.js';
+import { Spiders } from './spinnen.js';
 import { Konsole } from './konsole.js';
 import { HitboxView } from './pruefbild.js';
 import { Pass } from './ausweis.js';
@@ -1633,6 +1634,7 @@ function step(real) {
     if (!player.vigor.value) die();
     else if (player.fatal) die(player.fatal);
     if (!cine) sentry.collide();
+    if (dead <= 0) spiders.update(real);
     if (fallen.length) {
       sound.play('hit');
       kills += fallen.length;
@@ -1750,8 +1752,13 @@ renderer.compileAsync(scene, camera);
 // ---------- Entwicklerkonsole (F2), nur mit Freigabe, siehe ausweis.js ----------
 
 const hitboxes = new HitboxView(scene, world);
+const spiders = new Spiders(scene, {
+  world, player, say: text => toast(text), quake: amount => { shake = Math.max(shake, amount); },
+  found(at) { sound.play('ring'); effects.land(at, 0.45); },
+  arrive() { sound.play('crash'); },
+});
 const dev = new DevTools({
-  player, deck, ults, finisher, hero, unlockHero, progress, missions, world, squad, room, crew, spawns, gainXp,
+  player, deck, ults, finisher, hero, unlockHero, progress, missions, world, squad, room, crew, spawns, gainXp, spiders, look,
   show({ boxes, bare }) {
     hitboxes.update(boxes, player.position);
     document.body.classList.toggle('bare', bare);
@@ -1787,7 +1794,7 @@ const dev = new DevTools({
 });
 // Zugriff für die Browser-Konsole, z. B. game.player.energy = 100; nur mit Freigabe oder beim Testen auf dem eigenen Rechner
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
-const access = { dev, hero, renderer, grafik, ults, finisher, squad, skilltree, progress, applyProgress, gainXp, missions, board, sentry, terminal, dresser, rig, stands, cores, room, crew, map, lift, launch, player, deck, station, wardrobe, effects, sound, world, look, camera, keys, step, render: draw };
+const access = { dev, spiders, hero, renderer, grafik, ults, finisher, squad, skilltree, progress, applyProgress, gainXp, missions, board, sentry, terminal, dresser, rig, stands, cores, room, crew, map, lift, launch, player, deck, station, wardrobe, effects, sound, world, look, camera, keys, step, render: draw };
 const pass = new Pass({
   send: message => room.send(message),
   changed() {

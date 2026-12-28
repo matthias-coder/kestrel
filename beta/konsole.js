@@ -97,7 +97,7 @@ export class Konsole {
     this.history = [...this.history.filter(old => old !== line), line].slice(-40);
     this.at = this.history.length;
     this.print(`> ${line}`, 'said');
-    const [name, ...words] = line.toLowerCase().replace(/^\//, '').split(/\s+/); // „/sentry“ geht so gut wie „sentry“
+    const [name, ...words] = line.normalize('NFC').toLowerCase().replace(/^\//, '').split(/\s+/); // „/sentry“ geht so gut wie „sentry“
     if (name === 'hilfe') {
       const word = words.join(' ');
       const found = Object.entries(this.commands).filter(([id, { info }]) => `${id} ${info}`.toLowerCase().includes(word));
