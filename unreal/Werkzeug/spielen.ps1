@@ -86,7 +86,12 @@ try {
 
     # 4. Bauen
     Sag '4/5  Spiel bauen (beim ersten Mal einige Minuten)'
-    $Code = Starte (Join-Path $Engine.Ordner 'Engine\Build\BatchFiles\Build.bat') @('KestrelEditor', 'Win64', 'Development', "-Project=$Projekt", '-WaitMutex', '-NoHotReload')
+    try {
+        $Frei = [math]::Round((Get-CimInstance Win32_OperatingSystem).FreeVirtualMemory / 1MB)
+        if ($Frei -lt 10) { Sag "Nur noch $Frei GB Arbeitsspeicher frei. Bitte Unreal Editor, Spiele und Browser schliessen, dieses Fenster aber offen lassen." 'Yellow' }
+    } catch { }
+    # Ohne den Unreal Build Accelerator: Er bleibt in 5.9.0 manchmal stehen
+    $Code = Starte (Join-Path $Engine.Ordner 'Engine\Build\BatchFiles\Build.bat') @('KestrelEditor', 'Win64', 'Development', "-Project=$Projekt", '-WaitMutex', '-NoHotReload', '-NoUBA', '-MaxParallelActions=4')
     if ($Code -ne 0) { Halt "Beim Bauen gab es einen Fehler. Das ganze Protokoll liegt in $Protokoll" }
 
     # Bilder, Stoffe und Netze nur neu bauen, wenn sich die Daten geaendert haben
