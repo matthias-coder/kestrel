@@ -25,6 +25,8 @@ import { Dresser } from './rig.js';
 import { Sentry } from './sentry.js';
 import { DevTools } from './befehle.js';
 import { HALME } from './bewuchs.js';
+import { loaded, pause, progress as loading } from './laden.js';
+import { backen } from './stoffe.js';
 import { GROUND, landHeight } from './city.js';
 import { Spiders } from './spinnen.js';
 import { Konsole } from './konsole.js';
@@ -70,13 +72,12 @@ studio.add(new THREE.Mesh(new THREE.SphereGeometry(50, 24, 24), world.sky.materi
   lamp.position.copy(world.sunOffset).setLength(40);
   studio.add(lamp);
 }
+const pmrem = new THREE.PMREMGenerator(renderer); // bleibt bestehen, sonst übersetzt jeder neue Himmel seine Programme noch einmal
 function captureSky() {
-  const pmrem = new THREE.PMREMGenerator(renderer);
   const old = environment;
   environment = pmrem.fromScene(studio, 0.02).texture;
   player.setEnvironment(environment);
   world.reflect(environment);
-  pmrem.dispose();
   old?.dispose();
 }
 captureSky();
@@ -140,7 +141,9 @@ let levelNote = null; // wartet, bis der laufende Hinweis gelesen ist
 
 const { stands, cores, rig, bench, mirror, spawns } = world.hall;
 const allStands = [...stands, ...cores];
-for (const stand of allStands) {
+for (const [i, stand] of allStands.entries()) {
+  loading(0.1 + 0.4 * i / allStands.length, 'Anzüge kommen ins Regal');
+  await pause();
   stand.figure = stand.core ? player.makeCore(stand.suit) : player.makeMannequin(stand.suit);
   stand.figure.position.copy(stand.local);
   stand.light.material.color.setHex(SUITS[stand.suit].glow);
@@ -1742,8 +1745,11 @@ resize();
 // ---------- Grafikstufe ----------
 
 const GRAPHICS_STORE = 'kestrel-beta-grafik';
+const RUNG_STORE = 'kestrel-beta-grafik-auto';
 const graphicsButton = $('graphics');
-grafik.onLevel = () => { for (const field of [world.city.gras, world.meadow]) field.setup(HALME[grafik.level]); world.city.fassaden.setup(grafik.spec.teile); world.shade.resolve(grafik.spec.shadow); resize(); showGraphics(); };
+grafik.onLevel = () => { for (const field of [world.city.gras, world.meadow]) field.setup(HALME[grafik.level]); world.city.fassaden.setup(grafik.spec.teile); world.shade.resolve(grafik.spec.shadow, grafik.spec.takt); resize(); showGraphics(); };
+grafik.onSize = resize;
+grafik.onRung = rung => { try { localStorage.setItem(RUNG_STORE, rung); } catch { /* dann misst sie nächstes Mal neu */ } };
 function showGraphics() { graphicsButton.textContent = `Grafik: ${grafik.auto ? 'Automatisch' : grafik.spec.name}`; }
 function chooseGraphics(name) {
   grafik.choose(name);
@@ -1757,12 +1763,11 @@ graphicsButton.addEventListener('click', () => {
 {
   let stored = null;
   try { stored = localStorage.getItem(GRAPHICS_STORE); } catch { /* ohne Speicher entscheidet die Automatik */ }
-  if (Object.hasOwn(LEVELS, stored ?? '')) grafik.choose(stored);
+  try { grafik.start = clamp(Math.floor(Number(localStorage.getItem(RUNG_STORE) ?? 1)) || 0, 0, 5); } catch { /* beginnt in der Mitte */ }
+  grafik.choose(Object.hasOwn(LEVELS, stored ?? '') ? stored : 'auto');
   grafik.onLevel();
 }
 
-// Effekte schon beim Laden übersetzen, sonst ruckelt die erste Nova
-renderer.compileAsync(scene, camera);
 
 // ---------- Entwicklerkonsole (F2), nur mit Freigabe, siehe ausweis.js ----------
 
@@ -1850,6 +1855,57 @@ function draw(dt = 1 / 60) {
   });
 }
 grafik.hide = () => world.unmirrored;
+
+// ---------- Vorwärmen: Programme übersetzen, Halle und Stadt einmal zeichnen, damit unterwegs nichts mehr nachlädt ----------
+
+async function warmUp() {
+  loading(0.5, 'Asphalt, Ziegel und Glas entstehen');
+  await pause(true);
+  await backen(renderer, pause);
+  loading(0.6, 'Grafikkarte lernt New York');
+  await pause(true);
+  // Übersetzt wird für das HDR-Bild. Ohne dieses Ziel entstünden Programme für den Bildschirm, die später niemand braucht
+  world.city.fassaden.update(1, new THREE.Vector3(-20, 8, 4), 4000); // Bauteile entstehen sonst erst beim ersten Anflug
+  captureSky(); // gibt auch ihnen den Himmel, sonst übersetzt der erste Wolkenstand sie neu
+  const ready = [];
+  for (const [i, part] of [...scene.children].entries()) {
+    renderer.setRenderTarget(grafik.hdr ? grafik.picture : null);
+    ready.push(renderer.compileAsync(part, camera, scene));
+    renderer.setRenderTarget(null);
+    loading(0.6 + 0.05 * i / scene.children.length);
+    await pause();
+  }
+  let done = 0;
+  for (const part of ready) part.then(() => loading(0.65 + 0.15 * ++done / ready.length));
+  await Promise.all(ready);
+  grafik.resize(96, 54); // es geht nur darum, dass alles einmal auf der Grafikkarte war
+  const inside = world.underground;
+  const place = camera.position.clone();
+  const culled = [];
+  scene.traverse(o => { if (o.isMesh && o.frustumCulled) culled.push(o); });
+  const looks = [[false, new THREE.Vector3(0, 400, 0)], [true, place]];
+  for (const [i, [under, at]] of looks.entries()) {
+    loading(0.82 + i * 0.1, under ? 'Halle wird beleuchtet' : 'Stadt wird aufgebaut');
+    await pause(true);
+    world.setUnderground(under);
+    camera.position.copy(at);
+    camera.updateMatrixWorld();
+    if (!under) world.update(0, at);
+    renderer.shadowMap.autoUpdate = false; // hochladen reicht einmal, die Schatten kommen im zweiten Bild mit
+    for (const o of culled) o.frustumCulled = false;
+    draw();
+    for (const o of culled) o.frustumCulled = true;
+    renderer.shadowMap.autoUpdate = !under;
+    draw(); // auch die Bewegungsunschärfe beginnt erst mit dem zweiten Bild
+  }
+  camera.position.copy(place);
+  world.setUnderground(inside);
+  resize();
+  loading(1, 'Bereit');
+  await pause(true);
+}
+await warmUp();
+loaded();
 
 let mapWait = 0;
 const clock = new THREE.Clock();

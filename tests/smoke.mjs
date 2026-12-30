@@ -48,7 +48,7 @@ const step = async (name, fn) => report(name, await fn().catch(error => error.me
 // Nach jedem Laden: Spiel starten und Werkzeuge für die Prüfungen bereitlegen
 async function open() {
   await page.goto(`http://127.0.0.1:${server.address().port}/beta/`);
-  await page.waitForFunction(() => window.game).catch(error => { console.log('Seite startet nicht:', problems.join(' | ')); throw error; });
+  await page.waitForFunction(() => window.game, null, { timeout: 90000, polling: 200 }).catch(error => { console.log('Seite startet nicht:', problems.join(' | ')); throw error; });
   if (!SHOTS) await page.addStyleTag({ content: 'body > canvas, #hud canvas { display: none !important; }' }); // Zusammensetzen ohne Grafikkarte ist langsam
   await page.evaluate(() => document.querySelector('#startButton').click());
   await page.evaluate(() => {
@@ -2501,7 +2501,7 @@ await check('Grafik: jede Stufe zeichnet ein Bild ohne Shaderfehler, die Wahl bl
   await new Promise(done => setTimeout(done));
   return same([out, bad, grafik.auto, gl.getError()], [['einfach', 'mittel', 'hoch'].map(n => [n, false, n, true, true]), 'bad', true, 0]);
 });
-await check('Grafik: Automatik geht nur bei anhaltend langsamen Bildern eine Stufe herunter', () => {
+await check('Grafik: Automatik klettert bei flüssigen Bildern auf Hoch und geht bei langsamen bis zu weniger Auflösung herunter', () => {
   const { grafik } = game;
   const run = dt => { for (let i = 0; i < 700; i++) grafik.measure(dt); return grafik.level; };
   grafik.choose('auto');
@@ -2510,9 +2510,34 @@ await check('Grafik: Automatik geht nur bei anhaltend langsamen Bildern eine Stu
   const fixed = run(1 / 15);
   grafik.choose('auto');
   const slow = run(1 / 15);
+  run(1 / 15);
+  const last = [grafik.share, grafik.rung];
+  run(1 / 60);
+  const stays = grafik.rung; // klettert nicht dorthin zurück, wo es schon einmal gehakt hat
+  localStorage.removeItem('kestrel-beta-grafik-auto');
   grafik.choose('auto');
   grafik.onLevel();
-  return same([quick, fixed, slow], ['hoch', 'hoch', 'einfach']);
+  return same([quick, fixed, slow, last, stays, grafik.level, grafik.share], ['hoch', 'hoch', 'einfach', [0.65, 5], 5, 'mittel', 1]);
+});
+await check('Laden: Nach dem Start sind alle Programme fertig, auch die für die Stadt', async () => {
+  const { renderer, world, player, render, step, grafik } = game;
+  fresh();
+  const known = new Set(renderer.info.programs.map(p => p.cacheKey));
+  const button = document.querySelector('#startButton');
+  world.setUnderground(true);
+  render();
+  world.setUnderground(false);
+  player.position.set(0, 150, 0);
+  step(0.016);
+  render();
+  const late = renderer.info.programs.filter(p => !known.has(p.cacheKey)).length;
+  return same([late < 4, button.disabled, document.querySelector('#load').hidden], [true, false, true]) === true || `${late} nachgeladen, Ladebild ${document.querySelector('#load').className}`;
+});
+await check('Laden: kein Shader rechnet Texturen in einem einzigen großen Programm', async () => {
+  const { STOFFE } = await import('/beta/stoffe.js');
+  const text = await (await fetch('/beta/stoffe.js')).text();
+  // Windows entrollt jeden Aufruf von make(); elf davon in einem Programm hielten den Browser minutenlang an
+  return same([Object.keys(STOFFE).length, text.split('make(vUv').length - 1, text.split('make(').length - 1], [10, 1, 2]);
 });
 await check('Grafik: große Schattenkarte entsteht nur neu, wenn die Figur weiterzieht', () => {
   const { world: { shade }, player } = game;
@@ -2570,6 +2595,30 @@ await check('Grafik: Spiegel, Lichtstrahlen, Unschärfe und Gras richten sich na
   grafik.choose('auto');
   grafik.onLevel();
   return same([out.map(o => o.slice(0, 3)), errors], [[[false, 0, false], [true, 2, true]], 0]);
+});
+
+await check('Grafik: Straße und Spiegelbild enthalten keine ungültigen Bildpunkte', () => {
+  const { grafik, world, player, camera, renderer, step, render } = game;
+  fresh();
+  grafik.choose('hoch');
+  grafik.onLevel();
+  let bad = 0;
+  for (const [x, z] of [[-75, 1], [30, 3], [95, -52]]) {
+    player.position.set(x + 15, 9, z + 3);
+    step(0.016);
+    world.city.fassaden.update(1, player.position, 4000);
+    camera.position.set(x, 7.2, z);
+    camera.lookAt(x + 45, 9, z + 8);
+    camera.updateMatrixWorld();
+    render();
+    const { target } = grafik.mirror;
+    const data = new Uint16Array(target.width * target.height * 4);
+    renderer.readRenderTargetPixels(target, 0, 0, target.width, target.height, data);
+    for (const v of data) if ((v & 0x7c00) === 0x7c00) bad++;
+  }
+  grafik.choose('auto');
+  grafik.onLevel();
+  return bad === 0 || `${bad} Werte`;
 });
 
 // ---------- Himmel ----------

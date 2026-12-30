@@ -2,25 +2,25 @@
 // danach Umgebungsschatten, Lichtstrahlen, Bewegungsunschärfe, Bloom und Farbstimmung. Die Szene entsteht zuerst in einem HDR-Bild
 import * as THREE from 'three';
 import { Spiegelung } from './spiegelung.js';
-import { STOFF_GLSL, backen, meter, schicht, stoffWerte } from './stoffe.js';
+import { STOFF_GLSL, meter, schicht, stoffWerte } from './stoffe.js';
 
 const SUN = 'vec3(0.7287, 0.6832, 0.0455)'; // Richtung zur Sonne, wie sunOffset in world.js
 
 export const LEVELS = {
-  // corners: Proben der Umgebungsschatten, rays: der Lichtstrahlen, blur: der Bewegungsunschärfe; mirror: [Anteil der Bildgröße, jedes wievielte Bild], fein: Reichweite der PBR-Texturen in Metern, teile: Anteil der Reichweite für Bauteile an Häusern
-  hoch: { name: 'Hoch', ratio: 2, samples: 4, corners: 16, shadow: 4096, rays: 24, blur: 9, mirror: [0.5, 1], fein: 420, teile: 1 },
-  mittel: { name: 'Mittel', ratio: 1.25, samples: 4, corners: 9, shadow: 2048, rays: 14, blur: 6, mirror: [0.4, 2], fein: 260, teile: 0.7 },
-  einfach: { name: 'Einfach', ratio: 1, samples: 2, corners: 0, shadow: 2048, rays: 0, blur: 0, mirror: [0, 1], fein: 45, teile: 0.35 },
+  // corners: Proben der Umgebungsschatten, rays: der Lichtstrahlen, blur: der Bewegungsunschärfe; mirror: [Anteil der Bildgröße, jedes wievielte Bild], fein: Reichweite der PBR-Texturen in Metern, teile: Anteil der Reichweite für Bauteile an Häusern, takt: naher Schatten in jedem wievielten Bild
+  hoch: { name: 'Hoch', ratio: 2, samples: 4, corners: 16, shadow: 4096, rays: 24, blur: 9, mirror: [0.5, 1], fein: 420, teile: 1, takt: 1 },
+  mittel: { name: 'Mittel', ratio: 1.25, samples: 4, corners: 9, shadow: 2048, rays: 14, blur: 6, mirror: [0.4, 2], fein: 260, teile: 0.7, takt: 2 },
+  einfach: { name: 'Einfach', ratio: 1, samples: 2, corners: 0, shadow: 2048, rays: 0, blur: 0, mirror: [0, 1], fein: 45, teile: 0.35, takt: 2 },
 };
-const ORDER = Object.keys(LEVELS);
-const SLOW = 1 / 40; // Automatik schaltet herunter, wenn ein Bild im Schnitt länger dauert
+// Sprossen der Automatik: [Stufe, Anteil der Auflösung]. Sie beginnt in der Mitte und klettert, solange alles flüssig ist
+const RUNGS = [['hoch', 1], ['mittel', 1], ['mittel', 0.85], ['einfach', 1], ['einfach', 0.8], ['einfach', 0.65]];
+const SLOW = 1 / 45; // dauert ein Bild im Schnitt länger, geht es eine Sprosse hinunter
+const SMOOTH = 1 / 57;
 
-// Nächste Stufe der Automatik. times: Dauer der letzten Bilder in Sekunden
-export function calmer(level, times) {
-  const usual = times.filter(t => t < 0.25); // Ladepausen zählen nicht
-  if (usual.length < 60) return level;
-  const mean = usual.reduce((sum, t) => sum + t, 0) / usual.length;
-  return mean > SLOW ? ORDER[Math.min(ORDER.indexOf(level) + 1, ORDER.length - 1)] : level;
+// Mittlere Bilddauer; Ladepausen zählen nicht. null: zu wenige Bilder
+export function usual(times) {
+  const kept = times.filter(t => t < 0.25);
+  return kept.length < 60 ? null : kept.reduce((sum, t) => sum + t, 0) / kept.length;
 }
 
 // ---------- Bausteine, die jedes Material benutzt ----------
@@ -70,7 +70,9 @@ ShaderChunk.bumpmap_pars_fragment += `
     float det = dot(sx, r1) * face;
     vec2 slope = vec2(dFdx(height), dFdy(height));
     slope = clamp(slope, -0.6 * vec2(length(sx), length(sy)), 0.6 * vec2(length(sx), length(sy)));
-    return normalize(abs(det) * n - sign(det) * (slope.x * r1 + slope.y * r2));
+    vec3 bent = abs(det) * n - sign(det) * (slope.x * r1 + slope.y * r2);
+    float size = length(bent);
+    return size > 1e-20 ? bent / size : n; // von der Kante gesehen gibt es keine Neigung
   }
 #endif`;
 ShaderChunk.roughnessmap_fragment += `
@@ -82,7 +84,8 @@ ShaderChunk.roughnessmap_fragment += `
     if (kornNear > 0.0) kornHeight = min(dot(diffuseColor.rgb, vec3(0.33)), 0.6) * 0.07 * (1.0 - metal);
     #ifndef STOFF
       vec3 at = cameraPosition - vViewPosition * mat3(viewMatrix);
-      vec3 lie = abs(normalize(cross(dFdx(at), dFdy(at))));
+      vec3 lie = cross(dFdx(at), dFdy(at));
+      lie = abs(lie) / max(length(lie), 1e-20);
       bool top_ = lie.y > 0.7;
       float wide_ = metal > 0.4 ? ${meter('metall')} : top_ ? ${meter('platte')} : ${meter('putz')};
       vec2 uv_ = (top_ ? at.xz : lie.x > lie.z ? at.zy : at.xy) / wide_;
@@ -94,6 +97,8 @@ ShaderChunk.roughnessmap_fragment += `
     #endif
   }
 #endif`;
+// Letztes Netz: Ein einziger ungültiger Bildpunkt würde in Bloom und Spiegel zu einem ganzen Fleck
+ShaderChunk.opaque_fragment += '\nif (any(isnan(gl_FragColor)) || any(isinf(gl_FragColor))) gl_FragColor = vec4(min(diffuseColor.rgb, vec3(1.0)) * 0.3, 1.0);';
 ShaderChunk.normal_fragment_maps += `
 #ifdef KORN
   #ifndef STOFF
@@ -168,7 +173,11 @@ const CUT = 14; // springt die Kamera so weit, ist es ein Schnitt und keine Bewe
 export class Grafik {
   constructor(renderer, scene, camera) {
     Object.assign(this, { renderer, scene, camera });
-    this.level = 'hoch';
+    this.level = 'mittel';
+    this.share = 1; // Anteil der Auflösung, nur die Automatik senkt ihn
+    this.start = 1; // erste Sprosse der Automatik, main.js merkt sich die letzte
+    this.rung = this.start;
+    this.top = 0; // höher ging es schon einmal nicht flüssig
     this.auto = true;
     this.times = [];
     this.warm = 0;
@@ -377,14 +386,17 @@ export class Grafik {
   }
 
   get spec() { return LEVELS[this.level]; }
-  get ratio() { return Math.min(devicePixelRatio, this.spec.ratio); }
+  get ratio() { return Math.min(devicePixelRatio, this.spec.ratio) * this.share; }
 
   // 'auto' oder eine feste Stufe
   choose(name) {
     this.auto = name === 'auto';
     this.times = [];
     this.warm = 0;
-    this.setLevel(this.auto ? 'hoch' : name);
+    this.calm = 0;
+    this.top = 0;
+    if (this.auto) this.climb(this.start);
+    else { this.share = 1; this.setLevel(name); }
   }
 
   setLevel(name) {
@@ -394,14 +406,32 @@ export class Grafik {
     this.onLevel?.();
   }
 
+  climb(rung) {
+    this.rung = rung;
+    const [level, share] = RUNGS[rung];
+    const sized = share !== this.share;
+    this.share = share;
+    if (level !== this.level) this.setLevel(level);
+    else if (sized) this.onSize?.();
+  }
+
   // Dauer jedes gezeigten Bildes. Die ersten Sekunden zählen nicht, da übersetzt der Browser noch
   measure(dt) {
     if (!this.auto || document.hidden || (this.warm += Math.min(dt, 0.25)) < 6) return;
     this.times.push(dt);
     if (this.times.length < 150) return;
-    const next = calmer(this.level, this.times);
+    const mean = usual(this.times);
     this.times = [];
-    if (next !== this.level) { this.warm = 3; this.setLevel(next); }
+    if (mean === null) return;
+    this.calm = mean < SMOOTH ? this.calm + 1 : 0;
+    let next = this.rung;
+    if (mean > SLOW && next < RUNGS.length - 1) this.top = ++next;
+    else if (this.calm > 1 && next > this.top) next--;
+    if (next === this.rung) return;
+    this.warm = 3;
+    this.calm = 0;
+    this.climb(next);
+    this.onRung?.(next);
   }
 
   build() {
@@ -448,7 +478,6 @@ export class Grafik {
   // mirror: { level, near } für spiegelung.js; light: { sun, wide, bulbs }; keep: Abstand der Figur zur Kamera; dt: Sekunden seit dem letzten Bild
   render(time, { night = 0, indoor = false, mirror = null, light = null, keep = 8, dt = 1 / 60 } = {}) {
     const { renderer, scene, camera, picture, shades, glows, beams } = this;
-    stoffWerte.stoffTilt.value || backen(renderer);
     if (!this.hdr) { renderer.render(scene, camera); this.calls = renderer.info.render.calls; return; }
     if (mirror) this.mirror.update(mirror.level, mirror.near);
     renderer.setRenderTarget(picture);
@@ -565,6 +594,10 @@ export class Sonnenschatten {
       cam.updateProjectionMatrix();
     };
     reach(sun, NEAR, 300);
+    sun.shadow.autoUpdate = false;
+    this.every = 1; // naher Schatten in jedem wievielten Bild
+    this.count = 0;
+    this.last = new THREE.Vector3(0, 1e6, 0);
     this.wide = new THREE.DirectionalLight(0xffffff, 0); // wirft nur Schatten
     this.wide.castShadow = true;
     this.wide.shadow.mapSize.set(2048, 2048);
@@ -578,8 +611,10 @@ export class Sonnenschatten {
     this.wait = 0;
   }
 
-  resolve(size) {
+  resolve(size, every = 1) {
     const { shadow } = this.sun;
+    this.every = every;
+    shadow.needsUpdate = true;
     if (shadow.mapSize.x === size) return;
     shadow.mapSize.set(size, size);
     shadow.map?.dispose();
@@ -594,7 +629,9 @@ export class Sonnenschatten {
   }
 
   update(dt, focus) {
-    const { sun, wide, center } = this;
+    const { sun, wide, center, last } = this;
+    if (this.count++ % this.every === 0 || last.distanceTo(focus) > 6) sun.shadow.needsUpdate = true; // schnell unterwegs: jedes Bild
+    last.copy(focus);
     sun.target.position.copy(this.snap(focus, NEAR * 2 / sun.shadow.mapSize.x));
     sun.position.copy(sun.target.position).addScaledVector(this.way, 150);
     // Die große Karte zeichnet die ganze Stadt. Sie entsteht nur neu, wenn die Figur ein Stück weiter ist

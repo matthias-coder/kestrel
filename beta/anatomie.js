@@ -9,7 +9,16 @@ const bell = (v, middle, width) => Math.exp(-(((v - middle) / width) ** 2));
 // swell(a, y) = zusätzliche Wölbung, a = Winkel um die Senkrechte: 0 vorn, PI/2 rechts, PI hinten
 export function surface(rings, { swell = null, square = 2.25 } = {}) {
   const rows = [...rings].map(r => [...r, 0].slice(0, 5)).sort((a, b) => a[0] - b[0]);
+  const measured = new Map();
   const measure = y => {
+    let size = measured.get(y);
+    if (!size) {
+      if (measured.size > 400) measured.clear();
+      measured.set(y, size = sized(y));
+    }
+    return size;
+  };
+  const sized = y => {
     if (y <= rows[0][0]) return rows[0].slice(1);
     if (y >= rows.at(-1)[0]) return rows.at(-1).slice(1);
     const i = rows.findIndex(r => r[0] > y) - 1;
@@ -140,12 +149,20 @@ export function panel(face, outline, { turn = 0, y = 0, lift = 0.008, thick = 0.
     const flat = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: true, bevelSize: edge, bevelOffset: -edge, bevelThickness: edge, bevelSegments: 1, steps: 1, curveSegments: 6 });
     const vertices = refine(flat.index ? flat.toNonIndexed() : flat, 0.042);
     flat.dispose();
+    const spots = new Map(); // Nachbardreiecke teilen sich Ecken; jede wird nur einmal auf den Körper gelegt
     for (let i = 0; i < vertices.length; i += 3) {
       for (const [px, py, pz, nx, ny, nz] of [vertices[i], vertices[i + 2], vertices[i + 1]]) { // Drehsinn kehrt sich beim Auflegen um
-        const a = turn + px / r;
-        const { around, up, out } = face.frame(a, y + py, base + pz);
-        positions.push(...face.at(a, y + py, base + pz));
-        normals.push(...around.multiplyScalar(nx).addScaledVector(up, ny).addScaledVector(out, nz).normalize());
+        const key = `${px},${py},${pz}`;
+        let spot = spots.get(key);
+        if (!spot) {
+          const a = turn + px / r;
+          spots.set(key, spot = { at: face.at(a, y + py, base + pz), ...face.frame(a, y + py, base + pz) });
+        }
+        const { at, around, up, out } = spot;
+        const [x_, y_, z_] = [around.x * nx + up.x * ny + out.x * nz, around.y * nx + up.y * ny + out.y * nz, around.z * nx + up.z * ny + out.z * nz];
+        const l = hypot(x_, y_, z_) || 1;
+        positions.push(at.x, at.y, at.z);
+        normals.push(x_ / l, y_ / l, z_ / l);
         uvs.push(px * 2, py * 2);
         deep.push(pz <= height * 0.5 ? shade : 0);
       }

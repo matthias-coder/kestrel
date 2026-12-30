@@ -97,7 +97,7 @@ const enter = async name => {
   const page = await context.newPage();
   page.on('pageerror', error => problems.push(`${name}: ${error.message}`));
   await page.goto(`http://127.0.0.1:${server.address().port}/beta/`);
-  await page.waitForFunction(() => window.game);
+  await page.waitForFunction(() => window.game, null, { timeout: 90000, polling: 200 });
   await page.addStyleTag({ content: 'canvas { display: none !important; }' });
   await page.evaluate(name => {
     document.querySelector('#startButton').click();
