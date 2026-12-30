@@ -87,14 +87,14 @@ const BAKE = `
 
   float density(vec3 p, float rise, bool fine) {
     vec3 q = p + vec3(drift.x, 0.0, drift.y);
-    float cover = texture(noise, vec3(q.xz / 21000.0, 0.31)).r * 0.65 + texture(noise, vec3(q.zx / 9000.0, 0.77)).r * 0.35;
+    float cover = textureLod(noise, vec3(q.xz / 21000.0, 0.31), 0.0).r * 0.65 + textureLod(noise, vec3(q.zx / 9000.0, 0.77), 0.0).r * 0.35;
     cover = smoothstep(0.43, 0.68, cover);
     if (cover < 0.02) return 0.0;
     float shape = smoothstep(0.0, 0.10, rise) * (1.0 - smoothstep(0.25 + 0.5 * cover, 0.5 + 0.55 * cover, rise));
-    float body = texture(noise, vec3(q.x, q.y * 1.25 + age * 3.0, q.z) / 5200.0).r;
+    float body = textureLod(noise, vec3(q.x, q.y * 1.25 + age * 3.0, q.z) / 5200.0, 0.0).r;
     float d = clamp((body * shape - (1.0 - cover * 0.66)) / (cover * 0.66), 0.0, 1.0);
     if (d <= 0.0 || !fine) return d;
-    float crumbs = texture(noise, vec3(q.x, q.y - age * 5.0, q.z) / 2100.0).g * 0.6 + texture(noise, q.zxy / 640.0).g * 0.4;
+    float crumbs = textureLod(noise, vec3(q.x, q.y - age * 5.0, q.z) / 2100.0, 0.0).g * 0.6 + textureLod(noise, q.zxy / 640.0, 0.0).g * 0.4;
     // Unten ausgefranst, oben blumenkohlartig
     d -= mix(crumbs, 1.0 - crumbs, clamp(rise * 6.0, 0.0, 1.0)) * 0.62 * (1.0 - d);
     return smoothstep(0.0, 0.42, d) * 0.9;

@@ -311,17 +311,17 @@ const frozenLook = ({ nano, livery }) => ({
 
 // Standbilder bewegen sich nicht: alle Teile eines Materials werden ein Netz, sonst kostet jeder Anzug im Regal Hunderte Zeichenaufrufe
 const forget = function () { this.array = null; };
-function melt(figure) {
-  figure.updateMatrixWorld(true);
-  const home = figure.matrixWorld.clone().invert();
+function melt(source, twin) {
+  source.updateMatrixWorld(true);
+  const figure = new THREE.Group().copy(source, false);
+  const home = source.matrixWorld.clone().invert();
   const groups = new Map();
   const collect = o => {
-    if (!o.visible && o !== figure) return;
-    if (o.isMesh && o.geometry.attributes.position?.count) groups.set(o.material, [...groups.get(o.material) ?? [], o]);
+    if (!o.visible && o !== source) return;
+    if (o.isMesh && o.material.blending !== THREE.AdditiveBlending && o.geometry.attributes.position?.count) groups.set(o.material, [...groups.get(o.material) ?? [], o]);
     for (const child of o.children) collect(child);
   };
-  collect(figure);
-  figure.clear();
+  collect(source);
   const v = new THREE.Vector3();
   const [matrix, turn] = [new THREE.Matrix4(), new THREE.Matrix3()];
   for (const [material, meshes] of groups) {
@@ -354,10 +354,12 @@ function melt(figure) {
     geometry.computeBoundingSphere();
     // Nach dem Hochladen braucht nur noch die Grafikkarte die Daten
     for (const attribute of [geometry.index, ...Object.values(geometry.attributes)]) attribute.onUpload(forget);
-    const mesh = new THREE.Mesh(geometry, material);
+    const mesh = new THREE.Mesh(geometry, twin(material));
     mesh.castShadow = meshes[0].castShadow;
     figure.add(mesh);
   }
+  figure.visible = true;
+  return figure;
 }
 
 export class Player {
@@ -2201,25 +2203,22 @@ export class Player {
     this.setSuit(index);
     this.heading = 0;
     this.animate(0.016, { forward: 0, right: 0, up: 0, boost: false }, { yaw: 0, pitch: 0 });
-    const copy = this.group.clone(true);
     const materials = new Map();
-    copy.traverse(o => {
+    const twin = material => {
+      if (!materials.has(material)) {
+        const other = material.clone();
+        // Kopien verlieren den Lack-Shader; er bekommt sie hier mit festen Werten, damit das Regal den Anzugwechsel nicht mitmacht
+        if (material === this.armor || material === this.trim) growable(other, frozenLook(this));
+        materials.set(material, other);
+      }
+      return materials.get(material);
+    };
+    const copy = whole ? this.group.clone(true) : melt(this.group, twin);
+    if (whole) copy.traverse(o => {
       if (!o.isMesh) return;
       if (o.material.blending === THREE.AdditiveBlending) o.visible = false;
-      if (!materials.has(o.material)) {
-        const twin = o.material.clone();
-        // Kopien verlieren den Lack-Shader; er bekommt sie hier mit festen Werten, damit das Regal den Anzugwechsel nicht mitmacht
-        if (o.material === this.armor || o.material === this.trim) growable(twin, frozenLook(this));
-        materials.set(o.material, twin);
-      }
-      o.material = materials.get(o.material);
+      o.material = twin(o.material);
     });
-    if (!whole) {
-      const spare = [];
-      copy.traverse(o => { if (o.isMesh && !o.visible && !o.children.length) spare.push(o); });
-      for (const mesh of spare) mesh.removeFromParent();
-      melt(copy);
-    }
     this.heading = heading;
     this.suited = suited;
     this.setSuit(worn);

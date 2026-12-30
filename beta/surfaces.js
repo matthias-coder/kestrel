@@ -28,6 +28,9 @@ const NOISE = `
     return mix(vec3(0.07, 0.065, 0.085), high, smoothstep(-0.45, 0.06, way.y));
   }
 `;
+// Richtung einer Fläche aus ihren Ableitungen. Genau von der Kante gesehen sind die null; ohne den winzigen Zusatz käme NaN heraus,
+// das der Spiegel in seinen unscharfen Stufen zu schwarzen Flecken ausbreitet
+const QUER = 'vec3 quer(vec3 p) { vec3 c = cross(dFdx(p), dFdy(p)); return c / max(length(c), 1e-20); }';
 const SUN = 'normalize(vec3(80.0, 75.0, 5.0))';
 
 // Himmel aus der Umgebungskarte (HDR, samt Wolken), nach unten hin die dunkle Stadt
@@ -73,7 +76,7 @@ function extend(material, key, { uniforms = {}, vertexHead = '', vertex = '', he
         vSpot = (modelMatrix * spot).xyz;
         ${vertex}`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vSpot;\n${NOISE}\n${stoff ? STOFF_GLSL : ''}\n${mirror ? SPIEGEL_GLSL : ''}\n${head}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vSpot;\n${QUER}\n${NOISE}\n${stoff ? STOFF_GLSL : ''}\n${mirror ? SPIEGEL_GLSL : ''}\n${head}`)
       .replace('#include <envmap_physical_pars_fragment>', `#include <envmap_physical_pars_fragment>\n${HIMMEL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nfloat far = length(vViewPosition);\n${color}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${stoff ? 'roughnessFactor = stoffRau(roughnessFactor);' : ''}\n${rough}`)
@@ -87,7 +90,7 @@ function extend(material, key, { uniforms = {}, vertexHead = '', vertex = '', he
 
 // Textur von der Seite, zu der die Fläche schaut. Setzt uv und Richtungen für stoff()
 const seite = (name, top = name) => `{
-  vec3 lie = abs(normalize(cross(dFdx(vSpot), dFdy(vSpot))));
+  vec3 lie = abs(quer(vSpot));
   bool top_ = lie.y > 0.7;
   float wide_ = top_ ? ${meter(top)} : ${meter(name)};
   vec2 uv_ = (top_ ? vSpot.xz : lie.x > lie.z ? vSpot.zy : vSpot.xy) / wide_;
@@ -102,7 +105,7 @@ export function weathered(material, strength = 1, kind = material.metalness > 0.
     stoff: true,
     color: `{
       float along = vSpot.x + vSpot.z;
-      bool flat_ = abs(normalize(cross(dFdx(vSpot), dFdy(vSpot))).y) > 0.7;
+      bool flat_ = abs(quer(vSpot).y) > 0.7;
       float stain = layers(flat_ ? vSpot.xz * 0.4 : vec2(along * 0.45, vSpot.y * 0.4)) - 0.5;
       float streak = flat_ ? -0.6 * joints(vSpot.xz / 1.6, 0.02) : noise(vec2(along * 1.9, vSpot.y * 0.09)) - 0.5;
       diffuseColor.rgb *= 1.0 + ${power} * (stain * 0.5 + streak * 0.35);
@@ -268,7 +271,7 @@ export function coastMaterial() {
     stoff: true,
     color: `{
       vec2 p = vSpot.xz;
-      float up = abs(normalize(cross(dFdx(vSpot), dFdy(vSpot))).y);
+      float up = abs(quer(vSpot).y);
       float fine = 1.0 - smoothstep(30.0, 140.0, far);
       float broad = layers(p * 0.03);
       float blot = layers(p * 0.3);
@@ -540,7 +543,7 @@ export function windowed(material, glass = false) {
     stoff: true,
     head: 'float glassy = 0.0; float lit = 0.0; vec3 face = vec3(0.0, 1.0, 0.0);',
     color: `{
-      face = normalize(cross(dFdx(vSpot), dFdy(vSpot)));
+      face = quer(vSpot);
       if (abs(face.y) < 0.6) {
         vec2 side = normalize(vec2(-face.z, face.x));
         vec2 room = vec2(${glass ? '1.6, 3.6' : '2.3, 3.4'});

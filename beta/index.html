@@ -21,6 +21,22 @@
   dt { font-weight: 700; color: var(--glow); }
   button { padding: 14px 30px; border: 0; border-radius: 6px; background: var(--glow); color: var(--ink); font: inherit; font-size: 18px; font-weight: 700; line-height: 1; cursor: pointer; }
   button:hover { background: #a9d8ff; }
+  /* Ladebildschirm: steht schon im HTML, damit er vor dem ersten Skript zu sehen ist */
+  #load { position: fixed; inset: 0; z-index: 50; display: grid; align-content: end; gap: 14px; padding: 8vmin; overflow: hidden; background: radial-gradient(120% 90% at 78% 18%, #6d5668 0%, #353a63 42%, #171b36 100%); transition: opacity .5s; }
+  #load.done { opacity: 0; pointer-events: none; }
+  #load h2 { font-size: clamp(48px, 9vw, 112px); line-height: .95; font-weight: 800; letter-spacing: -.03em; }
+  #loadTip { min-height: 2.8em; max-width: 46ch; font-size: 18px; }
+  #load .row { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; font-weight: 700; }
+  #loadShare { font-size: 28px; line-height: 1; color: var(--glow); font-variant-numeric: tabular-nums; }
+  #loadBar { position: relative; height: 8px; overflow: hidden; background: rgb(244 239 228 / .16); }
+  #loadBar i { position: absolute; inset: 0; background: var(--glow); transform: scaleX(var(--load, 0)); transform-origin: left; transition: transform .25s; }
+  /* läuft auf der Grafikkarte weiter, auch wenn das Skript gerade rechnet */
+  #loadBar::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgb(255 255 255 / .55), transparent); transform: translateX(-100%); animation: sweep 1.6s linear infinite; }
+  @keyframes sweep { to { transform: translateX(100%); } }
+  #load.failed #loadBar { display: none; }
+  #load.failed #loadShare { display: none; }
+  #load button { justify-self: start; }
+  @media (prefers-reduced-motion: reduce) { #loadBar::after { animation: none; } #load, #loadBar i { transition: none; } }
   button:focus-visible { outline: 3px solid var(--bone); outline-offset: 3px; }
 
   #room { position: absolute; right: 8vmin; bottom: 8vmin; width: 330px; display: grid; gap: 12px; padding: 20px 22px 22px; border-radius: 8px; background: rgb(28 33 64 / .9); }
@@ -447,7 +463,7 @@
  "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
   "./abilities.js": "./abilities.js?v=f3ae455a49",
-  "./anatomie.js": "./anatomie.js?v=877954df9a",
+  "./anatomie.js": "./anatomie.js?v=75485471ec",
   "./audio.js": "./audio.js?v=769aa4b2fc",
   "./auras.js": "./auras.js?v=f1ee02f8a5",
   "./ausweis.js": "./ausweis.js?v=2ddf65f364",
@@ -475,7 +491,7 @@
   "./gadgets.js": "./gadgets.js?v=e8fd6d1868",
   "./garderobe.js": "./garderobe.js?v=e879757704",
   "./goldkraft.js": "./goldkraft.js?v=f9f0562764",
-  "./grafik.js": "./grafik.js?v=941736fd35",
+  "./grafik.js": "./grafik.js?v=19e2a3021f",
   "./hall.js": "./hall.js?v=a43e40901f",
   "./hammer.js": "./hammer.js?v=a2cc80ab66",
   "./held.js": "./held.js?v=b40a9b1096",
@@ -487,17 +503,18 @@
   "./kraftanzeige.js": "./kraftanzeige.js?v=04a6f83802",
   "./kueste.js": "./kueste.js?v=c1af48ded3",
   "./lab.js": "./lab.js?v=577385c8ae",
+  "./laden.js": "./laden.js?v=deeb004a1b",
   "./launch.js": "./launch.js?v=5be7b7c1ae",
   "./legion.js": "./legion.js?v=8a95511122",
   "./lichtkraft.js": "./lichtkraft.js?v=e1ccb2011b",
-  "./main.js": "./main.js?v=5aac1a59cc",
+  "./main.js": "./main.js?v=5409cfdbd8",
   "./map.js": "./map.js?v=4ff76f71e6",
   "./masken.js": "./masken.js?v=d3c68384d2",
   "./mates.js": "./mates.js?v=2ffa22b152",
   "./missions.js": "./missions.js?v=7278c8ec34",
   "./mods.js": "./mods.js?v=d3a1c0eac9",
   "./net.js": "./net.js?v=31ff7a41a5",
-  "./player.js": "./player.js?v=acee03ac45",
+  "./player.js": "./player.js?v=b7e1fb8a0b",
   "./pruefbild.js": "./pruefbild.js?v=499a0b04e5",
   "./rig.js": "./rig.js?v=4a8a7b28f1",
   "./rush.js": "./rush.js?v=604492731c",
@@ -506,7 +523,7 @@
   "./sentrywerte.js": "./sentrywerte.js?v=65e9a12de1",
   "./skills.js": "./skills.js?v=f9ef5ea7d5",
   "./skilltree.js": "./skilltree.js?v=80201774ed",
-  "./sky.js": "./sky.js?v=36681224e8",
+  "./sky.js": "./sky.js?v=5c76d49cf4",
   "./sonder.js": "./sonder.js?v=0ea982d24c",
   "./spezial.js": "./spezial.js?v=0a92c957b2",
   "./spiegel.js": "./spiegel.js?v=e9f26e2f44",
@@ -514,11 +531,11 @@
   "./spinnen.js": "./spinnen.js?v=0e8b2ce267",
   "./squad.js": "./squad.js?v=1d49978953",
   "./station.js": "./station.js?v=91591837f1",
-  "./stoffe.js": "./stoffe.js?v=37b81890e7",
+  "./stoffe.js": "./stoffe.js?v=c67795279d",
   "./streets.js": "./streets.js?v=414d85c27d",
   "./suithud.js": "./suithud.js?v=3d8303a507",
   "./suits.js": "./suits.js?v=2087cd9bad",
-  "./surfaces.js": "./surfaces.js?v=7058495c47",
+  "./surfaces.js": "./surfaces.js?v=84f6a50d1e",
   "./terminal.js": "./terminal.js?v=400e362553",
   "./tower.js": "./tower.js?v=133e163498",
   "./track.js": "./track.js?v=487b9a1cdc",
@@ -604,9 +621,34 @@
 
   <i id="gloom"></i><i id="glare"></i>
   <div id="cine" hidden><i id="cineFlash"></i><b id="cineName"></b><small><kbd>Enter</kbd>Überspringen</small></div>
+  <section id="load" aria-label="Laden">
+    <h2>Kestrel BETA</h2>
+    <p id="loadTip"></p>
+    <div class="row"><span id="loadStep" role="status">Spieldateien werden geholt</span><span id="loadShare">0 %</span></div>
+    <div id="loadBar"><i></i></div>
+    <button id="loadAgain" type="button" hidden>Neu laden</button>
+  </section>
+  <script>
+    // Ohne Module, damit auch deren Ladefehler ankommen
+    {
+      const $ = id => document.getElementById(id);
+      const fail = text => {
+        if ($('load').hidden || $('load').classList.contains('done')) return;
+        $('load').classList.add('failed');
+        $('loadStep').textContent = 'Das Spiel konnte nicht starten';
+        $('loadTip').textContent = text;
+        $('loadAgain').hidden = false;
+      };
+      $('loadAgain').onclick = () => location.reload();
+      addEventListener('error', event => fail(event.message
+        ? /WebGL/i.test(event.message) ? 'Der Browser bekommt keinen Zugriff auf die Grafikkarte. Schließ ihn ganz, öffne ihn neu und prüf, ob die Hardwarebeschleunigung in den Einstellungen an ist.' : `Fehler: ${event.message}`
+        : 'Eine Spieldatei kam nicht an. Prüf die Internetverbindung und lade neu.'), true);
+      addEventListener('unhandledrejection', event => fail(`Fehler: ${event.reason?.message ?? event.reason}`));
+    }
+  </script>
   <main id="start">
     <h1>Kestrel BETA</h1>
-    <small id="stand">Stand 30.12.26, 13:54</small>
+    <small id="stand">Stand 30.12.26, 16:04</small>
     <p>Wähl in der Halle unter dem Turm deinen Anzug, flieg durch New York und hilf, wo du gebraucht wirst.</p>
     <dl>
       <dt>Maus</dt><dd>Blick- und Flugrichtung</dd>
@@ -630,7 +672,7 @@
       <dt>M, + / -</dt><dd>Ton an / aus, lauter / leiser</dd>
       <dt>R / Esc</dt><dd>Neustart / Maus freigeben</dd>
     </dl>
-    <div class="launchrow"><button id="startButton">Halle betreten</button><button id="graphics" type="button" title="Automatisch wählt die Stufe nach der Bildrate">Grafik: Automatisch</button><label class="volume">Lautstärke<input id="volumeStart" type="range" min="0" max="100" step="5"><output></output></label></div>
+    <div class="launchrow"><button id="startButton" disabled>Halle betreten</button><button id="graphics" type="button" title="Automatisch wählt die Stufe nach der Bildrate">Grafik: Automatisch</button><label class="volume">Lautstärke<input id="volumeStart" type="range" min="0" max="100" step="5"><output></output></label></div>
     <section id="room" aria-labelledby="roomTitle">
       <h2 id="roomTitle">Mit Freunden fliegen</h2>
       <label>Dein Name<input id="pilotName" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Pilot"></label>
