@@ -1,7 +1,7 @@
 // kueste.js – die Küste von Malibu am Westufer des Hudson: Strand, Klippen, Berge, Küstenstraße, Strandhäuser, Palmen
 import * as THREE from 'three';
 import { merge } from './dronemodels.js';
-import { coastMaterial, leafMaterial, roadMaterial, surfMaterial, weathered } from './surfaces.js';
+import { coastMaterial, leafMaterial, roadMaterial, shining, surfMaterial, weathered } from './surfaces.js';
 
 const { lerp, smoothstep, clamp } = THREE.MathUtils;
 const { sin, cos, abs, hypot, exp, PI } = Math;
@@ -87,6 +87,12 @@ export function coastHeight(x, z) {
   }
   const pit = outside(u, v, -26.5, 32, -14.5, 15);
   return pit < 1.6 ? lerp(Math.min(h, VILLA.shop - 0.9), h, smoothstep(pit, 0.2, 1.6)) : h;
+}
+
+// Wächst hier Rasen? Gleicher Umriss wie in coastMaterial, Wege und Haus ausgespart
+export function lawnAt(x, z, y) {
+  const [u, v] = [x - VILLA.x, z - VILLA.z];
+  return y > 45 && hypot((x + 360) * 0.85, z + 545) < 68 && !DRIVES.some(path => along(path, x, z)[0] < 5.2) && hypot(x - HELIPAD.x, z - HELIPAD.z) > 16 && outside(u, v, -26.5, 32, -14.5, 15) > 1.5;
 }
 
 // Für die Karte
@@ -280,7 +286,7 @@ export function buildCoast(world) {
     dummy.scale.y = p.h + 0.8;
     round(p.x, p.z, 0.3, p.y - 1, p.y + p.h);
   });
-  many(fronds(), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, side: THREE.DoubleSide }), tall, p => {
+  many(fronds(), shining(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, side: THREE.DoubleSide })), tall, p => {
     dummy.position.set(p.x, p.y + p.h, p.z);
     dummy.rotation.y = p.lean;
     dummy.scale.setScalar(0.85 + random() * 0.35);

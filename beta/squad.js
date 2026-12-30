@@ -219,6 +219,13 @@ export class Squad {
     const next = position.clone().addScaledVector(velocity, dt);
     if (next.y < roof(next.x, next.z) - 2) { // Wand voraus: auf der Stelle steigen
       velocity.set(0, Math.max(18, speed), 0);
+      if (world.floorAt(position.x, position.z) > position.y) { // Gesims oder Balkon über ihr: erst darunter hervor
+        const at = (x, z, k) => this.probe.set(position.x + x * k, position.y, position.z + z * k);
+        const ways = [0, 1, 2, 3, 4, 5, 6, 7].map(i => [Math.cos(i * 0.785), Math.sin(i * 0.785)]);
+        const open = far => ways.find(([x, z]) => world.floorAt(position.x + x * far, position.z + z * far) < position.y && [0.2, 0.4, 0.6, 0.8, 1].every(k => !world.blocked(at(x, z, k * far))));
+        const out = open(0.8) ?? open(1.6) ?? open(3) ?? open(6) ?? open(12);
+        if (out) velocity.set(out[0] * 18, 0, out[1] * 18);
+      }
       next.copy(position).addScaledVector(velocity, dt);
     }
     if (ceiling < world.ceiling && next.y > ceiling + 2) next.y = Math.min(next.y, Math.max(ceiling + 2, position.y));

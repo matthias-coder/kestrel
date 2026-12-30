@@ -24,6 +24,8 @@ import { Terminal } from './terminal.js';
 import { Dresser } from './rig.js';
 import { Sentry } from './sentry.js';
 import { DevTools } from './befehle.js';
+import { HALME } from './bewuchs.js';
+import { GROUND, landHeight } from './city.js';
 import { Spiders } from './spinnen.js';
 import { Konsole } from './konsole.js';
 import { HitboxView } from './pruefbild.js';
@@ -31,7 +33,7 @@ import { Pass } from './ausweis.js';
 import { SkillTree } from './skilltree.js';
 import { Missions, STORE as QUEST_STORE } from './missions.js';
 import { Board, metres, questIcon } from './board.js';
-import { Lift, TOWER } from './tower.js';
+import { Lift, TOWER, VAULT } from './tower.js';
 import { Launch } from './launch.js';
 import { CityMap } from './map.js';
 import { Grafik, LEVELS } from './grafik.js';
@@ -58,19 +60,32 @@ const helmet = new HelmetHud($('helmet'));
 const suitHud = new SuitHud($('suitHud'));
 const rush = new SpeedLines($('rush'));
 
-// Der Himmel spiegelt sich in der Rüstung
+// Der Himmel des Spiels als HDR-Umgebung: Er beleuchtet die Stadt und spiegelt sich in Rüstung, Glas und Wasser.
+// Sobald die Wolken fertig sind, entsteht die Karte neu, danach zieht sie in großen Abständen nach
 let environment;
+const studio = new THREE.Scene();
+studio.add(new THREE.Mesh(new THREE.SphereGeometry(50, 24, 24), world.sky.material));
 {
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const studio = new THREE.Scene();
-  studio.add(new THREE.Mesh(new THREE.SphereGeometry(50, 24, 24), world.sky.material));
   const lamp = new THREE.Mesh(new THREE.SphereGeometry(7, 16, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(14, 11, 8) }));
   lamp.position.copy(world.sunOffset).setLength(40);
   studio.add(lamp);
+}
+function captureSky() {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const old = environment;
   environment = pmrem.fromScene(studio, 0.02).texture;
   player.setEnvironment(environment);
   world.reflect(environment);
   pmrem.dispose();
+  old?.dispose();
+}
+captureSky();
+const skyWatch = { clear: false, at: 0 };
+function followSky() {
+  const { sky } = world;
+  if (world.underground || sky.uniforms.clouds.value < 1 || (skyWatch.clear && (grafik.level !== 'hoch' || world.time - skyWatch.at < 45))) return;
+  Object.assign(skyWatch, { clear: true, at: world.time });
+  captureSky();
 }
 
 // Anzüge ins Regal stellen, den Nano-Kern in seinen Reaktor hängen
@@ -1728,7 +1743,7 @@ resize();
 
 const GRAPHICS_STORE = 'kestrel-beta-grafik';
 const graphicsButton = $('graphics');
-grafik.onLevel = () => { world.shade.resolve(grafik.spec.shadow); resize(); showGraphics(); };
+grafik.onLevel = () => { for (const field of [world.city.gras, world.meadow]) field.setup(HALME[grafik.level]); world.city.fassaden.setup(grafik.spec.teile); world.shade.resolve(grafik.spec.shadow); resize(); showGraphics(); };
 function showGraphics() { graphicsButton.textContent = `Grafik: ${grafik.auto ? 'Automatisch' : grafik.spec.name}`; }
 function chooseGraphics(name) {
   grafik.choose(name);
@@ -1818,10 +1833,23 @@ function openKonsole() {
 }
 
 // Wolken weiterrechnen, dann das Bild. Die ersten entstehen schon, während man noch in der Halle steht
-function draw() {
+function draw(dt = 1 / 60) {
   if (!world.underground || world.sky.ready < 2) world.sky.update(renderer, world.time);
-  grafik.render(world.time, { night: world.nights.depth ?? 0, indoor: world.underground });
+  followSky();
+  const { x, y, z } = camera.position;
+  const land = landHeight(x, z);
+  const feet = player.position;
+  const outside = !world.underground;
+  world.city.gras.update(world.time, camera.position, feet, outside);
+  world.meadow.update(world.time, camera.position, feet, outside);
+  grafik.render(world.time, {
+    night: world.nights.depth ?? 0, indoor: world.underground, dt, keep: camera.position.distanceTo(feet),
+    light: { sun: world.sun, wide: world.shade.wide, bulbs: world.hall.bulbs },
+    // Halle: polierter Boden. Draußen: über Land die Pfützen, sonst der Fluss; auf den Hügeln von Malibu lohnt es sich nicht
+    mirror: outside ? { level: land > 0 && land < 8 ? GROUND : 0, near: y < 320 } : { level: VAULT.floor + 0.055, near: y < VAULT.ceiling && y > VAULT.floor },
+  });
 }
+grafik.hide = () => world.unmirrored;
 
 let mapWait = 0;
 const clock = new THREE.Clock();
@@ -1839,7 +1867,7 @@ renderer.setAnimationLoop(() => {
     if ((mapWait += dt) > 0.2) { mapWait = 0; map.drawBig(); }
     return;
   }
-  draw();
+  draw(raw);
 });
 
 if (LOCAL) window.game = Object.assign(access, { konsole, pass });

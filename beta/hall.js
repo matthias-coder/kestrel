@@ -5,6 +5,7 @@ import { TOWER, VAULT } from './tower.js';
 import { PROFILE } from './launch.js';
 import { buildRig } from './rig.js';
 import { buildLab } from './lab.js';
+import { floorMaterial } from './surfaces.js';
 import { buildTrack } from './track.js';
 
 const { lerp } = THREE.MathUtils;
@@ -307,7 +308,7 @@ export function buildHall(world) {
   // ---------- Podest mit Aufzug, darum Glasboden im Rautenmuster ----------
   const D = Math.PI / 4;
   const rot = (x, z) => [(x + z) * Math.SQRT1_2, (z - x) * Math.SQRT1_2];
-  const gloss = new THREE.MeshStandardMaterial({ color: 0x0c0f16, roughness: 0.12, metalness: 0.5 });
+  const gloss = floorMaterial(new THREE.MeshStandardMaterial({ color: 0x0c0f16, roughness: 0.12, metalness: 0.5 }));
   const TILE = 3.7;
   for (let i = -3; i <= 3; i++) {
     for (let j = -3; j <= 3; j++) {

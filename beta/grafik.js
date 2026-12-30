@@ -1,13 +1,16 @@
-// grafik.js – Bildausgabe: Nebel, Korn und Relief auf allen Flächen, Schatten in zwei Reichweiten, danach
-// Umgebungsschatten, Bloom und Farbstimmung. Die Szene entsteht dafür zuerst in einem HDR-Bild
+// grafik.js – Bildausgabe: Nebel, PBR-Texturen und Relief auf allen Flächen, Schatten in zwei Reichweiten, ebene Spiegelung,
+// danach Umgebungsschatten, Lichtstrahlen, Bewegungsunschärfe, Bloom und Farbstimmung. Die Szene entsteht zuerst in einem HDR-Bild
 import * as THREE from 'three';
+import { Spiegelung } from './spiegelung.js';
+import { STOFF_GLSL, backen, meter, schicht, stoffWerte } from './stoffe.js';
 
 const SUN = 'vec3(0.7287, 0.6832, 0.0455)'; // Richtung zur Sonne, wie sunOffset in world.js
 
 export const LEVELS = {
-  hoch: { name: 'Hoch', ratio: 2, samples: 4, corners: 12, shadow: 4096 },
-  mittel: { name: 'Mittel', ratio: 1.25, samples: 4, corners: 7, shadow: 2048 },
-  einfach: { name: 'Einfach', ratio: 1, samples: 2, corners: 0, shadow: 2048 },
+  // corners: Proben der Umgebungsschatten, rays: der Lichtstrahlen, blur: der Bewegungsunschärfe; mirror: [Anteil der Bildgröße, jedes wievielte Bild], fein: Reichweite der PBR-Texturen in Metern, teile: Anteil der Reichweite für Bauteile an Häusern
+  hoch: { name: 'Hoch', ratio: 2, samples: 4, corners: 16, shadow: 4096, rays: 24, blur: 9, mirror: [0.5, 1], fein: 420, teile: 1 },
+  mittel: { name: 'Mittel', ratio: 1.25, samples: 4, corners: 9, shadow: 2048, rays: 14, blur: 6, mirror: [0.4, 2], fein: 260, teile: 0.7 },
+  einfach: { name: 'Einfach', ratio: 1, samples: 2, corners: 0, shadow: 2048, rays: 0, blur: 0, mirror: [0, 1], fein: 45, teile: 0.35 },
 };
 const ORDER = Object.keys(LEVELS);
 const SLOW = 1 / 40; // Automatik schaltet herunter, wenn ein Bild im Schnitt länger dauert
@@ -53,18 +56,14 @@ ShaderChunk.fog_pars_fragment = `
 #endif`;
 ShaderChunk.fog_fragment = '#ifdef USE_FOG\n gl_FragColor.rgb = misty(gl_FragColor.rgb);\n#endif';
 
-// Korn und Relief: jede feste Fläche bekommt feines Rauschen in Farbe, Rauheit und Neigung.
+// PBR und Relief: jede feste Fläche bekommt aus stoffe.js Farbe, Rauheit und Neigung, außer sie wählt ihren Stoff selbst.
 // Dunkle Stellen der Zeichnung (Fugen, Fensterlaibung) liegen etwas tiefer, das Licht streift darüber
 ShaderChunk.bumpmap_pars_fragment += `
 #ifdef KORN
   float kornHeight = 0.0, kornNear = 0.0;
-  float kornHash(vec3 p) { p = fract(p * vec3(0.1031, 0.1137, 0.1379)); p += dot(p, p.yzx + 31.32); return fract((p.x + p.y) * p.z * 5.31 + p.x); }
-  float kornNoise(vec3 p) {
-    vec3 i = floor(p), f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(mix(kornHash(i), kornHash(i + vec3(1, 0, 0)), f.x), mix(kornHash(i + vec3(0, 1, 0)), kornHash(i + vec3(1, 1, 0)), f.x), f.y),
-      mix(mix(kornHash(i + vec3(0, 0, 1)), kornHash(i + vec3(1, 0, 1)), f.x), mix(kornHash(i + vec3(0, 1, 1)), kornHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
-  }
+  #ifndef STOFF
+    ${STOFF_GLSL}
+  #endif
   vec3 kornTilt(vec3 spot, vec3 n, float height, float face) {
     vec3 sx = dFdx(spot), sy = dFdy(spot);
     vec3 r1 = cross(sy, n), r2 = cross(n, sx);
@@ -79,20 +78,27 @@ ShaderChunk.roughnessmap_fragment += `
   {
     float away = length(vViewPosition);
     kornNear = 1.0 - smoothstep(22.0, 85.0, away);
-    if (kornNear > 0.0) {
+    float metal = metalness;
+    if (kornNear > 0.0) kornHeight = min(dot(diffuseColor.rgb, vec3(0.33)), 0.6) * 0.07 * (1.0 - metal);
+    #ifndef STOFF
       vec3 at = cameraPosition - vViewPosition * mat3(viewMatrix);
-      float fine = 1.0 - smoothstep(5.0, 24.0, away);
-      float coarse = kornNoise(at * 3.1) - 0.5;
-      float grain = fine > 0.0 ? (kornNoise(at * 27.0) - 0.5) * fine : 0.0;
-      float metal = metalness;
-      diffuseColor.rgb *= 1.0 + kornNear * (coarse * 0.16 + grain * 0.22) * (1.0 - 0.6 * metal);
-      roughnessFactor = clamp(roughnessFactor * (1.0 + kornNear * (coarse * 0.45 + grain * 0.25)), 0.05, 1.0);
-      kornHeight = (coarse * 0.012 + grain * 0.0045) * (1.0 - 0.7 * metal) + min(dot(diffuseColor.rgb, vec3(0.33)), 0.6) * 0.07 * (1.0 - metal);
-    }
+      vec3 lie = abs(normalize(cross(dFdx(at), dFdy(at))));
+      bool top_ = lie.y > 0.7;
+      float wide_ = metal > 0.4 ? ${meter('metall')} : top_ ? ${meter('platte')} : ${meter('putz')};
+      vec2 uv_ = (top_ ? at.xz : lie.x > lie.z ? at.zy : at.xy) / wide_;
+      if (!top_) { stoffU = lie.x > lie.z ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0); stoffV = vec3(0.0, 1.0, 0.0); }
+      stoff(uv_, dFdx(uv_), dFdy(uv_), metal > 0.4 ? ${schicht('metall')} : top_ ? ${schicht('platte')} : ${schicht('putz')});
+      stoffStark = 0.8 * (1.0 - smoothstep(60.0, 240.0, away));
+      diffuseColor.rgb *= stoffFarbe();
+      roughnessFactor = stoffRau(roughnessFactor);
+    #endif
   }
 #endif`;
 ShaderChunk.normal_fragment_maps += `
 #ifdef KORN
+  #ifndef STOFF
+    if (stoffStark > 0.0) normal = stoffNormal(normal);
+  #endif
   if (kornNear > 0.0) normal = normalize(mix(normal, kornTilt(-vViewPosition, normal, kornHeight, faceDirection), kornNear));
 #endif`;
 
@@ -136,7 +142,14 @@ export function roughen(roots, skip = new Set()) {
   const visit = object => {
     if (skip.has(object)) return;
     for (const material of [object.material].flat()) {
-      if (material?.isMeshStandardMaterial && !material.transparent && !material.userData.smooth) material.defines.KORN = '';
+      if (!material?.isMeshStandardMaterial || material.transparent || material.userData.smooth || 'KORN' in material.defines) continue;
+      material.defines.KORN = '';
+      if ('STOFF' in material.defines) continue;
+      const key = material.customProgramCacheKey();
+      const before = material.onBeforeCompile;
+      material.onBeforeCompile = function (shader, renderer) { before.call(this, shader, renderer); Object.assign(shader.uniforms, stoffWerte); };
+      material.customProgramCacheKey = () => `korn${key}`;
+      material.needsUpdate = true;
     }
     object.children.forEach(visit);
   };
@@ -149,6 +162,8 @@ const SCREEN = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(pos
 const pass = (uniforms, fragmentShader, more = {}) => new THREE.ShaderMaterial({ uniforms, vertexShader: SCREEN, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false, ...more });
 const slot = (value = null) => ({ value });
 const BLOOMS = 6;
+const LAMPS = 3;
+const CUT = 14; // springt die Kamera so weit, ist es ein Schnitt und keine Bewegung
 
 export class Grafik {
   constructor(renderer, scene, camera) {
@@ -183,12 +198,13 @@ export class Grafik {
         vec3 r = spot(vUv + vec2(texel.x, 0.0)) - p, l = p - spot(vUv - vec2(texel.x, 0.0));
         vec3 u = spot(vUv + vec2(0.0, texel.y)) - p, o = p - spot(vUv - vec2(0.0, texel.y));
         vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(o.z) ? u : o));
-        float radius = clamp(far_ * 0.055, 0.22, 3.2);
+        float close = clamp(far_ * 0.055, 0.22, 3.2);
         float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853;
         float hidden = 0.0;
         for (int i = 0; i < CORNERS; i++) {
           float part = (float(i) + 0.5) / float(CORNERS);
           float angle = turn + float(i) * 2.3999632;
+          float radius = mod(float(i), 3.0) < 0.5 ? close * 3.4 : close; // jede dritte Probe reicht weiter, für ganze Häuserschluchten
           float up = 1.0 - 0.85 * part;
           vec3 way = vec3(cos(angle) * sqrt(1.0 - up * up), sin(angle) * sqrt(1.0 - up * up), up);
           vec3 side = normalize(cross(n, abs(n.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
@@ -199,7 +215,7 @@ export class Grafik {
           hidden += step(radius * 0.02, gap) * smoothstep(0.0, 1.0, radius / max(gap, 0.001) * 0.7);
         }
         gl_FragColor = vec4(mix(1.0 - hidden / float(CORNERS), 1.0, smoothstep(160.0, 320.0, far_)), min(far_ / 320.0, 1.0), 0.0, 1.0);
-      }`, { defines: { CORNERS: 12 } });
+      }`, { defines: { CORNERS: 16 } });
     this.smooth = pass({ map: slot(), step_: slot(new THREE.Vector2()) }, `
       uniform sampler2D map; uniform vec2 step_; varying vec2 vUv;
       void main() {
@@ -213,6 +229,94 @@ export class Grafik {
         }
         gl_FragColor = vec4(sum / weight, mid.g, 0.0, 1.0);
       }`);
+
+    // Lichtstrahlen: Der Blick wandert in Schritten durch den Dunst und fragt überall die Schattenkarten, ob die Sonne hinkommt.
+    // In der Halle leuchtet stattdessen die Luft rund um die Lampen, das lässt sich ohne Schritte ausrechnen
+    this.beam = pass({
+      depth: slot(), inverse: slot(new THREE.Matrix4()), world: slot(new THREE.Matrix4()), eye: slot(new THREE.Vector3()), power: slot(1),
+      near: slot(), wide: slot(), nearView: slot(new THREE.Matrix4()), wideView: slot(new THREE.Matrix4()), indoor: slot(0),
+      lamps: slot(Array.from({ length: LAMPS }, () => new THREE.Vector3())), colors: slot(Array.from({ length: LAMPS }, () => new THREE.Vector3())),
+    }, `
+      #include <packing>
+      uniform sampler2D depth, near, wide; uniform mat4 inverse, world, nearView, wideView; uniform vec3 eye, lamps[${LAMPS}], colors[${LAMPS}]; uniform float power, indoor; varying vec2 vUv;
+      float open(vec3 p) {
+        vec3 a = (nearView * vec4(p, 1.0)).xyz;
+        vec2 off = abs(a.xy - 0.5) * 2.0;
+        if (max(off.x, off.y) < 0.95 && a.z < 1.0) return step(a.z - 0.002, unpackRGBAToDepth(texture2D(near, a.xy)));
+        vec3 b = (wideView * vec4(p, 1.0)).xyz;
+        off = abs(b.xy - 0.5) * 2.0;
+        if (max(off.x, off.y) > 0.98 || b.z > 1.0) return 1.0;
+        return step(b.z - 0.0015, unpackRGBAToDepth(texture2D(wide, b.xy)));
+      }
+      void main() {
+        vec4 v = inverse * vec4(vec3(vUv, texture2D(depth, vUv).r) * 2.0 - 1.0, 1.0);
+        vec3 q = v.xyz / v.w;
+        float far_ = length(q);
+        vec3 way = normalize((world * vec4(q, 0.0)).xyz);
+        vec3 sum = vec3(0.0);
+        if (indoor > 0.5) {
+          float end = min(far_, 60.0);
+          for (int i = 0; i < ${LAMPS}; i++) {
+            vec3 to = lamps[i] - eye;
+            float b = dot(to, way), h = sqrt(max(dot(to, to) - b * b, 0.6));
+            sum += colors[i] * (atan((end - b) / h) + atan(b / h)) / h;
+          }
+          sum *= 0.00075;
+        } else if (power > 0.01) {
+          float end = min(far_, 460.0);
+          float dice = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+          float last = 0.0;
+          for (int i = 0; i < RAYS; i++) {
+            float k = (float(i) + 1.0) / float(RAYS);
+            float next = end * k * k; // nah feiner als fern
+            vec3 p = eye + way * mix(last, next, dice);
+            float dense = exp(-max(p.y, 0.0) / 95.0) * exp(-next * 0.0016);
+            sum += open(p) * dense * (next - last);
+            last = next;
+          }
+          float c = dot(way, ${SUN});
+          float g = 0.74;
+          float phase = 0.1 + 0.9 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5) * 0.16;
+          sum *= vec3(1.0, 0.74, 0.46) * phase * 0.0042 * power;
+        }
+        gl_FragColor = vec4(sum, min(far_ / 320.0, 1.0));
+      }`, { defines: { RAYS: 24 } });
+    this.soften = pass({ map: slot(), step_: slot(new THREE.Vector2()) }, `
+      uniform sampler2D map; uniform vec2 step_; varying vec2 vUv;
+      void main() {
+        vec4 mid = texture2D(map, vUv);
+        vec3 sum = mid.rgb; float weight = 1.0;
+        for (int i = -4; i <= 4; i++) {
+          if (i == 0) continue;
+          vec4 s = texture2D(map, vUv + step_ * float(i));
+          float w = exp(-float(i * i) * 0.09) * (1.0 - smoothstep(0.0, 0.03 + mid.a * 0.25, abs(s.a - mid.a)));
+          sum += s.rgb * w; weight += w;
+        }
+        gl_FragColor = vec4(sum / weight, mid.a);
+      }`);
+
+    // Bewegungsunschärfe: Wo lag dieser Bildpunkt im letzten Bild? Entlang dieser Strecke wird gemittelt. Die Figur bleibt scharf
+    this.smear = pass({ map: slot(), depth: slot(), inverse: slot(new THREE.Matrix4()), before: slot(new THREE.Matrix4()), amount: slot(0), keep: slot(8) }, `
+      uniform sampler2D map, depth; uniform mat4 inverse, before; uniform float amount, keep; varying vec2 vUv;
+      float loose(vec2 uv) { vec4 v = inverse * vec4(vec3(uv, texture2D(depth, uv).r) * 2.0 - 1.0, 1.0); return smoothstep(keep, keep * 1.6 + 2.0, -v.z / v.w); }
+      void main() {
+        vec3 c = texture2D(map, vUv).rgb;
+        vec4 at = vec4(vec3(vUv, texture2D(depth, vUv).r) * 2.0 - 1.0, 1.0), old = before * at;
+        vec2 way = (vUv - (old.xy / old.w * 0.5 + 0.5)) * amount;
+        way *= min(1.0, 0.035 / max(length(way), 0.00001));
+        float mine = loose(vUv);
+        if (old.w > 0.0 && mine > 0.0 && length(way) > 0.0008) {
+          float dice = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+          vec3 sum = min(c, vec3(24.0)); float weight = 1.0;
+          for (int i = 0; i < BLUR; i++) {
+            vec2 uv = vUv + way * mine * ((float(i) + 0.5 + dice) / float(BLUR) - 0.5);
+            float w = loose(uv);
+            sum += min(texture2D(map, uv).rgb, vec3(24.0)) * w; weight += w;
+          }
+          c = sum / weight;
+        }
+        gl_FragColor = vec4(c, 1.0);
+      }`, { defines: { BLUR: 9 } });
 
     // Bloom: nur was heller als Weiß ist, Schritt für Schritt verkleinert und weich wieder vergrößert
     this.shrink = pass({ map: slot(), texel: slot(new THREE.Vector2()), first: slot(0) }, `
@@ -239,8 +343,8 @@ export class Grafik {
       }`, { blending: THREE.AdditiveBlending, transparent: true });
 
     // Zum Schluss: Lichter weich auslaufen lassen, kühle Tiefen, warme Lichter, Randabdunklung und Filmkorn
-    this.finish = pass({ map: slot(), bloom: slot(), corner: slot(), corners: slot(0), time: slot(0), night: slot(0), indoor: slot(0) }, `
-      uniform sampler2D map, bloom, corner; uniform float corners, time, night, indoor; varying vec2 vUv;
+    this.finish = pass({ map: slot(), bloom: slot(), beams: slot(), beamed: slot(0), corner: slot(), corners: slot(0), time: slot(0), night: slot(0), indoor: slot(0) }, `
+      uniform sampler2D map, bloom, corner, beams; uniform float beamed, corners, time, night, indoor; varying vec2 vUv;
       float dice(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
       void main() {
         vec3 c = max(texture2D(map, vUv).rgb, vec3(0.0));
@@ -249,6 +353,7 @@ export class Grafik {
           float bright = dot(c, vec3(0.2126, 0.7152, 0.0722));
           c *= mix(mix(vec3(0.78, 0.8, 1.0) * open, vec3(1.0), open), vec3(1.0), smoothstep(0.9, 1.8, bright)); // Leuchtendes bleibt hell
         }
+        if (beamed > 0.0) c += texture2D(beams, vUv).rgb;
         c += texture2D(bloom, vUv).rgb * 0.85;
         c = mix(c, vec3(0.7) + 0.3 * (1.0 - exp(-(c - 0.7) / 0.3)), step(vec3(0.7), c)); // bis 0.7 unverändert, darüber auslaufend
         c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
@@ -264,6 +369,10 @@ export class Grafik {
         c += (dice(gl_FragCoord.xy + fract(seed * 0.618) * 512.0) - 0.5) * mix(0.036, 0.014, smoothstep(0.1, 0.9, light));
         gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
       }`);
+    this.past = new THREE.Matrix4();
+    this.spot = new THREE.Vector3();
+    this.still = matchMedia('(prefers-reduced-motion: reduce)');
+    if (this.hdr) this.mirror = new Spiegelung(renderer, scene, camera, () => this.hide?.() ?? []);
     this.build();
   }
 
@@ -303,12 +412,17 @@ export class Grafik {
     this.picture = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: spec.samples, depthTexture: spec.corners ? new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) : null });
     this.glows = Array.from({ length: BLOOMS }, () => new THREE.WebGLRenderTarget(1, 1, half));
     this.shades = spec.corners ? [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false })) : [];
+    stoffWerte.stoffWeit.value = spec.fein;
+    this.beams = spec.rays ? [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, half)) : [];
+    this.moved = spec.blur ? new THREE.WebGLRenderTarget(1, 1, half) : null;
+    if (spec.rays) { this.beam.defines.RAYS = spec.rays; this.beam.needsUpdate = true; }
+    if (spec.blur) { this.smear.defines.BLUR = spec.blur; this.smear.needsUpdate = true; }
     if (spec.corners) { this.corner.defines.CORNERS = spec.corners; this.corner.needsUpdate = true; }
     this.resize(this.size.x, this.size.y);
   }
 
   drop() {
-    for (const target of [this.picture, ...this.glows ?? [], ...this.shades ?? []]) { target?.depthTexture?.dispose(); target?.dispose(); }
+    for (const target of [this.picture, ...this.glows ?? [], ...this.shades ?? [], ...this.beams ?? [], this.moved]) { target?.depthTexture?.dispose(); target?.dispose(); }
   }
 
   // Größe des Fensters in CSS-Pixeln
@@ -319,6 +433,9 @@ export class Grafik {
     this.picture.setSize(w, h);
     this.glows.forEach((target, i) => target.setSize(Math.max(2, w >> i + 1), Math.max(2, h >> i + 1)));
     this.shades.forEach(target => target.setSize(w >> 1, h >> 1));
+    this.beams.forEach(target => target.setSize(w >> 1, h >> 1));
+    this.moved?.setSize(w, h);
+    this.mirror.setup(w, h, ...this.spec.mirror);
   }
 
   run(material, target) {
@@ -328,12 +445,15 @@ export class Grafik {
   }
 
   // night: 0 bis 1, wie weit die Ewige Nacht das Bild färbt
-  render(time, { night = 0, indoor = false } = {}) {
-    const { renderer, scene, camera, picture, shades, glows } = this;
+  // mirror: { level, near } für spiegelung.js; light: { sun, wide, bulbs }; keep: Abstand der Figur zur Kamera; dt: Sekunden seit dem letzten Bild
+  render(time, { night = 0, indoor = false, mirror = null, light = null, keep = 8, dt = 1 / 60 } = {}) {
+    const { renderer, scene, camera, picture, shades, glows, beams } = this;
+    stoffWerte.stoffTilt.value || backen(renderer);
     if (!this.hdr) { renderer.render(scene, camera); this.calls = renderer.info.render.calls; return; }
+    if (mirror) this.mirror.update(mirror.level, mirror.near);
     renderer.setRenderTarget(picture);
     renderer.render(scene, camera);
-    this.calls = renderer.info.render.calls;
+    this.calls = renderer.info.render.calls + this.mirror.calls;
     const fresh = renderer.shadowMap.autoUpdate;
     renderer.shadowMap.autoUpdate = false;
     const { finish, corner, smooth, shrink, grow } = this;
@@ -353,7 +473,51 @@ export class Grafik {
       finish.uniforms.corner.value = shades[0].texture;
     }
 
+    if (beams.length && light?.sun.shadow.map && light.wide.shadow.map) {
+      const { beam, soften } = this;
+      const u = beam.uniforms;
+      u.depth.value = picture.depthTexture;
+      u.inverse.value.copy(camera.projectionMatrixInverse);
+      u.world.value.copy(camera.matrixWorld);
+      u.eye.value.setFromMatrixPosition(camera.matrixWorld);
+      u.power.value = Math.min(1, light.sun.intensity / 2.6);
+      u.near.value = light.sun.shadow.map.texture;
+      u.wide.value = light.wide.shadow.map.texture;
+      u.nearView.value.copy(light.sun.shadow.matrix);
+      u.wideView.value.copy(light.wide.shadow.matrix);
+      u.indoor.value = indoor ? 1 : 0;
+      light.bulbs.slice(0, LAMPS).forEach((bulb, i) => { u.lamps.value[i].copy(bulb.position); u.colors.value[i].set(bulb.color.r, bulb.color.g, bulb.color.b).multiplyScalar(bulb.intensity); });
+      this.run(beam, beams[0]);
+      for (const [a, b, x, y] of [[0, 1, 1, 0], [1, 0, 0, 1]]) {
+        soften.uniforms.map.value = beams[a].texture;
+        soften.uniforms.step_.value.set(x / beams[0].width, y / beams[0].height);
+        this.run(soften, beams[b]);
+      }
+      finish.uniforms.beams.value = beams[0].texture;
+      finish.uniforms.beamed.value = 1;
+    } else finish.uniforms.beamed.value = 0;
+
     let from = picture;
+    if (this.moved) {
+      const { smear, past, spot } = this;
+      const u = smear.uniforms;
+      const at = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
+      const cut = at.distanceTo(spot) > CUT || this.still.matches;
+      spot.copy(at);
+      const now = camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse);
+      u.before.value.copy(past).multiply(now.clone().invert());
+      past.copy(now);
+      if (!cut) {
+        u.map.value = picture.texture;
+        u.depth.value = picture.depthTexture;
+        u.inverse.value.copy(camera.projectionMatrixInverse);
+        u.amount.value = 0.55 * Math.min(1.5, 1 / 60 / Math.max(dt, 0.004)); // gleiche Belichtungszeit bei jeder Bildrate
+        u.keep.value = keep + 1.2;
+        this.run(smear, this.moved);
+        from = this.moved;
+      }
+    }
+    const sharp = from;
     glows.forEach((target, i) => {
       shrink.uniforms.map.value = from.texture;
       shrink.uniforms.texel.value.set(1 / from.width, 1 / from.height);
@@ -371,7 +535,7 @@ export class Grafik {
     }
     renderer.autoClear = clear;
 
-    Object.assign(finish.uniforms.map, { value: picture.texture });
+    Object.assign(finish.uniforms.map, { value: sharp.texture });
     finish.uniforms.bloom.value = glows[0].texture;
     finish.uniforms.corners.value = shades.length ? 0.85 : 0;
     finish.uniforms.time.value = time % 600;
