@@ -1,0 +1,16 @@
+Kestrel für Unreal Engine, Etappe 1: Fliegen in der Stadt
+
+Starten
+1. Unreal Engine 5.9 im Epic Games Launcher fertig installieren lassen.
+2. ZIP entpacken (Rechtsklick, "Alle extrahieren").
+3. Im Ordner "unreal" die Datei "Spielen" doppelklicken.
+
+Beim ersten Mal wird alles eingerichtet, das dauert. Danach startet dieselbe Datei das Spiel direkt.
+Das Spiel liegt danach in C:\KestrelSpiel. Wenn etwas nicht klappt, steht der Grund im Fenster und in C:\KestrelSpiel\Protokoll.txt.
+
+Für Entwickler
+Kestrel/Source            Spielcode (C++)
+Kestrel/Content/Python    baut Bilder, Stoffe und Netze im Editor
+Kestrel/Content/Daten     Stadt und Anzüge, erzeugt mit Werkzeug/export.mjs aus der Browser-Version
+Werkzeug/posen.mjs        erzeugt KestrelPosen.inl aus der Browser-Version
+Werkzeug/kennung.sh       nach dem Anlegen neuer C++-Dateien ausführen
