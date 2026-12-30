@@ -5,6 +5,7 @@ import { VILLA, coastHeight } from './kueste.js';
 import { Fassaden, houseSeed } from './fassaden.js';
 import { Gras, lawnNear } from './bewuchs.js';
 import { Traffic } from './traffic.js';
+import { Ampeln } from './ampeln.js';
 import { drawStreets, raiseWalks } from './streets.js';
 import { facadeMaterial, groundMaterial, leafMaterial, tileMaterial, weathered, windowed } from './surfaces.js';
 
@@ -13,6 +14,7 @@ const { lerp, smoothstep, clamp } = THREE.MathUtils;
 export const GROUND = 5;
 export const BOUNDS = { x: 930, z: 680, west: -900 }; // west: Rand jenseits des Hudson, bei negativem z
 export const PARK = { x0: 182, x1: 518, z0: -95, z1: -9 };
+export const LAKES = [[285, -56, 30, 18], [395, -52, 44, 24], [495, -30, 16, 13]]; // Mitte x, z, halbe Breiten samt Ufer
 export const LIBERTY = { x: -700, z: -330, radius: 36 };
 // Hochhausviertel: [Mitte x, z, Gipfelhöhe, Reichweite]. Dazwischen und außen fällt die Stadt stufenweise bis zu Einfamilienhäusern ab
 const PEAKS = [[-655, 20, 150, 330], [20, 25, 152, 350], [430, 95, 112, 270], [350, -140, 82, 230], [-330, 10, 66, 220], [640, 0, 46, 150]];
@@ -72,7 +74,7 @@ export const DISTRICTS = [
 ];
 export const WATERS = [['Hudson River', 330, -350], ['East River', 220, 262], ['Upper Bay', -850, 220], ['Malibu', 60, -760], ['Brooklyn', -480, 460], ['Queens', 420, 460]];
 
-function broadwayDistance(x, z) {
+export function broadwayDistance(x, z) {
   let best = Infinity;
   for (let i = 1; i < BROADWAY.length; i++) {
     const [ax, az] = BROADWAY[i - 1];
@@ -546,11 +548,10 @@ export function buildCity(world, reserved) {
 
   // Bäume im Park, an der Promenade und auf Liberty Island
   const trees = [];
-  const lakes = [[285, -56, 30, 18], [395, -52, 44, 24], [495, -30, 16, 13]];
   for (let i = 0; i < 520; i++) {
     const x = PARK.x0 + 5 + random() * (PARK.x1 - PARK.x0 - 10);
     const z = PARK.z0 + 4 + random() * (PARK.z1 - PARK.z0 - 8);
-    if (!lakes.some(([a, b, c, d]) => ((x - a) / c) ** 2 + ((z - b) / d) ** 2 < 1)) trees.push([x, z]);
+    if (!LAKES.some(([a, b, c, d]) => ((x - a) / c) ** 2 + ((z - b) / d) ** 2 < 1)) trees.push([x, z]);
   }
   for (let x = -745; x < 760; x += 13) {
     const { west, east } = shoreAt(x);
@@ -596,12 +597,13 @@ export function buildCity(world, reserved) {
       if (x1 - x0 > 60) routes.push({ x0, span: x1 - x0, z, way });
     }
   }
-  const traffic = new Traffic(world, group, routes, random, GROUND + 0.05);
+  const ampeln = new Ampeln(world, group, plan.blocks, GROUND, { start: GRID_START, takt: BLOCK, avenue: AVENUE });
+  const traffic = new Traffic(world, group, routes, random, GROUND + 0.05, ampeln);
 
   const update = (time, dt = 0, focus = null, standing = false) => {
-    if (focus) { traffic.update(dt, focus, standing); fassaden.update(dt, focus); }
+    if (focus) { ampeln.update(dt); traffic.update(dt, focus, standing); fassaden.update(dt, focus); }
     screens.forEach((s, i) => { s.map.offset.y = (time * 0.05 * (i + 1)) % 1; });
   };
   update(0);
-  return { group, plan, update, traffic, trees: spots, fassaden, gras, overlay };
+  return { group, plan, update, traffic, trees: spots, fassaden, gras, overlay, ampeln, covers: ground.covers };
 }

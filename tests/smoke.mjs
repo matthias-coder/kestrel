@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript' };
-const { THREE_FILE, SHOTS, SIZE = '1280x720' } = process.env;
+const { THREE_FILE, SHOTS, SIZE = '1280x720', NUR = '' } = process.env; // NUR=Wort führt nur passende Prüfungen aus
 
 const server = createServer(async (request, response) => {
   let path = normalize(decodeURIComponent(new URL(request.url, 'http://x').pathname));
@@ -42,8 +42,8 @@ const report = (name, result) => {
   console.log(`${ok ? 'ok  ' : 'FEHLT'} ${name}${ok ? '' : ` → ${JSON.stringify(result)} ${trouble.join(' | ')}`}`);
 };
 // fn läuft im Spiel und liefert true oder das, was stattdessen herauskam
-const check = async (name, fn, arg) => report(name, await page.evaluate(fn, arg).catch(error => error.message.split('\n')[0]));
-const step = async (name, fn) => report(name, await fn().catch(error => error.message.split('\n')[0]));
+const check = async (name, fn, arg) => name.includes(NUR) && report(name, await page.evaluate(fn, arg).catch(error => error.message.split('\n')[0]));
+const step = async (name, fn) => name.includes(NUR) && report(name, await fn().catch(error => error.message.split('\n')[0]));
 
 // Nach jedem Laden: Spiel starten und Werkzeuge für die Prüfungen bereitlegen
 async function open() {
@@ -2636,6 +2636,35 @@ await check('Himmel: Wolken und freie Stellen, im Timestop stehen sie', () => {
   const still = sky.clock === clock;
   sky.update(renderer, sky.last + 500); // lange Pause: kein Nachholen
   return same([share > 0.05 && share < 0.7 || share, still, sky.clock - clock < 0.3], [true, true, true]);
+});
+
+// ---------- Lebendige Stadt ----------
+
+await check('Leben: Autos halten bei Rot vor der Linie, danach fließt der Verkehr weiter', () => {
+  const { world } = game;
+  const { ampeln, traffic } = world.city;
+  fresh();
+  const far = game.player.position.clone().set(0, 300, 0);
+  let [stood, ran, slow] = [0, 0, 0];
+  const moved = new Map(traffic.cars.map(c => [c, 0]));
+  for (let t = 0; t < 180; t += 0.05) {
+    const before = traffic.cars.map(c => c.pos.x);
+    world.city.update(t, 0.05, far, false);
+    traffic.cars.forEach((c, i) => {
+      if (c.state !== 'drive') return;
+      const { way, row } = c.lane;
+      const [a, b] = [before[i], c.pos.x].map(x => x + way * c.half.x);
+      moved.set(c, moved.get(c) + Math.min(5, Math.abs(c.pos.x - before[i])));
+      for (const s of ampeln.rows.get(row) ?? []) {
+        if (ampeln.phase(s).farbe !== 'rot' || ampeln.phase(s).rest > 17.5) continue;
+        if ((a - (s.x - way * 7)) * way < 0 && (b - (s.x - way * 7)) * way >= 0 && Math.abs(b - a) < 5) ran++;
+        if (c.pace < 0.2 && Math.abs(b - (s.x - way * 8)) < 2.5) stood++;
+      }
+    });
+  }
+  for (const [c, way] of moved) if (c.state === 'drive' && way < 400) slow++;
+  const mast = ampeln.paare.every(p => Math.abs(p.z - p.s.z) > 7.6 && !world.near(p.x, p.z).boxes.some(b => b.top > 6 && b.bottom < 8 && world.insideBox(b, p.x, p.z) && b.hx > 0.3));
+  return same([ampeln.list.length > 25, stood > 50, ran < 3 || ran, slow, mast], [true, true, true, 0, true]); // einzelne schaffen es bei Gelb nicht mehr ganz
 });
 
 // ---------- Ende ----------

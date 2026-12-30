@@ -99,7 +99,9 @@ class Car {
 }
 
 export class Traffic {
-  constructor(world, group, routes, random, ground) {
+  constructor(world, group, routes, random, ground, ampeln) {
+    this.ampeln = ampeln;
+    this.leute = [];     // Menschen auf der Fahrbahn, siehe menge.js
     this.world = world;
     this.ground = ground;
     this.boxes = [];     // Autos nahe der Figur als Quader, siehe world.js
@@ -112,7 +114,7 @@ export class Traffic {
     const counts = TYPES.map(() => 0);
     this.cars = [];
     this.lanes = routes.map(route => {
-      const lane = { ...route, drivers: [] };
+      const lane = { ...route, drivers: [], row: Math.round((route.z - route.way * 4) / ampeln.avenue) };
       // Feste Lücken, damit sich beim Start niemand durchdringt
       const count = Math.floor(route.span / 34);
       lane.speed = 9 + random() * 5;
@@ -246,6 +248,9 @@ export class Traffic {
         const free = ahead - b.long - car.half.x;
         if (free < gap) { gap = free; human = b.human; }
       }
+      const front = way > 0 ? x0 + car.s + car.half.x : x0 + span - car.s - car.half.x;
+      const stop = this.ampeln.halt(lane.row, way, front, car.pace) + 1.4;
+      if (stop < gap) { gap = stop; human = false; }
       const wanted = Math.min(lane.speed, Math.max(0, (gap - 2.2) * 0.85));
       if (human && gap < 9 && car.pace > 3 && this.honked <= 0) { this.emit('honk', car.pos); this.honked = 2.5; }
       car.pace += clamp(wanted - car.pace, -17 * dt, 4.5 * dt);
@@ -408,6 +413,7 @@ export class Traffic {
 
     const blocks = this.loose.filter(c => c.pos.y < this.ground + 4).map(c => ({ x: c.pos.x, z: c.pos.z, wide: c.half.z + 0.6, long: c.half.x }));
     if (focus.y < this.ground + 2.2 && !under) blocks.push({ x: focus.x, z: focus.z, wide: 0.5, long: 0.6, human: true });
+    for (const { ort } of this.leute) blocks.push({ x: ort.x, z: ort.z, wide: 0.5, long: 0.5 });
     for (const lane of this.lanes) this.drive(lane, dt, blocks);
 
     // Der Fluchtwagen räumt Liegengebliebene aus dem Weg
