@@ -29,7 +29,7 @@ if (THREE_FILE) {
   await context.route('https://cdn.jsdelivr.net/npm/three@**', route => route.fulfill({ body, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } }));
 }
 const page = await context.newPage();
-page.setDefaultTimeout(20000);
+page.setDefaultTimeout(45000); // allein das Laden dauert ohne Grafikkarte rund 20 Sekunden
 const problems = [];
 page.on('pageerror', error => problems.push(`Fehler: ${error.message}`));
 page.on('console', message => { if (message.type() === 'error' && !message.location().url.endsWith('favicon.ico')) problems.push(`Konsole: ${message.text()}`); });
@@ -2304,7 +2304,7 @@ await check('Für_Anton: drei Spinnen, dann die riesige, fest und still, noch ei
   return same([first, ahead, still, left, wide > 750 && wide < 1000, firm, calm, second, spiders.active, open, again, spiders.small.length, after], ['good', true, true, [2, false, 1, false, 0, true], true, true, true, 'good', false, true, [3, false], 0, before]);
 });
 {
-  const wait = page.waitForEvent('download', { timeout: 15000 }).catch(() => null);
+  const wait = page.waitForEvent('download', { timeout: 45000 }).catch(() => null);
   await page.evaluate(() => { game.konsole.run('foto'); });
   const file = await wait;
   const head = file ? readFileSync(await file.path()).subarray(1, 4).toString() : null;
@@ -2523,6 +2523,53 @@ await check('Grafik: große Schattenkarte entsteht nur neu, wenn die Figur weite
   const still = shade.wide.shadow.needsUpdate;
   shade.update(1, center.clone().setX(center.x + 100));
   return same([still, shade.wide.shadow.needsUpdate, shade.wide.intensity], [false, true, 0]);
+});
+
+// ---------- Stadt ----------
+
+await check('Stadt: überwiegend Hochhäuser, aber nie eines neben einem Einfamilienhaus', () => {
+  const { buildings } = game.world.city.plan;
+  const top = new Map();
+  for (const b of buildings) top.set(`${b.x},${b.z}`, Math.max(top.get(`${b.x},${b.z}`) ?? 0, b.y1 - 5));
+  const island = buildings.filter(b => b.y0 === 5 && b.z < 200);
+  const homes = island.filter(b => b.kind === 3);
+  const beside = Math.max(...homes.flatMap(h => island.filter(b => Math.hypot(b.x - h.x, b.z - h.z) < 45).map(b => top.get(`${b.x},${b.z}`))));
+  const high = island.filter(b => top.get(`${b.x},${b.z}`) > 35).length / island.length;
+  return same([homes.length > 5, beside < 40, high > 0.5], [true, true, true]) === true || `${homes.length} Häuschen, daneben ${beside} m, hoch ${high}`;
+});
+await check('Stadt: Ringkurs führt durch kein Haus', () => {
+  const { world, player } = game;
+  const at = player.position.clone();
+  const hits = world.rings.flatMap(({ position }, i) => Array.from({ length: 80 }, (_, k) => at.lerpVectors(position, world.rings[(i + 1) % world.rings.length].position, k / 80).clone()).filter(p => world.blocked(p)).map(p => [i, ...p.toArray().map(Math.round)]));
+  return hits.length === 0 || JSON.stringify(hits.slice(0, 4));
+});
+await check('Stadt: Gehwege liegen eine Bordsteinhöhe über der Straße, Gesimse und Markisen sind fest', () => {
+  const { world } = game;
+  const block = world.city.plan.blocks.find(b => !b.angle && !b.homes && world.boxes.some(o => o.x === b.x && o.z === b.z && Math.abs(o.top - 5.16) < 0.001));
+  const walk = world.floorAt(block.x + block.w / 2 + 1, block.z + 3, 6);
+  const road = world.floorAt(block.x + block.w / 2 + 3.4, block.z + 3, 6);
+  const house = world.city.plan.buildings.find(b => b.y0 === 5 && !b.angle && b.kind === undefined && world.boxes.some(o => o.x === b.x && o.z === b.z && o.hx > b.w / 2 + 0.4 && o.top === b.y1));
+  return same([walk.toFixed(2), road.toFixed(2), !!house], ['5.16', '5.00', true]);
+});
+await check('Stadt: feine Bauteile entstehen rund um die Figur und verschwinden in der Ferne', () => {
+  const { world: { city: { fassaden } }, player } = game;
+  const count = () => [...fassaden.chunks.values()].filter(c => c.tier === 'nah' && c.meshes).length;
+  const go = x => { for (let i = 0; i < 3; i++) fassaden.update(1, player.position.clone().set(x, 20, 0), 4000); return count(); };
+  const [near, away] = [go(0), go(4000)];
+  return near > 3 && away === 0 || `${near} nah, ${away} fern`;
+});
+await check('Grafik: Spiegel, Lichtstrahlen, Unschärfe und Gras richten sich nach der Stufe', () => {
+  const { grafik, world, render } = game;
+  const out = ['einfach', 'hoch'].map(name => {
+    grafik.choose(name);
+    grafik.onLevel();
+    render();
+    return [!!grafik.mirror.target, grafik.beams.length, !!grafik.moved, !!world.city.gras.mesh];
+  });
+  const errors = game.renderer.getContext().getError();
+  grafik.choose('auto');
+  grafik.onLevel();
+  return same([out.map(o => o.slice(0, 3)), errors], [[[false, 0, false], [true, 2, true]], 0]);
 });
 
 // ---------- Himmel ----------

@@ -5,9 +5,10 @@ import { ULT_CHARGE, finishGain } from './skills.js';
 import { TOWER, VAULT, buildTower } from './tower.js';
 import { buildHall } from './hall.js';
 import { buildTunnel } from './launch.js';
+import { Gras } from './bewuchs.js';
 import { terrainMaterial, waterMaterial } from './surfaces.js';
 import { BOUNDS, COURSE, buildCity, cityHeight, inland, landHeight } from './city.js';
-import { buildCoast } from './kueste.js';
+import { VILLA, buildCoast, lawnAt } from './kueste.js';
 import { buildVilla } from './villa.js';
 import { buildCarrier } from './carrier.js';
 import { HORIZON, Sky } from './sky.js';
@@ -87,6 +88,7 @@ export class World {
     this.coast = buildCoast(this);
     this.villa = buildVilla(this);
     this.buildIndex();
+    this.buildMeadow();
     this.spawn = this.hall.spawns.runway; // main.js wählt je nach Lage den Platz am Terminal
     this.buildDrones();
     this.resetCourse();
@@ -145,8 +147,31 @@ export class World {
     );
     water.renderOrder = -0.5; // vor allen anderen durchsichtigen Dingen, sonst übermalt es Kuppeln und Druckwellen
     this.scene.add(terrain, water);
+    this.water = water;
     this.landscape = [terrain, water];
   }
+
+  // Rasen rund um die Villa: Höhe und Umriss stehen in einem Bild mit einem Punkt alle zwei Meter
+  buildMeadow() {
+    const [SIDE, STEP] = [88, 2];
+    const area = { x: VILLA.x - SIDE, z: VILLA.z - SIDE - 20, w: SIDE * STEP, d: SIDE * STEP };
+    const [heights, kinds] = [new Float32Array(SIDE * SIDE), new Uint8Array(SIDE * SIDE * 4)];
+    for (let j = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++) {
+      const [x, z, k] = [area.x + (i + 0.5) * STEP, area.z + (j + 0.5) * STEP, j * SIDE + i];
+      if (Math.hypot(x + 360, z + 545) > 90) continue; // so weit reicht der Rasen, siehe lawnAt
+      heights[k] = heightAt(x, z);
+      kinds[k * 4 + 1] = lawnAt(x, z, heights[k]) && this.floorAt(x, z) < heights[k] + 0.05 ? 255 : 0;
+    }
+    const [map, high] = [new THREE.DataTexture(kinds, SIDE, SIDE), new THREE.DataTexture(heights, SIDE, SIDE, THREE.RedFormat, THREE.FloatType)];
+    map.magFilter = map.minFilter = THREE.LinearFilter;
+    map.needsUpdate = high.needsUpdate = true;
+    this.meadow = new Gras(this.scene, { map, heights: high, area, tall: 0.26, here: eye => eye.y < 120 });
+    this.meadow.floor = heightAt;
+    this.landscape.push(this.meadow.mesh);
+  }
+
+  // Was die ebene Spiegelung weglässt: die Spiegel selbst, das Gelände darunter und das Gras
+  get unmirrored() { return [this.water, this.city.overlay, this.city.gras.mesh, this.meadow.mesh]; }
 
   buildRings() {
     const geometry = new THREE.TorusGeometry(RING_RADIUS, 0.45, 10, 48);

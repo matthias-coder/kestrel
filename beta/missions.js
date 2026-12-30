@@ -60,7 +60,7 @@ class Places {
       const z = near ? near.z + rand(-far, far) : rand(-170, 190);
       const inPark = x > PARK.x0 - 4 && x < PARK.x1 + 4 && z > PARK.z0 - 4 && z < PARK.z1 + 4;
       const d = near ? Math.hypot(x - near.x, z - near.z) : 0;
-      return !inPark && d >= min && d <= far && this.open(x, z, r) && vec(x, GROUND, z);
+      return !inPark && d >= min && d <= far && this.open(x, z, r) && vec(x, this.world.floorAt(x, z), z); // Gehwege liegen höher als die Fahrbahn
     };
     return this.search(1500, test(Math.min(max, 2000))) ?? this.search(4000, test(2000)) ?? vec(-330, GROUND, 30);
   }
@@ -426,18 +426,19 @@ export const TYPES = {
     steps: ['Schnell zum Hochhaus', 'Im Fallen auffangen: einfach hinfliegen', 'Sicher am Boden absetzen'],
     plan(places) {
       const { buildings } = places.world.city.plan;
-      const found = places.search(6000, () => {
+      const find = r => () => {
         const b = pick(buildings);
         if (b.y0 !== GROUND || b.y1 < 48 || b.y1 > 100 || inland(b.x, b.z) < 6) return null;
         const side = pick([[1, 0], [-1, 0], [0, 1], [0, -1]]);
-        const out = 3.1;
+        const out = 3.8; // vor Markisen und Feuertreppen
         const u = side[0] * (b.w / 2 + out);
         const v = side[1] * (b.d / 2 + out);
         const c = Math.cos(b.angle);
         const s = Math.sin(b.angle);
         const ground = vec(b.x + u * c + v * s, GROUND, b.z - u * s + v * c);
-        return places.open(ground.x, ground.z, 2.4) && { from: ground.clone().setY(b.y1 - 0.6), ground };
-      });
+        return places.open(ground.x, ground.z, r) && { from: ground.clone().setY(b.y1 - 0.6), ground };
+      };
+      const found = places.search(6000, find(2.4)) ?? places.search(20000, find(1));
       return { ...found, to: places.street({ near: found.ground, min: 14, max: 70 }), title: 'Bühne gerissen', done: 'Sicher gelandet',
         text: `In ${districtOf(found.ground)} ist die Arbeitsbühne eines Fensterputzers gerissen. Er kann sich nicht mehr lange halten.` };
     },

@@ -2,8 +2,10 @@
 // +x = Uptown (Nordosten), -z = Hudson, +z = East River
 import * as THREE from 'three';
 import { VILLA, coastHeight } from './kueste.js';
+import { Fassaden, houseSeed } from './fassaden.js';
+import { Gras, lawnNear } from './bewuchs.js';
 import { Traffic } from './traffic.js';
-import { drawStreets } from './streets.js';
+import { drawStreets, raiseWalks } from './streets.js';
 import { facadeMaterial, groundMaterial, leafMaterial, tileMaterial, weathered, windowed } from './surfaces.js';
 
 const { lerp, smoothstep, clamp } = THREE.MathUtils;
@@ -12,9 +14,9 @@ export const GROUND = 5;
 export const BOUNDS = { x: 930, z: 680, west: -900 }; // west: Rand jenseits des Hudson, bei negativem z
 export const PARK = { x0: 182, x1: 518, z0: -95, z1: -9 };
 export const LIBERTY = { x: -700, z: -330, radius: 36 };
-// Mittlere Haushöhe von Süd nach Nord: Hochhäuser links, Einfamilienhäuser rechts
-const SKYLINE = [[-720, 128], [-600, 108], [-460, 82], [-300, 62], [-120, 47], [60, 35], [220, 25], [400, 16], [540, 10], [580, 6]];
-const SUBURB = 560;        // ab hier nur noch Einfamilienhäuser
+// Hochhausviertel: [Mitte x, z, Gipfelhöhe, Reichweite]. Dazwischen und außen fällt die Stadt stufenweise bis zu Einfamilienhäusern ab
+const PEAKS = [[-655, 20, 150, 330], [20, 25, 152, 350], [430, 95, 112, 270], [350, -140, 82, 230], [-330, 10, 66, 220], [640, 0, 46, 150]];
+const HOME = 13;           // Viertel mit weniger mittlerer Höhe tragen Einfamilienhäuser
 const GRID_START = -400;   // südlich davon liegt das gedrehte Raster der Altstadt
 const BLOCK = 42;
 const AVENUE = 52;
@@ -32,6 +34,13 @@ export function shoreAt(x) {
   return { west: lerp(a[1], b[1], k), east: lerp(a[2], b[2], k) };
 }
 
+// Mittlere Haushöhe an dieser Stelle
+export function skylineAt(x, z) {
+  let h = 0;
+  for (const [px, pz, peak, reach] of PEAKS) h = Math.max(h, peak * Math.max(0, 1 - Math.hypot(x - px, (z - pz) * 1.15) / reach) ** 1.15);
+  return 8 + h;
+}
+
 // Abstand zum Ufer, positiv = an Land
 export function inland(x, z) {
   const { west, east } = shoreAt(x);
@@ -47,7 +56,7 @@ export function cityHeight(x, z) {
 // Mit der Küste von Malibu am anderen Ufer
 export const landHeight = (x, z) => (z < -420 ? coastHeight(x, z) : cityHeight(x, z));
 
-export const COURSE = [[-200, 40, -290], [20, 50, -235], [200, 62, -165], [310, 38, -52], [450, 38, -52], [540, 62, 60], [170, 88, 104],
+export const COURSE = [[-200, 40, -290], [20, 50, -235], [230, 50, -195], [230, 34, -60], [440, 38, -52], [440, 55, 212], [340, 66, 222],
   [110, 62, 225], [-230, 45, 262], [-560, 62, 252], [-840, 50, 90], [-780, 50, -230]];
 
 export const PLACES = [
@@ -93,21 +102,17 @@ export function planCity(random, reserved) {
     && !(Math.abs(x + 560) < 13 + r && z > 105) && !(Math.abs(x + 400) < 13 + r && z > 150);
 
   // Nachbarn sind immer ähnlich hoch, weil die Höhe nur von der Lage abhängt
-  const heightFor = x => {
-    const i = clamp(SKYLINE.findIndex(p => p[0] > x), 1, SKYLINE.length - 1);
-    const [a, b] = [SKYLINE[i - 1], SKYLINE[i]];
-    return lerp(a[1], b[1], clamp((x - a[0]) / (b[0] - a[0]), 0, 1)) * (0.86 + random() * 0.28);
-  };
+  const heightFor = (x, z) => skylineAt(x, z) * (0.84 + random() * 0.32);
   const place = (x, z, w, d, angle) => {
     const reach = (w + d) / 4;
     if (inland(x, z) < reach + 9 || broadwayDistance(x, z) < reach + 7.5 || !free(x, z, reach)) return false;
-    const h = heightFor(x);
+    const h = heightFor(x, z);
     const color = h > 55 && random() < 0.6 ? glassy[Math.floor(random() * glassy.length)] : stones[Math.floor(random() * stones.length)];
     if (h > 52 && random() < 0.75) {
-      // Zurückgesetzte Obergeschosse wie bei den alten Hochhäusern
-      buildings.push({ x, z, w, d, angle, y0: GROUND, y1: GROUND + h * 0.55, color });
-      buildings.push({ x, z, w: w * 0.74, d: d * 0.74, angle, y0: GROUND + h * 0.55, y1: GROUND + h * 0.86, color });
-      buildings.push({ x, z, w: w * 0.44, d: d * 0.44, angle, y0: GROUND + h * 0.86, y1: GROUND + h, color });
+      // Zurückgesetzte Obergeschosse wie bei den alten Hochhäusern, mal hoch und schlank, mal breit und stufig
+      const steps = [[1, 0.5, 0.62][Math.floor(random() * 3)], 0.8 + random() * 0.12];
+      const tiers = steps[0] === 1 ? [[1, 0, steps[1]], [0.78, steps[1], 1]] : [[1, 0, steps[0]], [0.84, steps[0], steps[1]], [0.64, steps[1], 1]];
+      for (const [k, from, to] of tiers) buildings.push({ x, z, w: w * k, d: d * k, angle, y0: GROUND + h * from, y1: GROUND + h * to, color });
     } else {
       buildings.push({ x, z, w, d, angle, y0: GROUND, y1: GROUND + h, color });
       if (h > 14 && random() < 0.5) buildings.push({ x, z, w: w * 0.3, d: d * 0.3, angle, y0: GROUND + h, y1: GROUND + h + 2.6, color: 0x6a5a50, kind: 4 });
@@ -124,13 +129,15 @@ export function planCity(random, reserved) {
     buildings.push({ x, z, w, d, angle: turn, y0: GROUND, y1: GROUND + h, color: paint, kind: 3 });
     roofs.push({ x, z, w: w + 1, d: d + 1.1, angle: turn, y: GROUND + h, h: 2.6 });
   };
+  // Einfamilienhäuser stehen nur im geraden Raster, die gedrehte Altstadt ist überall dichter
+  const homes = (x, z, angle) => angle === 0 && skylineAt(x, z) < HOME;
   // Einen Block lückenlos mit Häusern füllen
   const fill = (cx, cz, w, d, angle, big) => {
     const c = Math.cos(angle);
     const s = Math.sin(angle);
     const at = (u, v) => [cx + u * c + v * s, cz - u * s + v * c];
-    if (cx > SUBURB) {
-      for (const u of [-8, 8]) for (const v of [-11.5, 0, 11.5]) home(...at(u, v), random() < 0.5 ? 0 : Math.PI);
+    if (homes(cx, cz, angle)) {
+      for (const u of [-8, 8]) for (const v of [-11.5, 0, 11.5]) home(...at(u, v), u < 0 ? 0 : Math.PI);
       return;
     }
     if (big && inland(cx, cz) > 28 && broadwayDistance(cx, cz) > 25 && free(cx, cz, 17)) { place(cx, cz, w - 3, d - 3, angle); return; }
@@ -154,7 +161,7 @@ export function planCity(random, reserved) {
       const cx = x0 + 21;
       const cz = k * AVENUE + 26;
       if (inland(cx, cz) < 6 || (cx > PARK.x0 && cx < PARK.x1 && k >= -2 && k < 0)) continue;
-      blocks.push({ x: cx, z: cz, w: 30, d: 34, angle: 0 });
+      blocks.push({ x: cx, z: cz, w: 30, d: 34, angle: 0, homes: homes(cx, cz, 0) });
       fill(cx, cz, 30, 34, 0, cx < -100 && random() < 0.5);
     }
   }
@@ -174,7 +181,7 @@ export function planCity(random, reserved) {
       for (const side of [1, -1]) {
         const z = side > 0 ? brooklynShore(x) + 26 + r * 36 : oldShore(x) - 26 - r * 36;
         if (Math.abs(z) > 740 || (side > 0 && (Math.abs(x + 560) < 24 || Math.abs(x + 400) < 24) && r < 2)) continue;
-        const h = 9 + random() * 6;
+        const h = (9 + random() * 6) * (1 + 3.6 * Math.max(0, 1 - Math.abs(x + 470) / 190) * (r ? 1 : 0.55)); // Downtown Brooklyn hinter den Brücken
         const w = 17 + random() * 9;
         const d = 17 + random() * 10;
         const house = { x: x + random() * 5, z: z + random() * 4, w, d, angle: 0, y0: GROUND, y1: GROUND + h, color: stones[Math.floor(random() * stones.length)] };
@@ -264,6 +271,7 @@ export function buildCity(world, reserved) {
   const { area } = ground;
   const overlay = add(new THREE.PlaneGeometry(area.w, area.d).rotateX(-Math.PI / 2), groundMaterial(ground.map, ground.kinds, DOWNTOWN), area.x + area.w / 2, GROUND, area.z + area.d / 2);
   overlay.castShadow = false;
+  group.add(...raiseWalks(plan, ground, GROUND, { top: overlay.material, stone: weathered(new THREE.MeshStandardMaterial({ color: 0x9c978f, roughness: 0.8 }), 0.8, 'putz'), iron: weathered(new THREE.MeshStandardMaterial({ color: 0x3a3a3e, roughness: 0.5, metalness: 0.7 }), 0.8) }, world));
 
   // Empire State Building
   for (const [w, d, y0, y1] of [[33, 30, 0, 28], [25, 23, 28, 92], [19, 17, 92, 138], [11, 10, 138, 156]]) tier(-43, 26, w, d, GROUND + y0, GROUND + y1, 0xc4b8a6);
@@ -465,8 +473,9 @@ export function buildCity(world, reserved) {
   const dummy = new THREE.Object3D();
   const reddish = new Set([0xb58f78, 0x9c7468, 0x7c6a68, 0xa99c94]);
   const glazed = new Set([0x51647c, 0x6d8794, 0x47505f, 0x8296a3, 0x6f93a0]);
-  const build = plan.buildings.flatMap(b => [b.kind ?? (glazed.has(b.color) ? 2 : reddish.has(b.color) ? 0 : 1), b.y0 === GROUND ? 1 : 0]);
-  cube.setAttribute('build', new THREE.InstancedBufferAttribute(new Float32Array(build), 2));
+  const kindOf = b => b.kind ?? (glazed.has(b.color) ? 2 : reddish.has(b.color) ? 0 : 1);
+  const build = plan.buildings.flatMap(b => [kindOf(b), b.y0 === GROUND ? 1 : 0, houseSeed(b.x, b.z)]);
+  cube.setAttribute('build', new THREE.InstancedBufferAttribute(new Float32Array(build), 3));
   const houses = new THREE.InstancedMesh(cube, facadeMaterial(), plan.buildings.length);
   const color = new THREE.Color();
   plan.buildings.forEach((b, i) => {
@@ -481,6 +490,7 @@ export function buildCity(world, reserved) {
   houses.castShadow = houses.receiveShadow = true;
   houses.frustumCulled = false;
   group.add(houses);
+  const fassaden = new Fassaden(world, group, plan, kindOf, GROUND);
 
   // Giebeldächer der Einfamilienhäuser
   const gable = new THREE.ExtrudeGeometry(new THREE.Shape([[-0.5, 0], [0.5, 0], [0, 1]].map(([a, b]) => new THREE.Vector2(a, b))), { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5).rotateY(Math.PI / 2);
@@ -510,11 +520,11 @@ export function buildCity(world, reserved) {
       const at = (u, v) => [b.x + u * Math.cos(b.angle) + v * Math.sin(b.angle), b.z - u * Math.sin(b.angle) + v * Math.cos(b.angle)];
       const side = chance() < 0.5 ? -1 : 1;
       const height = b.y1 - GROUND;
-      if (height > 13 && height < 95 && chance() < 0.4) tanks.push([...at(side * (b.w / 2 - 2.2), b.d / 2 - 2.2), b.y1]);
+      if (height > 13 && height < 95 && chance() < 0.6) tanks.push([...at(side * (b.w / 2 - 2.2), b.d / 2 - 2.2), b.y1]);
       const row = 1 + Math.floor(chance() * 3);
       for (let i = 0; i < row; i++) vents.push([...at(-side * (b.w / 2 - 1.8), -b.d / 2 + 1.7 + i * 2.1), b.y1, b.angle, i === 0 && chance() < 0.4 ? 1.9 : 1.1]);
     }
-    const wood = std(0x7a573c, 0.95);
+    const wood = weathered(new THREE.MeshStandardMaterial({ color: 0x7a573c, roughness: 0.95 }), 1, 'holz');
     const iron = std(0x3b3a40, 0.8);
     const zinc = std(0xa8aaab, 0.6);
     const many = (geometry, material, list, put) => {
@@ -546,7 +556,7 @@ export function buildCity(world, reserved) {
     const { west, east } = shoreAt(x);
     for (const z of [west + 8, east - 8]) if (Math.abs(x + 560) > 10 && Math.abs(x + 400) > 10 && inland(x, z) > 6) trees.push([x, z]);
   }
-  for (const b of plan.blocks) if (b.x > SUBURB) for (const [u, v] of [[0, -14], [0, -5.7], [0, 5.8], [0, 14]]) if (inland(b.x, b.z + v) > 9 && broadwayDistance(b.x, b.z + v) > 10) trees.push([b.x + u, b.z + v]);
+  for (const b of plan.blocks) if (b.homes) for (const [u, v] of [[0, -14], [0, -5.7], [0, 5.8], [0, 14]]) if (inland(b.x, b.z + v) > 9 && broadwayDistance(b.x, b.z + v) > 10) trees.push([b.x + u, b.z + v]);
   for (let i = 0; i < 16; i++) trees.push([LIBERTY.x + Math.cos(i * 0.39) * 25, LIBERTY.z + Math.sin(i * 0.39) * 25]);
   const crowns = new THREE.InstancedMesh(foliage(), leafMaterial(), trees.length);
   const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.2, 0.28, 1, 5), std(0x5d4636), trees.length);
@@ -571,6 +581,9 @@ export function buildCity(world, reserved) {
   crowns.frustumCulled = trunks.frustumCulled = false;
   group.add(crowns, trunks);
 
+  // Gras wächst überall, wo das Straßenbild Rasen zeigt
+  const gras = new Gras(group, { map: ground.kinds, area, ground: GROUND, flip: true, here: (near => eye => eye.y < GROUND + 55 && near(eye.x, eye.z))(lawnNear(ground.kinds.image, area)) });
+
   // Verkehr auf den Avenues, je Richtung eine Spur
   const routes = [];
   for (let lane = -3; lane <= 3; lane++) {
@@ -586,9 +599,9 @@ export function buildCity(world, reserved) {
   const traffic = new Traffic(world, group, routes, random, GROUND + 0.05);
 
   const update = (time, dt = 0, focus = null, standing = false) => {
-    if (focus) traffic.update(dt, focus, standing);
+    if (focus) { traffic.update(dt, focus, standing); fassaden.update(dt, focus); }
     screens.forEach((s, i) => { s.map.offset.y = (time * 0.05 * (i + 1)) % 1; });
   };
   update(0);
-  return { group, plan, update, traffic, trees: spots };
+  return { group, plan, update, traffic, trees: spots, fassaden, gras, overlay };
 }

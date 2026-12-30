@@ -194,13 +194,14 @@ const DOME = `
         // Gegen die Sonne leuchten dünne Ränder auf
         float rim = pow(max(cosine, 0.0), 10.0) * (1.0 - cloud.a) * 0.6;
         vec3 lit = shade * (0.5 + 0.55 * sky) + sunny * light * (0.95 + 0.4 * pow(toSun, 5.0)) + vec3(1.0, 0.8, 0.55) * rim;
-        lit = mix(horizon, min(lit, vec3(1.0)), 1.0 - exp(-max(way.y - 0.004, 0.0) * 15.0)); // Ferne versinkt im Dunst
+        lit = mix(horizon, min(lit * mix(1.0, 1.25, light), vec3(1.5)), 1.0 - exp(-max(way.y - 0.004, 0.0) * 15.0)); // Ferne versinkt im Dunst
         float solid = cloud.a * smoothstep(0.008, 0.06, way.y) * clouds;
         color = mix(color, lit, solid);
         disc *= 1.0 - solid;
       }
     }
-    color = mix(color, vec3(1.0, 0.97, 0.88), disc);
+    color += vec3(1.0, 0.78, 0.5) * pow(max(cosine, 0.0), 1500.0) * 1.6 * (1.0 - low); // Hof um die Sonne
+    color = mix(color, vec3(20.0, 16.5, 11.5), disc); // HDR: Die Scheibe ist viel heller als Weiß und strahlt aus
     color += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 300.0; // gegen Streifen im Verlauf
     gl_FragColor = vec4(color, 1.0);
     #include <colorspace_fragment>

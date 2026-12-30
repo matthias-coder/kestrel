@@ -8,6 +8,7 @@ const GRAVITY = 20;
 const STEP = 1 / 90;
 const MAX_SPEED = 45;
 const NEAR = 24;           // so nah an der Figur zählen Autos als Hindernis
+const FINE = 75; // bis hierher mit allen Kleinteilen
 const RECOVER = 2.5;       // steht ein heiles Auto so lange aufrecht, fährt es weiter
 const TOW = 16;            // sonst verschwindet es nach so vielen Sekunden
 const SCORCHED = new THREE.Color(0x1d1a1a);
@@ -125,7 +126,7 @@ export class Traffic {
       return lane;
     });
     this.fleets = TYPES.map((type, i) => buildFleet(group, type, counts[i]));
-    for (const car of this.cars) this.fleets[car.kind].setColorAt(car.index, PLAIN);
+    for (const car of this.cars) { car.tint = PLAIN.clone(); for (const mesh of [this.fleets[car.kind], this.fleets[car.kind].far]) mesh.setColorAt(car.index, PLAIN); }
     this.update(0, new THREE.Vector3(0, 999, 0), false);
   }
 
@@ -193,9 +194,7 @@ export class Traffic {
   }
 
   paint(car, color) {
-    const fleet = this.fleets[car.kind];
-    fleet.setColorAt(car.index, color);
-    fleet.instanceColor.needsUpdate = true;
+    car.tint.copy(color);
   }
 
   // Aus der Spur in die freie Physik
@@ -464,20 +463,22 @@ export class Traffic {
 
     this.boxes = [];
     this.top = this.ground + 3.6;
+    const meshes = this.fleets.flatMap(fleet => [fleet, fleet.far]);
+    for (const mesh of meshes) mesh.count = 0;
     for (const car of this.cars) {
       const { pos, q } = car;
+      if (car.state === 'away') continue;
       const fleet = this.fleets[car.kind];
-      if (car.state === 'away') matrix.makeScale(0, 0, 0).setPosition(0, -200, 0);
-      else {
-        lift.set(0, -car.low, 0).applyQuaternion(q).add(pos);
-        if (car.scale < 1) lift.lerp(pos, 1 - car.scale);
-        matrix.compose(lift, q, size.setScalar(car.scale));
-        if (car.state !== 'drive') this.top = Math.max(this.top, pos.y + car.reach + 0.5);
-        if (Math.abs(pos.x - focus.x) < NEAR && Math.abs(pos.z - focus.z) < NEAR && car.state !== 'tow') this.boxes.push(this.boxOf(car));
-      }
-      fleet.setMatrixAt(car.index, matrix);
+      lift.set(0, -car.low, 0).applyQuaternion(q).add(pos);
+      if (car.scale < 1) lift.lerp(pos, 1 - car.scale);
+      matrix.compose(lift, q, size.setScalar(car.scale));
+      if (car.state !== 'drive') this.top = Math.max(this.top, pos.y + car.reach + 0.5);
+      if (Math.abs(pos.x - focus.x) < NEAR && Math.abs(pos.z - focus.z) < NEAR && car.state !== 'tow') this.boxes.push(this.boxOf(car));
+      const mesh = Math.hypot(pos.x - focus.x, pos.y - focus.y, pos.z - focus.z) < FINE ? fleet : fleet.far;
+      mesh.setMatrixAt(mesh.count, matrix);
+      mesh.setColorAt(mesh.count++, car.tint);
     }
-    for (const fleet of this.fleets) fleet.instanceMatrix.needsUpdate = true;
+    for (const mesh of meshes) mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
 
     if (under) {
       const now = this.boxes.find(b => b.car === under.car);
