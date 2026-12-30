@@ -20,16 +20,36 @@ function Starte($Programm, $Argumente) {
 try {
     # 1. Unreal Engine suchen: 5.9, sonst die neueste 5er-Version
     Sag '1/5  Unreal Engine suchen'
-    $Engine = $null
+    $Orte = @()
+    # a) Eintrag in der Registry
     $Schluessel = 'HKLM:\SOFTWARE\EpicGames\Unreal Engine'
-    if (Test-Path $Schluessel) {
-        $Versionen = @(Get-ChildItem $Schluessel | Where-Object { $_.PSChildName -match '^5\.\d+$' } | ForEach-Object {
-            [pscustomobject]@{ Name = $_.PSChildName; Zahl = [int]($_.PSChildName.Split('.')[1]); Ordner = $_.GetValue('InstalledDirectory') }
-        } | Where-Object { $_.Ordner -and (Test-Path (Join-Path $_.Ordner 'Engine\Binaries\Win64\UnrealEditor.exe')) })
-        $Engine = $Versionen | Where-Object { $_.Name -eq '5.9' } | Select-Object -First 1
-        if (-not $Engine) { $Engine = $Versionen | Sort-Object Zahl -Descending | Select-Object -First 1 }
+    if (Test-Path $Schluessel) { $Orte += @(Get-ChildItem $Schluessel | ForEach-Object { $_.GetValue('InstalledDirectory') }) }
+    # b) Liste des Epic Games Launchers
+    $Liste = Join-Path $env:ProgramData 'Epic\UnrealEngineLauncher\LauncherInstalled.dat'
+    if (Test-Path $Liste) {
+        try { $Orte += @((Get-Content -Raw -Encoding UTF8 $Liste | ConvertFrom-Json).InstallationList | Where-Object { $_.AppName -like 'UE_5*' } | ForEach-Object { $_.InstallLocation }) } catch { }
     }
-    if (-not $Engine) { Halt 'Unreal Engine wurde nicht gefunden. Ist die Installation im Epic Games Launcher schon fertig?' }
+    # c) uebliche Ordner auf allen Laufwerken
+    foreach ($Laufwerk in @(Get-PSDrive -PSProvider FileSystem | ForEach-Object { $_.Root })) {
+        foreach ($Ordner in 'Program Files\Epic Games', 'Epic Games', 'Epic', 'Games', '') {
+            $Orte += @(Get-ChildItem -Path (Join-Path $Laufwerk $Ordner) -Directory -Filter 'UE_5*' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+        }
+    }
+    $Orte = @($Orte | Where-Object { $_ } | Select-Object -Unique)
+    $Versionen = @()
+    foreach ($Ort in $Orte) {
+        $Angabe = Join-Path $Ort 'Engine\Build\Build.version'
+        $Fertig = (Test-Path (Join-Path $Ort 'Engine\Binaries\Win64\UnrealEditor.exe')) -and (Test-Path (Join-Path $Ort 'Engine\Build\BatchFiles\Build.bat')) -and (Test-Path $Angabe)
+        if (-not $Fertig) { Write-Host "Unvollstaendig: $Ort"; continue }
+        $Nummer = Get-Content -Raw $Angabe | ConvertFrom-Json
+        if ($Nummer.MajorVersion -eq 5) { $Versionen += [pscustomobject]@{ Name = "5.$($Nummer.MinorVersion)"; Zahl = [int]$Nummer.MinorVersion; Ordner = $Ort } }
+    }
+    $Engine = $Versionen | Where-Object { $_.Name -eq '5.9' } | Select-Object -First 1
+    if (-not $Engine) { $Engine = $Versionen | Sort-Object Zahl -Descending | Select-Object -First 1 }
+    if (-not $Engine) {
+        if ($Orte.Count) { Halt 'Unreal Engine ist da, aber noch nicht fertig installiert. Bitte im Epic Games Launcher warten, bis bei 5.9 "Starten" steht.' }
+        Halt 'Unreal Engine wurde auf keinem Laufwerk gefunden. Schau bitte im Epic Games Launcher unter Unreal Engine, Bibliothek nach, ob 5.9 dort "Starten" zeigt.'
+    }
     Write-Host "Gefunden: Unreal Engine $($Engine.Name) in $($Engine.Ordner)"
 
     # 2. Kurzer Ordner auf C:, sonst werden die Dateipfade beim Bauen zu lang
